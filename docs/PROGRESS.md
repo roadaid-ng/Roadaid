@@ -1,5 +1,13 @@
 # ROADAID — BUILD PROGRESS TRACKER
 
+## Customer map experience refinement — 23 Nov 2026
+
+- Promoted the customer map concept into the unified mobile app using the existing MapLibre/Mapbox stack and real request data.
+- Added high-contrast pickup and provider vehicle markers, the amber live route, a branded active-request header, prominent ETA treatment, provider avatar/fallback identity, rating and verified-job context, service-vehicle verification, and live-status sharing.
+- Preserved existing payment, pickup PIN, cancellation, tracking-staleness and Customer/Provider mode behavior; no out-of-scope chat or additional services were introduced.
+- Verification: Android production bundle export PASS (3,034 modules); workspace lint PASS; workspace typecheck PASS; API tests PASS (99/99); shared tests PASS (4/4).
+- Remaining device gate: install a fresh preview APK and visually verify Mapbox style loading, marker anchoring, long provider names, large text and the bottom-sheet layout on supported Android/iOS devices.
+
 ## Test deployment branch — 21 Nov 2026
 
 - Created the isolated `test` branch for card-free online UAT; `master` remains unchanged.
@@ -668,3 +676,11 @@ Phase 3 dispatch is now authorized.
 - Commission-sensitive targeted suites: PASS (41/41 across dispatch, provider availability, request state, payments and wallet).
 - API and admin production builds: PASS.
 - Physical push delivery, 24-hour reminder deduplication and at-limit device behavior remain listed acceptance evidence in `docs/DEVICE_TESTS.md`.
+
+### Unified mobile experience refinement — 23 Nov 2026
+
+- Extended the map-first RoadAid direction across customer and provider flows using the interaction patterns common to mature ride-hailing apps: a single dominant action, progressive disclosure, high-contrast status, and compact supporting actions.
+- Refined provider registration with service-specific capability icons, clear role selection, segmented verification progress and explicit document upload/verified states.
+- Refined customer service details and price review with service identity carried between screens, and converted request history into scannable service cards with status, payment and live-tracking context.
+- Kept RoadAid's charcoal, warm-white and amber identity; no competitor branding or out-of-scope services were introduced.
+- Verification: workspace lint and typecheck PASS; API regression suite PASS (99/99); Android production bundle export PASS (3,034 modules). Device visual acceptance remains required on the fresh EAS build because native map rendering cannot be validated in the TypeScript toolchain.
