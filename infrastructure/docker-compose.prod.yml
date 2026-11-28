@@ -51,6 +51,8 @@ services:
     container_name: roadaid-api-prod
     restart: unless-stopped
     env_file: ${ENV_FILE:-.env.production}
+    secrets:
+      - firebase_service_account
     expose:
       - "3000"
     depends_on:
@@ -134,3 +136,8 @@ volumes:
   caddy_config:
   postgres_prod_data:
   redis_prod_data:
+
+
+secrets:
+  firebase_service_account:
+    file: /opt/roadaid-secrets/firebase-service-account.json
