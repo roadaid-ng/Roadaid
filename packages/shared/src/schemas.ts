@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { ServiceType, VehicleType, LockType, FuelType, ProviderAvailability } from './enums';
+import { ABUJA_SERVICE_AREA_ERROR, isWithinAbujaServiceArea } from './constants';
 
 // Phone schema: E.164 format (+234...)
 export const phoneSchema = z
@@ -40,17 +41,22 @@ export const coordinatesSchema = z.object({
   lng: z.number().min(-180).max(180),
 });
 
+export const abujaCoordinatesSchema = coordinatesSchema.refine(
+  isWithinAbujaServiceArea,
+  ABUJA_SERVICE_AREA_ERROR,
+);
+
+const abujaAddressedCoordinatesSchema = coordinatesSchema.extend({
+  address: z.string().min(1, 'Address is required'),
+}).refine(isWithinAbujaServiceArea, ABUJA_SERVICE_AREA_ERROR);
+
 export const fuelDetailsSchema = z.object({
   fuelType: z.nativeEnum(FuelType),
   litres: z.number().int().positive().max(50),
 });
 
 export const towingDetailsSchema = z.object({
-  destination: z.object({
-    lat: z.number().min(-90).max(90),
-    lng: z.number().min(-180).max(180),
-    address: z.string().min(1, 'Destination address is required'),
-  }),
+  destination: abujaAddressedCoordinatesSchema,
   vehicleCondition: z.string().trim().min(1, 'Vehicle condition description is required'),
 });
 
@@ -61,7 +67,7 @@ export const lockoutDetailsSchema = z.object({
 
 export const quoteRequestSchema = z.object({
   serviceType: z.nativeEnum(ServiceType),
-  pickup: coordinatesSchema,
+  pickup: abujaCoordinatesSchema,
   details: z.union([fuelDetailsSchema, towingDetailsSchema, lockoutDetailsSchema]),
 }).superRefine((value, ctx) => {
   const valid = value.serviceType === ServiceType.FUEL
@@ -77,12 +83,10 @@ export const createServiceRequestSchema = z.object({
   paymentMethod: z.enum(['ONLINE', 'CASH']).default('CASH'),
   beneficiary: z.object({ name: z.string().trim().min(2).max(120), phone: phoneSchema }).optional(),
   scheduledFor: z.string().datetime().optional(),
-  pickup: z.object({
-    lat: z.number().min(-90).max(90),
-    lng: z.number().min(-180).max(180),
+  pickup: coordinatesSchema.extend({
     address: z.string().min(1, 'Pickup address is required'),
     note: z.string().optional(),
-  }),
+  }).refine(isWithinAbujaServiceArea, ABUJA_SERVICE_AREA_ERROR),
   vehicleId: z.string().uuid().optional(),
   details: z.union([fuelDetailsSchema, towingDetailsSchema, lockoutDetailsSchema]),
   quotePriceKobo: z.number().int().nonnegative().optional(),

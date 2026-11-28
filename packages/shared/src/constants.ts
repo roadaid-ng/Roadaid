@@ -65,3 +65,26 @@ export const ABUJA_CENTER = {
   latitude: 9.0765,
   longitude: 7.3986,
 } as const;
+
+// Fixed pilot boundary for the Abuja metropolitan service area. This remains a
+// single-region product constant rather than configurable multi-city state.
+export const ABUJA_SERVICE_AREA = {
+  south: 8.88,
+  west: 7.2,
+  north: 9.25,
+  east: 7.62,
+} as const;
+
+export const ABUJA_SERVICE_AREA_ERROR =
+  'RoadAid currently serves locations within Abuja only. Choose a location within the Abuja service area.';
+
+export function isWithinAbujaServiceArea(point: { lat: number; lng: number }) {
+  return (
+    Number.isFinite(point.lat) &&
+    Number.isFinite(point.lng) &&
+    point.lat >= ABUJA_SERVICE_AREA.south &&
+    point.lat <= ABUJA_SERVICE_AREA.north &&
+    point.lng >= ABUJA_SERVICE_AREA.west &&
+    point.lng <= ABUJA_SERVICE_AREA.east
+  );
+}

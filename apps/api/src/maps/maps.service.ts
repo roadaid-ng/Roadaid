@@ -1,4 +1,5 @@
 import { BadGatewayException, BadRequestException, Injectable, ServiceUnavailableException } from '@nestjs/common';
+import { ABUJA_CENTER, ABUJA_SERVICE_AREA, ABUJA_SERVICE_AREA_ERROR, isWithinAbujaServiceArea } from '@roadaid/shared';
 
 type Coordinate = { lat: number; lng: number };
 
@@ -17,11 +18,15 @@ export class MapsService {
       body: JSON.stringify({
         input: query,
         includedRegionCodes: ['ng'],
-        locationBias: {
-          circle: {
-            center: { latitude: location?.lat ?? 9.0765, longitude: location?.lng ?? 7.3986 },
-            radius: 50_000,
+        locationRestriction: {
+          rectangle: {
+            low: { latitude: ABUJA_SERVICE_AREA.south, longitude: ABUJA_SERVICE_AREA.west },
+            high: { latitude: ABUJA_SERVICE_AREA.north, longitude: ABUJA_SERVICE_AREA.east },
           },
+        },
+        origin: {
+          latitude: location && isWithinAbujaServiceArea(location) ? location.lat : ABUJA_CENTER.latitude,
+          longitude: location && isWithinAbujaServiceArea(location) ? location.lng : ABUJA_CENTER.longitude,
         },
       }),
       signal: AbortSignal.timeout(5_000),
@@ -54,16 +59,19 @@ export class MapsService {
     if (!json.location || !Number.isFinite(json.location.latitude) || !Number.isFinite(json.location.longitude)) {
       throw new BadGatewayException({ code: 'PLACE_LOCATION_MISSING', message: 'The selected place has no usable location' });
     }
-    return {
+    const place = {
       placeId,
       address: json.formattedAddress ?? json.displayName?.text ?? 'Selected location',
       lat: json.location.latitude as number,
       lng: json.location.longitude as number,
     };
+    this.assertInAbuja(place);
+    return place;
   }
 
   async reverse(location: Coordinate) {
     this.validateCoordinate(location, 'location');
+    this.assertInAbuja(location);
     const key = this.requireKey();
     const url = new URL('https://maps.googleapis.com/maps/api/geocode/json');
     url.searchParams.set('latlng', `${location.lat},${location.lng}`);
@@ -119,6 +127,12 @@ export class MapsService {
   private validateCoordinate(value: Coordinate | undefined, field: string) {
     if (!value || !Number.isFinite(value.lat) || !Number.isFinite(value.lng) || value.lat < -90 || value.lat > 90 || value.lng < -180 || value.lng > 180) {
       throw new BadRequestException({ code: 'INVALID_COORDINATE', message: `${field} must contain a valid latitude and longitude` });
+    }
+  }
+
+  assertInAbuja(value: Coordinate) {
+    if (!isWithinAbujaServiceArea(value)) {
+      throw new BadRequestException({ code: 'OUTSIDE_ABUJA_SERVICE_AREA', message: ABUJA_SERVICE_AREA_ERROR });
     }
   }
 
