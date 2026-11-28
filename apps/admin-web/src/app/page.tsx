@@ -1,189 +1,103 @@
 import Image from "next/image";
 import Link from "next/link";
-import {
-  ArrowDown,
-  ArrowRight,
-  Check,
-  Fuel,
-  KeyRound,
-  MapPin,
-  Navigation,
-  ShieldCheck,
-  Truck,
-} from "lucide-react";
+import { ArrowRight, Check, ChevronDown, Fuel, KeyRound, MapPin, Menu, ShieldCheck, Truck } from "lucide-react";
 
 const services = [
-  {
-    name: "Fuel delivery",
-    detail: "Emergency fuel brought to your location.",
-    icon: Fuel,
-    tone: "bg-[#f4ae3e]",
-  },
-  {
-    name: "Towing",
-    detail: "A verified tow operator matched to your vehicle.",
-    icon: Truck,
-    tone: "bg-[#64cf99]",
-  },
-  {
-    name: "Vehicle lockout",
-    detail: "Roadside help when your keys cannot get you moving.",
-    icon: KeyRound,
-    tone: "bg-[#f1d7ff]",
-  },
+  { name: "Fuel delivery", detail: "Emergency fuel delivered to your location so you can keep moving.", icon: Fuel, tone: "bg-[#fff0d0]" },
+  { name: "Towing", detail: "A verified tow operator matched to your vehicle and destination.", icon: Truck, tone: "bg-[#dff5e9]" },
+  { name: "Vehicle lockout", detail: "Trusted roadside help when your keys cannot get you back inside.", icon: KeyRound, tone: "bg-[#eee8fa]" },
+];
+
+const steps = [
+  ["Tell us what happened", "Choose fuel delivery, towing or lockout help and confirm your location."],
+  ["Get a verified match", "RoadAid offers the request to one eligible provider at a time until help accepts."],
+  ["Follow help to you", "See who is coming, follow the arrival status and stay updated through completion."],
 ];
 
 export default function PublicHomePage() {
   return (
-    <main className="overflow-hidden bg-[#f4f0e7] text-[#191d23]">
-      <header className="absolute inset-x-0 top-0 z-30">
-        <nav className="mx-auto flex h-24 max-w-[1440px] items-center justify-between px-5 sm:px-8 lg:px-12" aria-label="Primary navigation">
-          <Link href="/" className="flex items-center gap-3 rounded-lg focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#f4ae3e]" aria-label="RoadAid home">
-            <Image src="/roadaid-mark.svg" alt="" width={46} height={46} priority />
-            <span className="text-xl font-black tracking-[-0.03em] text-white">RoadAid</span>
+    <main className="overflow-hidden bg-[#f5f6f4] text-[#202225]">
+      <header className="bg-[#f5f6f4]">
+        <nav className="mx-auto flex h-[72px] max-w-[1240px] items-center justify-between px-5 sm:px-8" aria-label="Primary navigation">
+          <Link href="/" className="flex items-center gap-2.5 rounded-lg focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#e99b21]" aria-label="RoadAid home">
+            <Image src="/roadaid-mark.svg" alt="" width={38} height={38} priority />
+            <span className="text-xl font-black tracking-[-0.04em]">RoadAid</span>
           </Link>
-          <div className="hidden items-center gap-8 text-sm font-bold text-white/80 md:flex">
-            <a href="#services" className="transition-colors hover:text-white">Services</a>
-            <a href="#how-it-works" className="transition-colors hover:text-white">How it works</a>
-            <a href="#providers" className="transition-colors hover:text-white">Drive with us</a>
+          <div className="hidden items-center gap-8 text-sm font-bold md:flex">
+            <a href="#services" className="hover:text-[#a76500]">Services</a>
+            <a href="#how-it-works" className="hover:text-[#a76500]">How it works</a>
+            <a href="#providers" className="hover:text-[#a76500]">For providers</a>
+            <span className="h-5 w-px bg-black/15" aria-hidden="true" />
+            <span className="inline-flex items-center gap-2 text-[#555b60]"><MapPin size={16} /> Abuja</span>
+            <a href="#get-app" className="rounded-lg bg-[#202225] px-5 py-3 text-white transition-transform hover:-translate-y-0.5">Get RoadAid</a>
           </div>
+          <a href="#services" className="grid h-11 w-11 place-items-center rounded-full hover:bg-black/5 md:hidden" aria-label="Open page navigation"><Menu size={23} /></a>
         </nav>
       </header>
 
-      <section className="relative min-h-[780px] bg-[#191d23] text-white lg:min-h-[860px]" aria-labelledby="hero-title">
-        <div className="absolute inset-0 overflow-hidden" aria-hidden="true">
-          <div className="absolute -right-[28rem] top-[-34rem] h-[70rem] w-[70rem] rounded-full border-[10rem] border-[#252a32]" />
-          <div className="absolute bottom-0 left-[54%] top-0 w-px bg-white/10" />
+      <section className="bg-[#f5f6f4] px-5 pb-7 pt-14 text-center sm:px-8 sm:pt-16 lg:pt-14" aria-labelledby="hero-title">
+        <p className="mb-6 text-xs font-black uppercase tracking-[0.22em] text-[#a76500]">BUILT FOR CERTAINTY</p>
+        <h1 id="hero-title" className="mx-auto max-w-[1240px] text-[clamp(3.4rem,6.6vw,6rem)] font-black leading-[0.9] tracking-[-0.055em] text-balance">Roadside help, without the uncertainty.</h1>
+        <p className="mx-auto mt-8 max-w-2xl text-lg leading-8 text-[#5e6266] sm:text-xl">Verified fuel delivery, towing and vehicle lockout assistance across Abuja. Request help, know who is coming and follow every step.</p>
+        <div className="mt-9 flex flex-col items-center justify-center gap-3 sm:flex-row">
+          <a href="#get-app" className="inline-flex min-h-14 w-full items-center justify-center gap-2 rounded-xl bg-[#e99b21] px-8 text-base font-black text-[#202225] transition-transform hover:-translate-y-0.5 sm:w-auto">Get RoadAid <ArrowRight size={19} aria-hidden="true" /></a>
+          <a href="#providers" className="inline-flex min-h-14 w-full items-center justify-center rounded-xl bg-[#e7e9e6] px-8 text-base font-black transition-colors hover:bg-[#dfe1de] sm:w-auto">Earn with RoadAid</a>
         </div>
-        <div className="relative mx-auto grid min-h-[780px] max-w-[1440px] items-end gap-12 px-5 pb-16 pt-32 sm:px-8 lg:min-h-[860px] lg:grid-cols-[0.9fr_1.1fr] lg:px-12 lg:pb-20">
-          <div className="max-w-2xl lg:pb-10">
-            <h1 id="hero-title" className="max-w-[760px] text-[clamp(3.8rem,8.3vw,8rem)] font-black leading-[0.86] tracking-[-0.04em] text-balance">
-              Roadside help, without the uncertainty.
-            </h1>
-            <p className="mt-8 max-w-xl text-lg leading-8 text-[#d7d9d6] sm:text-xl">
-              Request verified fuel delivery, towing or lockout assistance in Abuja. Know who is coming, follow their arrival and stay informed from request to resolution.
-            </p>
-            <div className="mt-10 flex flex-col gap-3 sm:flex-row">
-              <a href="#get-app" className="inline-flex min-h-14 items-center justify-center gap-3 rounded-xl bg-[#f4ae3e] px-7 text-base font-black text-[#191d23] transition-transform hover:-translate-y-0.5 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#f4ae3e]">
-                Get RoadAid <ArrowRight size={19} aria-hidden="true" />
-              </a>
-              <a href="#providers" className="inline-flex min-h-14 items-center justify-center rounded-xl border border-white/30 px-7 text-base font-black text-white transition-colors hover:border-white hover:bg-white hover:text-[#191d23]">
-                Become a provider
-              </a>
-            </div>
-            <a href="#services" className="mt-14 inline-flex items-center gap-3 text-sm font-bold text-white/60 hover:text-white">
-              Explore roadside support <ArrowDown size={17} aria-hidden="true" />
-            </a>
-          </div>
+        <a href="#services" className="mt-9 inline-flex items-center gap-2 text-sm font-bold text-[#74787b] hover:text-[#202225]">Explore roadside support <ChevronDown size={17} aria-hidden="true" /></a>
+      </section>
 
-          <div className="relative mx-auto w-full max-w-[680px] self-end" aria-label="Illustration of a RoadAid responder being dispatched to a customer">
-            <div className="relative h-[520px] overflow-hidden rounded-[28px] bg-[#2a3038] sm:h-[620px]">
-              <div className="absolute inset-0 opacity-30 road-map-lines" />
-              <div className="absolute left-[12%] top-[16%] flex items-center gap-3 rounded-xl bg-[#fffdf8] px-4 py-3 text-[#191d23] shadow-[0_18px_50px_rgba(0,0,0,0.22)]">
-                <span className="grid h-10 w-10 place-items-center rounded-full bg-[#f4ae3e]"><MapPin size={19} /></span>
-                <span><strong className="block text-sm">Help requested</strong><small className="text-[#646b70]">Abuja, Nigeria</small></span>
-              </div>
-              <svg viewBox="0 0 680 620" className="absolute inset-0 h-full w-full" role="img" aria-label="Animated dispatch route">
-                <path d="M86 520 C 188 470, 172 340, 318 315 S 440 156, 584 100" fill="none" stroke="#48515c" strokeWidth="34" strokeLinecap="round" />
-                <path d="M86 520 C 188 470, 172 340, 318 315 S 440 156, 584 100" fill="none" stroke="#f4ae3e" strokeWidth="7" strokeLinecap="round" strokeDasharray="14 17" className="dispatch-route" />
-              </svg>
-              <div className="absolute bottom-[12%] left-[7%] grid h-20 w-20 place-items-center rounded-full border-[7px] border-[#fffdf8] bg-[#64cf99] text-[#191d23] shadow-[0_18px_50px_rgba(0,0,0,0.35)]">
-                <Navigation size={30} fill="currentColor" aria-hidden="true" />
-              </div>
-              <div className="absolute right-[8%] top-[8%] grid h-16 w-16 place-items-center rounded-full border-[6px] border-[#fffdf8] bg-[#f4ae3e] text-[#191d23] shadow-[0_18px_50px_rgba(0,0,0,0.3)]">
-                <ShieldCheck size={26} aria-hidden="true" />
-              </div>
-              <div className="absolute bottom-5 right-5 left-5 flex items-center justify-between gap-4 rounded-2xl bg-[#fffdf8] p-5 text-[#191d23] shadow-[0_18px_50px_rgba(0,0,0,0.28)] sm:left-auto sm:w-[390px]">
-                <div className="min-w-0">
-                  <p className="text-xs font-black uppercase tracking-[0.14em] text-[#747b80]">Responder found</p>
-                  <p className="mt-1 truncate text-lg font-black">Verified help is on the way</p>
-                  <p className="mt-1 text-sm text-[#646b70]">Identity, vehicle and live arrival status in the app.</p>
-                </div>
-                <span className="grid h-12 w-12 shrink-0 place-items-center rounded-full bg-[#191d23] text-white"><Check size={22} /></span>
-              </div>
+      <section className="mx-auto max-w-[1440px] px-3 pb-20 sm:px-6 lg:pb-28" aria-label="RoadAid provider helping a motorist in Abuja">
+        <div className="relative min-h-[390px] overflow-hidden rounded-[24px] sm:min-h-[560px] lg:min-h-[700px] lg:rounded-[32px]">
+          <Image src="/roadaid-abuja-hero.png" alt="A RoadAid roadside assistance provider helping a motorist beside her car in Abuja" fill priority sizes="(max-width: 1440px) 100vw, 1440px" className="object-cover object-center" />
+          <div className="absolute inset-x-4 bottom-4 flex max-w-sm items-center gap-4 rounded-2xl bg-white/95 p-4 shadow-[0_18px_60px_rgba(0,0,0,0.18)] backdrop-blur sm:bottom-7 sm:left-7 sm:p-5">
+            <span className="grid h-12 w-12 shrink-0 place-items-center rounded-full bg-[#e99b21]"><ShieldCheck size={24} /></span>
+            <div><p className="text-xs font-black uppercase tracking-[0.14em] text-[#777b7e]">Verified assistance</p><p className="mt-1 font-black">Know who is coming to help.</p></div>
+          </div>
+        </div>
+      </section>
+
+      <section id="services" className="mx-auto max-w-[1240px] px-5 py-20 sm:px-8 lg:py-28">
+        <div className="text-center">
+          <p className="text-sm font-black text-[#a76500]">Our services</p>
+          <h2 className="mx-auto mt-4 max-w-3xl text-4xl font-black leading-[0.98] tracking-[-0.045em] sm:text-6xl">Three ways to get moving again.</h2>
+          <p className="mx-auto mt-6 max-w-2xl text-lg leading-8 text-[#626669]">One app for the roadside problems that should never leave you guessing what happens next.</p>
+        </div>
+        <div className="mt-14 grid gap-5 md:grid-cols-3">
+          {services.map(({ name, detail, icon: Icon, tone }) => (
+            <article key={name} className="group flex min-h-[330px] flex-col rounded-[24px] bg-white p-7 shadow-[0_1px_0_rgba(0,0,0,0.05)] transition-transform hover:-translate-y-1 sm:p-8">
+              <span className={`grid h-14 w-14 place-items-center rounded-2xl ${tone}`}><Icon size={26} aria-hidden="true" /></span>
+              <div className="mt-auto pt-16"><h3 className="text-2xl font-black tracking-[-0.035em]">{name}</h3><p className="mt-3 leading-7 text-[#686c6f]">{detail}</p><span className="mt-7 inline-flex items-center gap-2 text-sm font-black">Learn more <ArrowRight size={17} className="transition-transform group-hover:translate-x-1" /></span></div>
+            </article>
+          ))}
+        </div>
+      </section>
+
+      <section id="how-it-works" className="bg-white">
+        <div className="mx-auto max-w-[1240px] px-5 py-24 sm:px-8 lg:py-32">
+          <div className="grid gap-12 lg:grid-cols-[0.9fr_1.1fr] lg:items-start">
+            <div className="lg:sticky lg:top-10"><p className="text-sm font-black text-[#a76500]">How it works</p><h2 className="mt-4 max-w-xl text-5xl font-black leading-[0.95] tracking-[-0.05em] sm:text-6xl">From stranded to supported.</h2><p className="mt-6 max-w-md text-lg leading-8 text-[#626669]">RoadAid keeps the journey visible while sequential dispatch protects every provider and every request.</p></div>
+            <div className="divide-y divide-[#dfe1de] border-y border-[#dfe1de]">
+              {steps.map(([title, copy], index) => <article key={title} className="grid gap-6 py-8 sm:grid-cols-[48px_1fr] sm:py-10"><span className="text-sm font-black tabular-nums text-[#a76500]">0{index + 1}</span><div><h3 className="text-2xl font-black tracking-[-0.035em]">{title}</h3><p className="mt-3 max-w-xl leading-7 text-[#686c6f]">{copy}</p></div></article>)}
             </div>
           </div>
         </div>
       </section>
 
-      <section id="services" className="mx-auto max-w-[1440px] px-5 py-24 sm:px-8 lg:px-12 lg:py-36">
-        <div className="grid gap-14 lg:grid-cols-[0.75fr_1.25fr] lg:gap-24">
-          <div>
-            <h2 className="text-5xl font-black leading-[0.95] tracking-[-0.04em] sm:text-6xl">Three ways to get moving again.</h2>
-            <p className="mt-6 max-w-md text-lg leading-8 text-[#5f666b]">One app for the roadside problems that should not leave you guessing what happens next.</p>
-          </div>
-          <div className="divide-y divide-[#cfc9bb] border-y border-[#cfc9bb]">
-            {services.map(({ name, detail, icon: Icon, tone }) => (
-              <article key={name} className="group grid gap-5 py-7 sm:grid-cols-[72px_1fr_auto] sm:items-center">
-                <span className={`grid h-14 w-14 place-items-center rounded-2xl ${tone}`}><Icon size={25} aria-hidden="true" /></span>
-                <div>
-                  <h3 className="text-2xl font-black tracking-[-0.03em]">{name}</h3>
-                  <p className="mt-1 text-[#646b70]">{detail}</p>
-                </div>
-                <ArrowRight className="hidden transition-transform group-hover:translate-x-1 sm:block" aria-hidden="true" />
-              </article>
-            ))}
+      <section id="providers" className="mx-auto max-w-[1440px] px-3 py-20 sm:px-6 lg:py-28">
+        <div className="grid overflow-hidden rounded-[28px] bg-[#202225] text-white lg:grid-cols-[1.08fr_0.92fr]">
+          <div className="p-8 sm:p-12 lg:p-16"><p className="text-sm font-black text-[#f4ae3e]">Earn with RoadAid</p><h2 className="mt-5 max-w-2xl text-5xl font-black leading-[0.94] tracking-[-0.05em] sm:text-6xl">Put your roadside expertise to work.</h2><p className="mt-7 max-w-xl text-lg leading-8 text-white/65">Fuel dispatch riders, tow operators and lockout technicians can register, submit their documents and go online after approval.</p><a href="#get-app" className="mt-9 inline-flex min-h-14 items-center gap-2 rounded-xl bg-[#e99b21] px-7 font-black text-[#202225] transition-transform hover:-translate-y-0.5">Register as a provider <ArrowRight size={18} /></a></div>
+          <div className="bg-[#2c2f32] p-8 sm:p-12 lg:p-16">
+            {["Choose one service specialty", "Complete identity and vehicle verification", "Receive one active job at a time", "Track earnings and payout requests"].map((item) => <p key={item} className="flex items-center gap-4 border-b border-white/15 py-6 font-bold"><span className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-[#f4ae3e] text-[#202225]"><Check size={17} /></span>{item}</p>)}
           </div>
         </div>
       </section>
 
-      <section id="how-it-works" className="bg-[#fffdf8]">
-        <div className="mx-auto max-w-[1440px] px-5 py-24 sm:px-8 lg:px-12 lg:py-36">
-          <div className="grid gap-12 lg:grid-cols-2 lg:items-end">
-            <h2 className="max-w-3xl text-5xl font-black leading-[0.95] tracking-[-0.04em] sm:text-7xl">From stranded to supported, step by step.</h2>
-            <p className="max-w-xl text-lg leading-8 text-[#5f666b] lg:justify-self-end">RoadAid keeps the journey visible. Dispatch happens in sequence, one eligible provider at a time, until a verified responder accepts.</p>
-          </div>
-          <div className="mt-16 grid border-y border-[#d8d2c5] md:grid-cols-3 md:divide-x md:divide-[#d8d2c5]">
-            {[
-              ["Request", "Choose fuel, towing or lockout help and confirm where you are."],
-              ["Match", "RoadAid finds an approved provider for the service you need."],
-              ["Follow", "See who accepted, track arrival and receive status updates through completion."],
-            ].map(([title, copy], index) => (
-              <article key={title} className="border-b border-[#d8d2c5] py-9 md:border-b-0 md:px-9 first:md:pl-0 last:md:pr-0">
-                <span className="text-sm font-black tabular-nums text-[#a76500]">0{index + 1}</span>
-                <h3 className="mt-8 text-3xl font-black tracking-[-0.03em]">{title}</h3>
-                <p className="mt-4 max-w-sm leading-7 text-[#646b70]">{copy}</p>
-              </article>
-            ))}
-          </div>
-        </div>
+      <section id="get-app" className="bg-[#e99b21]">
+        <div className="mx-auto max-w-[1240px] px-5 py-24 text-center sm:px-8 lg:py-32"><Image src="/roadaid-mark.svg" alt="" width={64} height={64} className="mx-auto" /><h2 className="mx-auto mt-7 max-w-3xl text-5xl font-black leading-[0.94] tracking-[-0.05em] sm:text-7xl">Keep certainty within reach.</h2><p className="mx-auto mt-7 max-w-2xl text-lg leading-8">RoadAid mobile testing is opening for Android first, with iOS to follow. The same app supports customers and verified providers.</p><div className="mt-9 flex flex-col items-center justify-center gap-3 sm:flex-row"><span className="inline-flex min-h-14 items-center rounded-xl bg-[#202225] px-7 font-black text-white">Android testing opens soon</span><span className="inline-flex min-h-14 items-center gap-2 px-7 font-black"><MapPin size={18} /> Serving Abuja</span></div></div>
       </section>
 
-      <section id="providers" className="bg-[#f4ae3e] text-[#191d23]">
-        <div className="mx-auto grid max-w-[1440px] gap-14 px-5 py-24 sm:px-8 lg:grid-cols-[1.1fr_0.9fr] lg:px-12 lg:py-32">
-          <div>
-            <h2 className="max-w-4xl text-5xl font-black leading-[0.92] tracking-[-0.04em] sm:text-7xl">Your expertise belongs on the road.</h2>
-            <p className="mt-7 max-w-2xl text-lg leading-8">Fuel dispatch riders, tow operators and roadside lockout technicians can register in the RoadAid app, submit their documents and go online after approval.</p>
-          </div>
-          <div className="self-end border-t-2 border-[#191d23] pt-7">
-            {[
-              "Choose one service specialty",
-              "Complete identity and vehicle verification",
-              "Receive one active job at a time",
-              "Track earnings and payout requests",
-            ].map((item) => <p key={item} className="flex items-center gap-3 border-b border-[#191d23]/30 py-4 font-bold"><Check size={18} />{item}</p>)}
-            <a href="#get-app" className="mt-8 inline-flex min-h-14 items-center gap-3 rounded-xl bg-[#191d23] px-7 font-black text-white transition-transform hover:-translate-y-0.5">Register as a provider <ArrowRight size={18} /></a>
-          </div>
-        </div>
-      </section>
-
-      <section id="get-app" className="bg-[#191d23] text-white">
-        <div className="mx-auto max-w-[1440px] px-5 py-24 text-center sm:px-8 lg:px-12 lg:py-36">
-          <Image src="/roadaid-mark.svg" alt="" width={72} height={72} className="mx-auto" />
-          <h2 className="mx-auto mt-8 max-w-4xl text-5xl font-black leading-[0.94] tracking-[-0.04em] sm:text-7xl">Keep certainty within reach.</h2>
-          <p className="mx-auto mt-7 max-w-2xl text-lg leading-8 text-[#c8ccc9]">RoadAid mobile testing is opening for Android first, with iOS to follow. The same app supports customers and verified providers.</p>
-          <div className="mt-10 flex flex-col items-center justify-center gap-3 sm:flex-row">
-            <span className="inline-flex min-h-14 items-center justify-center rounded-xl bg-[#f4ae3e] px-7 font-black text-[#191d23]">Android testing opens soon</span>
-            <span className="inline-flex min-h-14 items-center gap-3 px-7 font-black text-white/75"><MapPin size={18} /> Serving Abuja</span>
-          </div>
-        </div>
-      </section>
-
-      <footer className="bg-[#111418] text-white">
-        <div className="mx-auto flex max-w-[1440px] flex-col gap-8 px-5 py-10 sm:px-8 md:flex-row md:items-center md:justify-between lg:px-12">
-          <div className="flex items-center gap-3"><Image src="/roadaid-mark.svg" alt="" width={38} height={38} /><div><p className="font-black">RoadAid</p><p className="text-xs font-bold tracking-[0.14em] text-white/50">BUILT FOR CERTAINTY</p></div></div>
-          <div className="flex flex-wrap gap-x-7 gap-y-3 text-sm font-bold text-white/65"><a href="#services" className="hover:text-white">Services</a><a href="#providers" className="hover:text-white">Providers</a><span>Abuja, Nigeria</span></div>
-        </div>
+      <footer className="bg-[#202225] text-white">
+        <div className="mx-auto flex max-w-[1240px] flex-col gap-8 px-5 py-10 sm:px-8 md:flex-row md:items-center md:justify-between"><div className="flex items-center gap-3"><Image src="/roadaid-mark.svg" alt="" width={38} height={38} /><div><p className="font-black">RoadAid</p><p className="text-xs font-bold tracking-[0.14em] text-white/50">BUILT FOR CERTAINTY</p></div></div><div className="flex flex-wrap gap-x-7 gap-y-3 text-sm font-bold text-white/65"><a href="#services" className="hover:text-white">Services</a><a href="#providers" className="hover:text-white">Providers</a><span>Abuja, Nigeria</span></div></div>
       </footer>
     </main>
   );

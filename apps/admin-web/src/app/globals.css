@@ -3,11 +3,11 @@
 @tailwind utilities;
 
 :root {
-  --roadaid-amber: #f4ae3e;
+  --roadaid-amber: #e99b21;
   --roadaid-green: #64cf99;
   --roadaid-ink: #191d23;
   --roadaid-surface: #252a32;
-  --roadaid-canvas: #f6f7f5;
+  --roadaid-canvas: #f5f6f4;
   --roadaid-muted: #6b7280;
   --roadaid-danger: #ec6969;
   --foreground-rgb: 25, 29, 35;
