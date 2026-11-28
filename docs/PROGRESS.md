@@ -713,3 +713,11 @@ Phase 3 dispatch is now authorized.
 - Added a complete first-deployment guide covering client-owned accounts, SSH, reserved IP/firewalls, swap, Docker, private Git access, secrets, OneBit DNS, Google Maps key restrictions, storage, EAS builds, integration setup, verification, backups, release and capacity monitoring.
 - Verification: production Compose configuration renders successfully using the checked-in example environment; workspace lint and typecheck PASS; API/shared regressions PASS (102 API + 4 shared); workspace production build PASS. A local Docker image build could not run because Docker Desktop's engine was not running, so the guide requires the image build on the provisioned Ubuntu host before deployment.
 - Corrected the admin production image after first Droplet startup exposed a pnpm workspace runtime-path failure. The image now carries the admin workspace dependency links and shared package, and starts the app-local Next executable instead of looking for a non-existent root-level executable.
+
+### Public homepage redesign — 29 Nov 2026
+
+- Rebuilt the public RoadAid homepage around a bright, editorial mobility-site structure with a compact header, oversized centered promise, paired customer/provider actions, large original Abuja roadside-assistance photography and spacious service content.
+- Preserved RoadAid's shield mark, charcoal/warm-white/amber identity, “BUILT FOR CERTAINTY” tagline and the three in-scope services only: fuel delivery, towing and vehicle lockout.
+- Kept provider messaging aligned with sequential dispatch and the one-active-job-per-provider invariant; no external performance claims, testimonials or unsupported services were introduced.
+- Added responsive desktop/mobile layouts, visible keyboard focus, reduced-motion-safe styling and descriptive hero-image alternative text.
+- Verification: admin production build PASS; workspace typecheck PASS; desktop (1440×1000) and mobile (390×844) browser visual checks PASS.
