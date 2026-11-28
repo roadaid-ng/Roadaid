@@ -3,6 +3,7 @@ import { ActivityIndicator, FlatList, KeyboardAvoidingView, Platform, Pressable,
 import MapView, { Marker, Region } from "react-native-maps";
 import { ArrowLeft, Crosshair, MapPin, Search } from "lucide-react-native";
 import * as Location from "expo-location";
+import { ABUJA_CENTER, ABUJA_SERVICE_AREA_ERROR, isWithinAbujaServiceArea } from "@roadaid/shared";
 
 type Point = { lat: number; lng: number; address: string; placeId?: string | null };
 type Suggestion = { placeId: string; description: string; primaryText: string; secondaryText: string };
@@ -18,8 +19,11 @@ export default function LocationPicker({ title, initial, token, apiRequest, onCo
   const map = useRef<MapView>(null);
   const searchSequence = useRef(0);
   const reverseSequence = useRef(0);
-  const [point, setPoint] = useState(initial);
-  const [query, setQuery] = useState(initial.address);
+  const safeInitial = isWithinAbujaServiceArea(initial)
+    ? initial
+    : { lat: ABUJA_CENTER.latitude, lng: ABUJA_CENTER.longitude, address: "Abuja, Nigeria" };
+  const [point, setPoint] = useState(safeInitial);
+  const [query, setQuery] = useState(safeInitial.address);
   const [suggestions, setSuggestions] = useState<Suggestion[]>([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
@@ -55,7 +59,13 @@ export default function LocationPicker({ title, initial, token, apiRequest, onCo
   }
 
   async function reverse(next: { lat: number; lng: number }) {
+    if (!isWithinAbujaServiceArea(next)) {
+      setError(ABUJA_SERVICE_AREA_ERROR);
+      map.current?.animateToRegion(region(point), 250);
+      return;
+    }
     const sequence = ++reverseSequence.current;
+    setError("");
     setPoint({ ...next, address: "Finding this address…" });
     try {
       const resolved = await apiRequest<Point>("/maps/reverse", { method: "POST", body: JSON.stringify(next) }, token);
@@ -72,6 +82,7 @@ export default function LocationPicker({ title, initial, token, apiRequest, onCo
       if (!permission.granted) throw new Error("Enable precise location in phone settings, then try again.");
       const current = await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.High });
       const next = { lat: current.coords.latitude, lng: current.coords.longitude };
+      if (!isWithinAbujaServiceArea(next)) throw new Error(ABUJA_SERVICE_AREA_ERROR);
       map.current?.animateToRegion(region(next), 350);
       await reverse(next);
     } catch (reason) { setError(reason instanceof Error ? reason.message : "Current location is unavailable"); }
@@ -80,7 +91,21 @@ export default function LocationPicker({ title, initial, token, apiRequest, onCo
 
   return (
     <SafeAreaView style={styles.safe}>
-      <MapView ref={map} style={StyleSheet.absoluteFill} initialRegion={region(point)} toolbarEnabled={false} showsUserLocation>
+      <MapView
+        ref={map}
+        style={StyleSheet.absoluteFill}
+        initialRegion={region(point)}
+        minZoomLevel={10}
+        toolbarEnabled={false}
+        showsUserLocation
+        onRegionChangeComplete={(next) => {
+          const center = { lat: next.latitude, lng: next.longitude };
+          if (!isWithinAbujaServiceArea(center)) {
+            setError(ABUJA_SERVICE_AREA_ERROR);
+            map.current?.animateToRegion(region(point), 250);
+          }
+        }}
+      >
         <Marker coordinate={{ latitude: point.lat, longitude: point.lng }} draggable title={title} onDragEnd={(event) => void reverse({ lat: event.nativeEvent.coordinate.latitude, lng: event.nativeEvent.coordinate.longitude })} />
       </MapView>
       <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : undefined} style={styles.overlay} pointerEvents="box-none">
@@ -92,7 +117,7 @@ export default function LocationPicker({ title, initial, token, apiRequest, onCo
         {error ? <View accessibilityLiveRegion="polite" style={styles.error}><Text style={styles.errorText}>{error}</Text></View> : null}
         <View style={styles.bottom}>
           <Pressable accessibilityRole="button" accessibilityLabel="Use current GPS location" onPress={() => void useGps()} style={styles.gps}><Crosshair color="#191D23" size={21} /><Text style={styles.gpsText}>Use current location</Text></Pressable>
-          <View style={styles.confirmCard}><Text style={styles.title}>{title}</Text><Text style={styles.address}>{point.address || "Move the pin to the exact roadside location"}</Text><Text style={styles.hint}>Drag the pin for a more precise pickup.</Text><Pressable accessibilityRole="button" accessibilityLabel={`Confirm ${title.toLowerCase()}`} disabled={!point.address || loading} onPress={() => onConfirm(point)} style={[styles.confirm, (!point.address || loading) && styles.disabled]}><Text style={styles.confirmText}>Confirm location</Text></Pressable></View>
+          <View style={styles.confirmCard}><Text style={styles.title}>{title}</Text><Text style={styles.address}>{point.address || "Move the pin to the exact roadside location"}</Text><Text style={styles.hint}>RoadAid currently serves Abuja only. Drag the pin for a more precise location.</Text><Pressable accessibilityRole="button" accessibilityLabel={`Confirm ${title.toLowerCase()}`} disabled={!point.address || loading || !isWithinAbujaServiceArea(point)} onPress={() => onConfirm(point)} style={[styles.confirm, (!point.address || loading || !isWithinAbujaServiceArea(point)) && styles.disabled]}><Text style={styles.confirmText}>Confirm location</Text></Pressable></View>
         </View>
       </KeyboardAvoidingView>
     </SafeAreaView>

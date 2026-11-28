@@ -46,6 +46,25 @@ describe('Shared Schemas & Enums', () => {
     expect(() => createServiceRequestSchema.parse(validFuel)).not.toThrow();
   });
 
+  it('rejects customer pickup and towing destinations outside the Abuja service area', () => {
+    const outsidePickup = createServiceRequestSchema.safeParse({
+      serviceType: ServiceType.FUEL,
+      pickup: { lat: 6.5244, lng: 3.3792, address: 'Lagos' },
+      details: { fuelType: 'PETROL', litres: 5 },
+    });
+    expect(outsidePickup.success).toBe(false);
+
+    const outsideDestination = createServiceRequestSchema.safeParse({
+      serviceType: ServiceType.TOWING,
+      pickup: { lat: 9.0765, lng: 7.3986, address: 'Wuse 2, Abuja' },
+      details: {
+        destination: { lat: 8.5, lng: 7.4, address: 'Outside service area' },
+        vehicleCondition: 'Will not start',
+      },
+    });
+    expect(outsideDestination.success).toBe(false);
+  });
+
   it('ensures default pricing constants are defined in integer kobo', () => {
     expect(Number.isInteger(DEFAULT_PRICING[ServiceType.FUEL].baseKobo)).toBe(true);
     expect(Number.isInteger(DEFAULT_PRICING[ServiceType.TOWING].baseKobo)).toBe(true);

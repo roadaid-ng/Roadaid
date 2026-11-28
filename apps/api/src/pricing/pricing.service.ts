@@ -1,6 +1,6 @@
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
-import { FuelDetailsDto, QuoteRequestDto, ServiceType, TowingDetailsDto } from '@roadaid/shared';
+import { ABUJA_SERVICE_AREA_ERROR, FuelDetailsDto, isWithinAbujaServiceArea, QuoteRequestDto, ServiceType, TowingDetailsDto } from '@roadaid/shared';
 import { MapsService } from '../maps/maps.service';
 import { commercialSplit } from './commercial-split';
 
@@ -9,6 +9,12 @@ export class PricingService {
   constructor(private readonly prisma: PrismaService, private readonly maps: MapsService) {}
 
   async quote(dto: QuoteRequestDto) {
+    if (!isWithinAbujaServiceArea(dto.pickup)) {
+      throw new BadRequestException({ code: 'OUTSIDE_ABUJA_SERVICE_AREA', message: ABUJA_SERVICE_AREA_ERROR });
+    }
+    if (dto.serviceType === ServiceType.TOWING && !isWithinAbujaServiceArea((dto.details as TowingDetailsDto).destination)) {
+      throw new BadRequestException({ code: 'OUTSIDE_ABUJA_SERVICE_AREA', message: ABUJA_SERVICE_AREA_ERROR });
+    }
     const rule = await this.prisma.pricingRule.findUnique({ where: { serviceType: dto.serviceType } });
     if (!rule || !rule.active) throw new NotFoundException({ code: 'PRICING_UNAVAILABLE', message: 'Pricing is unavailable for this service' });
     let distanceMeters = 0;

@@ -721,3 +721,12 @@ Phase 3 dispatch is now authorized.
 - Kept provider messaging aligned with sequential dispatch and the one-active-job-per-provider invariant; no external performance claims, testimonials or unsupported services were introduced.
 - Added responsive desktop/mobile layouts, visible keyboard focus, reduced-motion-safe styling and descriptive hero-image alternative text.
 - Verification: admin production build PASS; workspace typecheck PASS; desktop (1440×1000) and mobile (390×844) browser visual checks PASS.
+
+### Abuja service-area enforcement — 29 Nov 2026
+
+- Replaced the soft Abuja search bias with one shared, fixed Abuja metropolitan pilot boundary used by mobile and server code.
+- Restricted Google Places autocomplete results to the service rectangle and rejected resolved places, reverse-geocoded pins, customer GPS choices and dragged pins outside the area.
+- Enforced the same boundary independently in shared quote/request schemas and the pricing service for both pickup and towing destination, preventing direct API bypasses.
+- Kept provider location reporting and active-job routing unrestricted so responders remain visible and can return safely if they travel outside the customer service boundary.
+- Added clear mobile recovery copy and automatic map recentering without changing dispatch, money or one-active-job invariants.
+- Verification: workspace lint PASS; workspace typecheck PASS; shared tests PASS (5/5); full API regression suite PASS (106/106), including autocomplete payload, reverse-geocode, place-resolution and pricing boundary coverage.
