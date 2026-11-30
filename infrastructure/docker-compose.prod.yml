@@ -22,9 +22,7 @@ services:
         condition: service_healthy
 
   migrate:
-    build:
-      context: ..
-      dockerfile: infrastructure/docker/Dockerfile.api
+    image: ghcr.io/${IMAGE_NAMESPACE:?IMAGE_NAMESPACE is required}/roadaid-api:${RELEASE_SHA:?RELEASE_SHA is required}
     restart: "no"
     env_file: ${ENV_FILE:-.env.production}
     command: ["./apps/api/node_modules/.bin/prisma", "migrate", "deploy", "--schema", "apps/api/prisma/schema.prisma"]
@@ -33,9 +31,7 @@ services:
         condition: service_healthy
 
   bootstrap-admin:
-    build:
-      context: ..
-      dockerfile: infrastructure/docker/Dockerfile.api
+    image: ghcr.io/${IMAGE_NAMESPACE:?IMAGE_NAMESPACE is required}/roadaid-api:${RELEASE_SHA:?RELEASE_SHA is required}
     profiles: ["tools"]
     restart: "no"
     env_file: ${ENV_FILE:-.env.production}
@@ -45,9 +41,7 @@ services:
         condition: service_completed_successfully
 
   api:
-    build:
-      context: ..
-      dockerfile: infrastructure/docker/Dockerfile.api
+    image: ghcr.io/${IMAGE_NAMESPACE:?IMAGE_NAMESPACE is required}/roadaid-api:${RELEASE_SHA:?RELEASE_SHA is required}
     container_name: roadaid-api-prod
     restart: unless-stopped
     env_file: ${ENV_FILE:-.env.production}
@@ -70,12 +64,7 @@ services:
       start_period: 20s
 
   admin:
-    build:
-      context: ..
-      dockerfile: infrastructure/docker/Dockerfile.admin
-      args:
-        NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL:?NEXT_PUBLIC_API_URL is required}
-        NEXT_PUBLIC_GOOGLE_MAPS_BROWSER_KEY: ${NEXT_PUBLIC_GOOGLE_MAPS_BROWSER_KEY:-}
+    image: ghcr.io/${IMAGE_NAMESPACE:?IMAGE_NAMESPACE is required}/roadaid-admin:${RELEASE_SHA:?RELEASE_SHA is required}
     container_name: roadaid-admin-prod
     restart: unless-stopped
     env_file: ${ENV_FILE:-.env.production}

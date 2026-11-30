@@ -52,7 +52,7 @@ jobs:
           cache: 'pnpm'
 
       - name: Install dependencies
-        run: pnpm install --frozen-lockfile=false
+        run: pnpm install --frozen-lockfile
 
       - name: Build shared package
         run: pnpm --filter @roadaid/shared build
@@ -86,3 +86,93 @@ jobs:
 
       - name: Build all apps
         run: pnpm build
+
+  publish-images:
+    name: Build & Publish Production Images
+    if: github.event_name == 'push' && github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
+    needs: lint-test-build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    outputs:
+      image_namespace: ${{ steps.names.outputs.image_namespace }}
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Normalize image namespace
+        id: names
+        shell: bash
+        run: echo "image_namespace=${GITHUB_REPOSITORY_OWNER,,}" >> "$GITHUB_OUTPUT"
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Log in to GitHub Container Registry
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Build and publish API image
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: infrastructure/docker/Dockerfile.api
+          push: true
+          tags: ghcr.io/${{ steps.names.outputs.image_namespace }}/roadaid-api:${{ github.sha }}
+          cache-from: type=gha,scope=api
+          cache-to: type=gha,mode=max,scope=api
+
+      - name: Build and publish admin image
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: infrastructure/docker/Dockerfile.admin
+          push: true
+          tags: ghcr.io/${{ steps.names.outputs.image_namespace }}/roadaid-admin:${{ github.sha }}
+          build-args: |
+            NEXT_PUBLIC_API_URL=https://api.roadaid.ng/v1
+            NEXT_PUBLIC_GOOGLE_MAPS_BROWSER_KEY=${{ vars.NEXT_PUBLIC_GOOGLE_MAPS_BROWSER_KEY }}
+          cache-from: type=gha,scope=admin
+          cache-to: type=gha,mode=max,scope=admin
+
+  deploy-production:
+    name: Deploy Production
+    if: github.event_name == 'push' && github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
+    needs: publish-images
+    runs-on: ubuntu-latest
+    environment:
+      name: production
+      url: https://roadaid.ng
+    concurrency:
+      group: roadaid-production
+      cancel-in-progress: false
+
+    steps:
+      - name: Configure SSH
+        shell: bash
+        env:
+          DEPLOY_SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+          DROPLET_KNOWN_HOSTS: ${{ secrets.DROPLET_KNOWN_HOSTS }}
+        run: |
+          install -d -m 700 ~/.ssh
+          printf '%s\n' "$DEPLOY_SSH_KEY" > ~/.ssh/roadaid_deploy
+          chmod 600 ~/.ssh/roadaid_deploy
+          printf '%s\n' "$DROPLET_KNOWN_HOSTS" > ~/.ssh/known_hosts
+          chmod 600 ~/.ssh/known_hosts
+
+      - name: Deploy tested commit
+        shell: bash
+        env:
+          DROPLET_HOST: ${{ secrets.DROPLET_HOST }}
+          DROPLET_USER: ${{ secrets.DROPLET_USER }}
+          RELEASE_SHA: ${{ github.sha }}
+          IMAGE_NAMESPACE: ${{ needs.publish-images.outputs.image_namespace }}
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+        run: |
+          ssh -i ~/.ssh/roadaid_deploy "$DROPLET_USER@$DROPLET_HOST" \
+            "cd /opt/roadaid && git fetch origin '$DEFAULT_BRANCH' && git checkout '$RELEASE_SHA' && bash infrastructure/scripts/deploy.sh '$RELEASE_SHA' '$IMAGE_NAMESPACE'"

@@ -188,11 +188,15 @@ This does not move PostgreSQL to Supabase. The initial database remains the cont
 
 ## 9. Build and start RoadAid
 
-On the server:
+Production releases are compiled into immutable API and admin images by GitHub Actions after lint, typecheck, tests and the workspace build pass. The Droplet pulls those images; it does not compile the monorepo. Configure a GitHub `production` environment with `DEPLOY_SSH_KEY`, `DROPLET_HOST`, `DROPLET_USER` and `DROPLET_KNOWN_HOSTS`, plus the repository variable `NEXT_PUBLIC_GOOGLE_MAPS_BROWSER_KEY`. Before the first automated deployment, log the Droplet into `ghcr.io` with a read-only package token if the images are private.
+
+The deploy script creates a verified PostgreSQL backup before migrations whenever the database container already exists. It uses `docker compose up -d` and never uses `down -v`, so the `postgres_prod_data` and `redis_prod_data` named volumes are retained.
+
+For the first manual image-based release, set `IMAGE_NAMESPACE` and `RELEASE_SHA` in `.env.production`, then run on the server:
 
 ```bash
 cd /opt/roadaid
-docker compose --env-file infrastructure/.env.production -f infrastructure/docker-compose.prod.yml build
+docker compose --env-file infrastructure/.env.production -f infrastructure/docker-compose.prod.yml pull
 docker compose --env-file infrastructure/.env.production -f infrastructure/docker-compose.prod.yml up -d
 docker compose --env-file infrastructure/.env.production -f infrastructure/docker-compose.prod.yml ps
 ```
@@ -282,15 +286,13 @@ Use `docs/DEVICE_TESTS.md` for device evidence. Keep Paystack in test mode durin
 
 Nightly PostgreSQL backups must leave the Droplet and land in client-owned object storage with 14-day retention. Configure the existing `infrastructure/scripts/backup.sh` only after its destination credentials are set, run it manually once, confirm the remote object exists and is non-empty, then schedule it. Perform an isolated restore drill before live customer data is accepted.
 
-For a normal release:
+Normal releases are automatic after the default branch passes CI. For an intentional manual redeploy of an image that GitHub has already published:
 
 ```bash
 cd /opt/roadaid
 git fetch --tags origin
 git checkout RELEASE_TAG
-docker compose --env-file infrastructure/.env.production -f infrastructure/docker-compose.prod.yml build
-docker compose --env-file infrastructure/.env.production -f infrastructure/docker-compose.prod.yml up -d
-docker compose --env-file infrastructure/.env.production -f infrastructure/docker-compose.prod.yml ps
+bash infrastructure/scripts/deploy.sh RELEASE_COMMIT_SHA GITHUB_IMAGE_NAMESPACE
 ```
 
 Record the deployed Git tag and image IDs. Never roll a database migration backward blindly. Follow `docs/RUNBOOK.md` for rollback, restore and dispatch incidents.

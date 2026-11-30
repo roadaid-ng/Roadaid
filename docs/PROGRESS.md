@@ -1,5 +1,13 @@
 # ROADAID — BUILD PROGRESS TRACKER
 
+## GitHub-gated continuous deployment — 30 Nov 2026
+
+- Extended CI so every push to the protected production branch must pass lint, typecheck, database-backed tests and the workspace build before release images are published.
+- API and admin images are now built on GitHub, tagged with the exact commit SHA and published to GitHub Container Registry; the 2-GB Droplet no longer compiles the monorepo.
+- Added a serialized production deployment over host-key-verified SSH, a pre-migration PostgreSQL backup, Prisma migration ordering and public health/readiness verification.
+- Production Compose now pulls immutable images while retaining the existing PostgreSQL, Redis and Caddy named volumes. The deployment path never runs `docker compose down -v`.
+- Verification: production Compose configuration PASS with the example environment; workspace lint PASS; workspace typecheck PASS; shared tests PASS (5/5); API regression suite PASS (106/106); Git whitespace/error check PASS.
+
 ## Public website and admin route separation — 28 Nov 2026
 
 - Added the approved public informational website scope to `SPEC.md` while retaining the prohibition on customer/provider web apps.
