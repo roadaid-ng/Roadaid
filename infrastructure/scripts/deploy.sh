@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-REPOSITORY_ROOT="${REPOSITORY_ROOT:-/opt/roadaid}"
+REPOSITORY_ROOT="${REPOSITORY_ROOT:-/opt/Roadaid}"
 ENV_FILE="${ENV_FILE:-${REPOSITORY_ROOT}/infrastructure/.env.production}"
 COMPOSE_FILE="${REPOSITORY_ROOT}/infrastructure/docker-compose.prod.yml"
 RELEASE_SHA="${1:?Usage: deploy.sh RELEASE_SHA IMAGE_NAMESPACE}"
