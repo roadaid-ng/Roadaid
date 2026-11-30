@@ -7,6 +7,7 @@
 - Added a serialized production deployment over host-key-verified SSH, a pre-migration PostgreSQL backup, Prisma migration ordering and public health/readiness verification.
 - Production Compose now pulls immutable images while retaining the existing PostgreSQL, Redis and Caddy named volumes. The deployment path never runs `docker compose down -v`.
 - Verification: production Compose configuration PASS with the example environment; workspace lint PASS; workspace typecheck PASS; shared tests PASS (5/5); API regression suite PASS (106/106); Git whitespace/error check PASS.
+- First automated Droplet release preserved the database, produced a verified backup, pulled both commit-tagged images, applied migrations and brought API/admin containers up healthy. Corrected the final public smoke checks to use the deliberately unprefixed `/health` and `/ready` routes.
 
 ## Public website and admin route separation — 28 Nov 2026
 

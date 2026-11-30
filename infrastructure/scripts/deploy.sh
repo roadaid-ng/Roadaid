@@ -33,8 +33,8 @@ docker compose --env-file "$ENV_FILE" -f "$COMPOSE_FILE" up -d --remove-orphans
 docker compose --env-file "$ENV_FILE" -f "$COMPOSE_FILE" ps
 
 curl --fail --silent --show-error --retry 12 --retry-delay 5 \
-  "https://api.roadaid.ng/v1/health" >/dev/null
+  "https://api.roadaid.ng/health" >/dev/null
 curl --fail --silent --show-error --retry 12 --retry-delay 5 \
-  "https://api.roadaid.ng/v1/ready" >/dev/null
+  "https://api.roadaid.ng/ready" >/dev/null
 
 echo "RoadAid ${RELEASE_SHA} deployed successfully."
