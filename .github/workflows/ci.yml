@@ -175,4 +175,4 @@ jobs:
           DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
         run: |
           ssh -i ~/.ssh/roadaid_deploy "$DROPLET_USER@$DROPLET_HOST" \
-            "cd /opt/roadaid && git fetch origin '$DEFAULT_BRANCH' && git checkout '$RELEASE_SHA' && bash infrastructure/scripts/deploy.sh '$RELEASE_SHA' '$IMAGE_NAMESPACE'"
+            "cd /opt/Roadaid && git fetch origin '$DEFAULT_BRANCH' && git checkout '$RELEASE_SHA' && bash infrastructure/scripts/deploy.sh '$RELEASE_SHA' '$IMAGE_NAMESPACE'"
