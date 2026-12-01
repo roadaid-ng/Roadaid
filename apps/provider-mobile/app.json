@@ -20,6 +20,7 @@
     },
     "android": {
       "softwareKeyboardLayoutMode": "resize",
+      "googleServicesFile": "./google-services.json",
       "adaptiveIcon": {
         "foregroundImage": "./assets/roadaid-mark.png",
         "backgroundColor": "#191D23"
