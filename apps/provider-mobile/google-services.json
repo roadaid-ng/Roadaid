@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "46005033258",
+    "project_id": "roadaid-bb577",
+    "storage_bucket": "roadaid-bb577.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:46005033258:android:da98ee3f1db33d09376653",
+        "android_client_info": {
+          "package_name": "co.roadaid.provider"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyAkFkG61EOqcScty4b4xUxIdOadXcWRk60"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

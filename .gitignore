@@ -14,4 +14,4 @@ out/
 coverage/
 *.tsbuildinfo
 /graphify-out
-apps/provider-mobile/google-services.json
+# apps/provider-mobile/google-services.json
