@@ -15,6 +15,7 @@ import {
   AppState,
 } from "react-native";
 import { SafeAreaProvider, SafeAreaView } from "react-native-safe-area-context";
+import Constants from "expo-constants";
 import { fetch as expoFetch } from "expo/fetch";
 import { File } from "expo-file-system";
 import * as Location from "expo-location";
@@ -28,7 +29,7 @@ import { Check, ChevronRight, Clock3, Crosshair, FileCheck2, Navigation, Power, 
 import CustomerExperience from "./CustomerExperience";
 import ServiceIcon from "./ServiceIcon";
 
-declare const process: { env: { EXPO_PUBLIC_API_URL?: string; EXPO_PUBLIC_EAS_PROJECT_ID?: string } };
+declare const process: { env: { EXPO_PUBLIC_API_URL?: string } };
 
 function apiBaseUrl(value?: string) {
   const base = (value ?? "http://10.0.2.2:3000").replace(/\/+$/, "");
@@ -36,6 +37,7 @@ function apiBaseUrl(value?: string) {
 }
 
 const API = apiBaseUrl(process.env.EXPO_PUBLIC_API_URL);
+const EAS_PROJECT_ID = Constants.expoConfig?.extra?.eas?.projectId ?? Constants.easConfig?.projectId;
 const ACCESS_TOKEN_KEY = "provider-access-token";
 const REFRESH_TOKEN_KEY = "provider-refresh-token";
 const REQUEST_TIMEOUT_MS = 15000;
@@ -422,12 +424,12 @@ export default function App() {
     void configure().catch(() => setTrackingState("OFF"));
   }, [token, profile?.onboardingStatus, profile?.availability, job?.status]);
   useEffect(() => {
-    if (!token || !role || !process.env.EXPO_PUBLIC_EAS_PROJECT_ID) return;
+    if (!token || !role || !EAS_PROJECT_ID) return;
     const register = async () => {
       if (Platform.OS === "android") await Notifications.setNotificationChannelAsync("offers", { name: "RoadAid offers", importance: Notifications.AndroidImportance.MAX, vibrationPattern: [0, 300, 150, 300] });
       const permission = await Notifications.requestPermissionsAsync();
       if (!permission.granted) return;
-      const push = await Notifications.getExpoPushTokenAsync({ projectId: process.env.EXPO_PUBLIC_EAS_PROJECT_ID });
+      const push = await Notifications.getExpoPushTokenAsync({ projectId: EAS_PROJECT_ID });
       await request("/devices", { method: "POST", body: JSON.stringify({ platform: Platform.OS === "ios" ? "IOS" : "ANDROID", token: push.data, app: role === Role.PROVIDER ? "PROVIDER" : "CUSTOMER" }) }, token);
     };
     void register().catch(() => undefined);

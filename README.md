@@ -67,7 +67,6 @@ Use a LAN-reachable API address; `localhost` on a phone points to the phone itse
 
 ```powershell
 $env:EXPO_PUBLIC_API_URL="http://YOUR_LAN_IP:3000/v1"
-$env:EXPO_PUBLIC_EAS_PROJECT_ID="YOUR_EAS_PROJECT_ID"
 pnpm --filter mobile start -- --dev-client --lan
 ```
 
