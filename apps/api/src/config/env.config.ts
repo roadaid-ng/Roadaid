@@ -12,7 +12,7 @@ export const envSchema = z.object({
   JWT_REFRESH_SECRET: z.string().min(32, 'JWT_REFRESH_SECRET must be at least 32 characters'),
   JWT_ACCESS_TTL: z.string().default('15m'),
   JWT_REFRESH_TTL: z.string().default('30d'),
-  OTP_TTL_SECONDS: z.coerce.number().default(300),
+  OTP_TTL_SECONDS: z.coerce.number().default(600),
   OTP_DEV_FIXED_CODE: z.string().optional(),
   SMS_PROVIDER: z.enum(['console', 'termii']).default('console'),
   TERMII_API_KEY: z.string().optional(),

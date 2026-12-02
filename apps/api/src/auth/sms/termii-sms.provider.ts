@@ -26,7 +26,7 @@ export class TermiiSmsProvider implements SmsProvider {
         body: JSON.stringify({
           to: phone,
           from: senderId,
-          sms: `Your RoadAid verification code is: ${code}. Valid for 5 minutes. Do not share this code.`,
+          sms: `Your RoadAid verification code is: ${code}. Valid for 10 minutes. Do not share this code.`,
           type: 'plain',
           channel: 'generic',
           api_key: apiKey,

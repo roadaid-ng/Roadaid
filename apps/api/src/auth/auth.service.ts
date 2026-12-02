@@ -1,6 +1,7 @@
 import {
   Injectable,
   BadRequestException,
+  ServiceUnavailableException,
   UnauthorizedException,
   Logger,
 } from '@nestjs/common';
@@ -47,10 +48,10 @@ export class AuthService {
     const otp = isDev ? devFixedCode : crypto.randomInt(100000, 1000000).toString();
 
     const codeHash = await argon2.hash(otp);
-    const ttlSeconds = parseInt(process.env.OTP_TTL_SECONDS || '300', 10);
+    const ttlSeconds = parseInt(process.env.OTP_TTL_SECONDS || '600', 10);
     const expiresAt = new Date(now.getTime() + ttlSeconds * 1000);
 
-    await this.prisma.otpCode.create({
+    const otpRecord = await this.prisma.otpCode.create({
       data: {
         phone,
         codeHash,
@@ -60,7 +61,14 @@ export class AuthService {
       },
     });
 
-    await this.smsService.sendOtp(phone, otp);
+    const delivered = await this.smsService.sendOtp(phone, otp);
+    if (!delivered) {
+      await this.prisma.otpCode.delete({ where: { id: otpRecord.id } });
+      throw new ServiceUnavailableException({
+        code: 'OTP_DELIVERY_FAILED',
+        message: 'We could not send a verification code right now. Please try again shortly.',
+      });
+    }
 
     return {
       success: true,
