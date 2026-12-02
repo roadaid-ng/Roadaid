@@ -1,5 +1,9 @@
 import { Test, TestingModule } from '@nestjs/testing';
-import { BadRequestException, UnauthorizedException } from '@nestjs/common';
+import {
+  BadRequestException,
+  ServiceUnavailableException,
+  UnauthorizedException,
+} from '@nestjs/common';
 import * as argon2 from 'argon2';
 import { AuthService } from '../src/auth/auth.service';
 import { PrismaService } from '../src/prisma/prisma.service';
@@ -12,10 +16,12 @@ describe('AuthService (Phase 1)', () => {
   let smsService: any;
 
   beforeEach(async () => {
+    process.env.OTP_TTL_SECONDS = '600';
     prisma = {
       otpCode: {
         count: jest.fn(),
         create: jest.fn(),
+        delete: jest.fn(),
         findFirst: jest.fn(),
         update: jest.fn(),
         updateMany: jest.fn().mockResolvedValue({ count: 1 }),
@@ -59,6 +65,27 @@ describe('AuthService (Phase 1)', () => {
       const result = await authService.requestOtp('+2348012345678');
       expect(result.success).toBe(true);
       expect(smsService.sendOtp).toHaveBeenCalledWith('+2348012345678', '123456');
+      expect(prisma.otpCode.create).toHaveBeenCalledWith({
+        data: expect.objectContaining({
+          expiresAt: expect.any(Date),
+        }),
+      });
+      const expiresAt = prisma.otpCode.create.mock.calls[0][0].data.expiresAt as Date;
+      expect(expiresAt.getTime()).toBeGreaterThanOrEqual(Date.now() + 599_000);
+      expect(expiresAt.getTime()).toBeLessThanOrEqual(Date.now() + 601_000);
+    });
+
+    it('rejects a failed SMS delivery and removes the unusable OTP', async () => {
+      prisma.otpCode.count.mockResolvedValue(0);
+      prisma.otpCode.create.mockResolvedValue({ id: 'otp-failed' });
+      smsService.sendOtp.mockResolvedValue(false);
+
+      await expect(authService.requestOtp('+2348012345678')).rejects.toThrow(
+        ServiceUnavailableException,
+      );
+      expect(prisma.otpCode.delete).toHaveBeenCalledWith({
+        where: { id: 'otp-failed' },
+      });
     });
 
     it('rejects OTP request when rate limit exceeded (>= 3 per 10m)', async () => {

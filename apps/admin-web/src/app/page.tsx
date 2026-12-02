@@ -46,9 +46,9 @@ export default function PublicHomePage() {
         <a href="#services" className="mt-9 inline-flex items-center gap-2 text-sm font-bold text-[#74787b] hover:text-[#202225]">Explore roadside support <ChevronDown size={17} aria-hidden="true" /></a>
       </section>
 
-      <section className="mx-auto max-w-[1440px] px-3 pb-20 sm:px-6 lg:pb-28" aria-label="RoadAid provider helping a motorist in Abuja">
+      <section className="mx-auto max-w-[1440px] px-3 pb-20 sm:px-6 lg:pb-28" aria-label="Emergency fuel assistance on an Abuja road">
         <div className="relative min-h-[390px] overflow-hidden rounded-[24px] sm:min-h-[560px] lg:min-h-[700px] lg:rounded-[32px]">
-          <Image src="/roadaid-abuja-hero.png" alt="A RoadAid roadside assistance provider helping a motorist beside her car in Abuja" fill priority sizes="(max-width: 1440px) 100vw, 1440px" className="object-cover object-center" />
+          <Image src="/roadaid-emergency-fuel.jpg" alt="A roadside assistance provider delivering emergency fuel to a stranded motorist on an Abuja road at dusk" fill priority sizes="(max-width: 1440px) 100vw, 1440px" className="object-cover object-[58%_50%] sm:object-[54%_50%] lg:object-center" />
           <div className="absolute inset-x-4 bottom-4 flex max-w-sm items-center gap-4 rounded-2xl bg-white/95 p-4 shadow-[0_18px_60px_rgba(0,0,0,0.18)] backdrop-blur sm:bottom-7 sm:left-7 sm:p-5">
             <span className="grid h-12 w-12 shrink-0 place-items-center rounded-full bg-[#e99b21]"><ShieldCheck size={24} /></span>
             <div><p className="text-xs font-black uppercase tracking-[0.14em] text-[#777b7e]">Verified assistance</p><p className="mt-1 font-black">Know who is coming to help.</p></div>
@@ -75,7 +75,14 @@ export default function PublicHomePage() {
       <section id="how-it-works" className="bg-white">
         <div className="mx-auto max-w-[1240px] px-5 py-24 sm:px-8 lg:py-32">
           <div className="grid gap-12 lg:grid-cols-[0.9fr_1.1fr] lg:items-start">
-            <div className="lg:sticky lg:top-10"><p className="text-sm font-black text-[#a76500]">How it works</p><h2 className="mt-4 max-w-xl text-5xl font-black leading-[0.95] tracking-[-0.05em] sm:text-6xl">From stranded to supported.</h2><p className="mt-6 max-w-md text-lg leading-8 text-[#626669]">RoadAid keeps the journey visible while sequential dispatch protects every provider and every request.</p></div>
+            <div className="lg:sticky lg:top-10">
+              <p className="text-sm font-black text-[#a76500]">How it works</p>
+              <h2 className="mt-4 max-w-xl text-5xl font-black leading-[0.95] tracking-[-0.04em] sm:text-6xl">From stranded to supported.</h2>
+              <p className="mt-6 max-w-md text-lg leading-8 text-[#626669]">RoadAid keeps the journey visible while sequential dispatch protects every provider and every request.</p>
+              <div className="relative mt-9 aspect-[4/3] max-w-xl overflow-hidden rounded-2xl">
+                <Image src="/roadaid-abuja-hero.png" alt="A verified RoadAid provider reviewing assistance details with a motorist beside her car in Abuja" fill sizes="(max-width: 1024px) 100vw, 520px" className="object-cover object-center" />
+              </div>
+            </div>
             <div className="divide-y divide-[#dfe1de] border-y border-[#dfe1de]">
               {steps.map(([title, copy], index) => <article key={title} className="grid gap-6 py-8 sm:grid-cols-[48px_1fr] sm:py-10"><span className="text-sm font-black tabular-nums text-[#a76500]">0{index + 1}</span><div><h3 className="text-2xl font-black tracking-[-0.035em]">{title}</h3><p className="mt-3 max-w-xl leading-7 text-[#686c6f]">{copy}</p></div></article>)}
             </div>

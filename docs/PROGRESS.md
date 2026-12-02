@@ -1,5 +1,19 @@
 # ROADAID — BUILD PROGRESS TRACKER
 
+## OTP delivery failure handling and ten-minute expiry — 2 Dec 2026
+
+- Changed the production OTP lifetime from five minutes to ten minutes (`600` seconds) across the validated configuration, environment template and Termii message copy.
+- OTP requests now return a recoverable `OTP_DELIVERY_FAILED` service-unavailable error when the configured SMS provider rejects delivery instead of incorrectly reporting success.
+- Failed-delivery OTP records are removed, so provider outages and sender-ID rejections do not consume the phone number's three-request-per-ten-minute allowance.
+- Added auth regressions covering the ten-minute expiry and failed-delivery cleanup path; the existing limit of three sends per phone per ten minutes and five verification attempts per OTP remains enforced.
+
+## Public homepage client imagery update — 2 Dec 2026
+
+- Promoted the client-supplied dusk emergency-fuel scene to the public homepage hero so the first image communicates the roadside problem and RoadAid response immediately.
+- Produced a wide, high-detail Abuja variant for review, then retained the client-supplied JPEG as the active homepage hero following client preference; the generated variant remains unused for possible later review.
+- Retained the existing Abuja provider-and-motorist photograph in the “How it works” section, giving the page both an urgent service moment and a calmer verified-provider interaction.
+- Added responsive focal positioning and distinct descriptive alternative text for both images; no product scope, dispatch behavior, money handling or provider-job invariants changed.
+
 ## GitHub-gated continuous deployment — 30 Nov 2026
 
 - Extended CI so every push to the protected production branch must pass lint, typecheck, database-backed tests and the workspace build before release images are published.
@@ -722,6 +736,13 @@ Phase 3 dispatch is now authorized.
 - Added a complete first-deployment guide covering client-owned accounts, SSH, reserved IP/firewalls, swap, Docker, private Git access, secrets, OneBit DNS, Google Maps key restrictions, storage, EAS builds, integration setup, verification, backups, release and capacity monitoring.
 - Verification: production Compose configuration renders successfully using the checked-in example environment; workspace lint and typecheck PASS; API/shared regressions PASS (102 API + 4 shared); workspace production build PASS. A local Docker image build could not run because Docker Desktop's engine was not running, so the guide requires the image build on the provisioned Ubuntu host before deployment.
 - Corrected the admin production image after first Droplet startup exposed a pnpm workspace runtime-path failure. The image now carries the admin workspace dependency links and shared package, and starts the app-local Next executable instead of looking for a non-existent root-level executable.
+
+### Expo SDK 58 Android release hardening — 2 Dec 2026
+
+- Diagnosed the preview APK cold-start failure from an Android bug report: SDK 58 release minification removed constructors that AndroidX WorkManager and Room instantiate through reflection, causing `InitializationProvider` to terminate the process before React Native started.
+- Added Expo's build-properties plugin and the verified Room/WorkManager R8 keep rules for preview and production Android builds.
+- The rules also protect the same constructor paths used by WorkManager-based Expo modules if they are introduced later; RoadAid does not currently depend directly on the separately affected Expo GL/UI modules.
+- Added the SDK-compatible `expo-system-ui` native module so the configured light interface style is applied without an Android prebuild warning.
 
 ### Public homepage redesign — 29 Nov 2026
 
