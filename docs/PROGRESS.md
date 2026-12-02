@@ -335,7 +335,7 @@ Phase 3 dispatch is now authorized.
 - The sweeper now moves idle providers with locations older than 15 minutes to `OFFLINE`.
 - Provider job routes now match the contract at `/provider/jobs/current`, `/:id/status` and `/:id/cancel`.
 - Notifications persist in the database, emit over Socket.IO and attempt high-priority Expo delivery without affecting dispatch correctness when delivery fails.
-- Provider EAS builds register an Android MAX-importance `offers` channel and push token when `EXPO_PUBLIC_EAS_PROJECT_ID` is configured; Expo Go retains five-second polling fallback.
+- Provider EAS builds register an Android MAX-importance `offers` channel and push token using the EAS project ID embedded in Expo app configuration; Expo Go retains five-second polling fallback.
 - Added validated, audited admin dispatch-settings APIs for offer timeout, radius, maximum offers, shortlist size, location staleness and maximum search duration.
 - Added offer ownership, expiry, accept and decline regression tests.
 - Full verification: workspace lint PASS, typecheck PASS, API tests 43/43, shared tests 4/4, API build PASS and admin production build PASS.
