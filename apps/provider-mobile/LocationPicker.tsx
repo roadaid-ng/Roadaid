@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from "react";
 import { ActivityIndicator, FlatList, KeyboardAvoidingView, Platform, Pressable, SafeAreaView, StyleSheet, Text, TextInput, View } from "react-native";
-import MapView, { Marker, Region } from "react-native-maps";
+import MapView, { Region } from "react-native-maps";
 import { ArrowLeft, Crosshair, MapPin, Search } from "lucide-react-native";
 import * as Location from "expo-location";
 import { ABUJA_CENTER, ABUJA_SERVICE_AREA_ERROR, isWithinAbujaServiceArea } from "@roadaid/shared";
@@ -19,6 +19,7 @@ export default function LocationPicker({ title, initial, token, apiRequest, onCo
   const map = useRef<MapView>(null);
   const searchSequence = useRef(0);
   const reverseSequence = useRef(0);
+  const mapGestureActive = useRef(false);
   const safeInitial = isWithinAbujaServiceArea(initial)
     ? initial
     : { lat: ABUJA_CENTER.latitude, lng: ABUJA_CENTER.longitude, address: "Abuja, Nigeria" };
@@ -65,13 +66,15 @@ export default function LocationPicker({ title, initial, token, apiRequest, onCo
       return;
     }
     const sequence = ++reverseSequence.current;
-    setError("");
+    setLoading(true); setError("");
     setPoint({ ...next, address: "Finding this address…" });
     try {
       const resolved = await apiRequest<Point>("/maps/reverse", { method: "POST", body: JSON.stringify(next) }, token);
       if (sequence === reverseSequence.current) { setPoint(resolved); setQuery(resolved.address); }
     } catch {
       if (sequence === reverseSequence.current) { const address = `${next.lat.toFixed(5)}, ${next.lng.toFixed(5)}`; setPoint({ ...next, address }); setQuery(address); }
+    } finally {
+      if (sequence === reverseSequence.current) setLoading(false);
     }
   }
 
@@ -98,16 +101,28 @@ export default function LocationPicker({ title, initial, token, apiRequest, onCo
         minZoomLevel={10}
         toolbarEnabled={false}
         showsUserLocation
+        showsMyLocationButton={false}
+        onPanDrag={() => {
+          mapGestureActive.current = true;
+          setError("");
+        }}
         onRegionChangeComplete={(next) => {
           const center = { lat: next.latitude, lng: next.longitude };
           if (!isWithinAbujaServiceArea(center)) {
             setError(ABUJA_SERVICE_AREA_ERROR);
             map.current?.animateToRegion(region(point), 250);
+            mapGestureActive.current = false;
+            return;
           }
+          if (mapGestureActive.current) void reverse(center);
+          mapGestureActive.current = false;
         }}
-      >
-        <Marker coordinate={{ latitude: point.lat, longitude: point.lng }} draggable title={title} onDragEnd={(event) => void reverse({ lat: event.nativeEvent.coordinate.latitude, lng: event.nativeEvent.coordinate.longitude })} />
-      </MapView>
+      />
+      <View pointerEvents="none" style={styles.centerPin}>
+        <View style={styles.centerPinBubble}><MapPin color="#191D23" fill="#F4AE3E" size={25} /></View>
+        <View style={styles.centerPinTip} />
+        <View style={styles.centerPinShadow} />
+      </View>
       <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : undefined} style={styles.overlay} pointerEvents="box-none">
         <View style={styles.top}>
           <Pressable accessibilityRole="button" accessibilityLabel="Go back" onPress={onCancel} style={styles.iconButton}><ArrowLeft color="#191D23" size={23} /></Pressable>
@@ -117,7 +132,7 @@ export default function LocationPicker({ title, initial, token, apiRequest, onCo
         {error ? <View accessibilityLiveRegion="polite" style={styles.error}><Text style={styles.errorText}>{error}</Text></View> : null}
         <View style={styles.bottom}>
           <Pressable accessibilityRole="button" accessibilityLabel="Use current GPS location" onPress={() => void useGps()} style={styles.gps}><Crosshair color="#191D23" size={21} /><Text style={styles.gpsText}>Use current location</Text></Pressable>
-          <View style={styles.confirmCard}><Text style={styles.title}>{title}</Text><Text style={styles.address}>{point.address || "Move the pin to the exact roadside location"}</Text><Text style={styles.hint}>RoadAid currently serves Abuja only. Drag the pin for a more precise location.</Text><Pressable accessibilityRole="button" accessibilityLabel={`Confirm ${title.toLowerCase()}`} disabled={!point.address || loading || !isWithinAbujaServiceArea(point)} onPress={() => onConfirm(point)} style={[styles.confirm, (!point.address || loading || !isWithinAbujaServiceArea(point)) && styles.disabled]}><Text style={styles.confirmText}>Confirm location</Text></Pressable></View>
+          <View style={styles.confirmCard}><Text style={styles.title}>{title}</Text><Text style={styles.address}>{point.address || "Move the map to the exact roadside location"}</Text><Text style={styles.hint}>Move the map until the pin is exactly where the responder should meet you.</Text><Pressable accessibilityRole="button" accessibilityLabel={`Confirm ${title.toLowerCase()}`} disabled={!point.address || loading || !isWithinAbujaServiceArea(point)} onPress={() => onConfirm(point)} style={[styles.confirm, (!point.address || loading || !isWithinAbujaServiceArea(point)) && styles.disabled]}><Text style={styles.confirmText}>Confirm this pickup point</Text></Pressable></View>
         </View>
       </KeyboardAvoidingView>
     </SafeAreaView>
@@ -138,6 +153,10 @@ const styles = StyleSheet.create({
   suggestion: { minHeight: 64, flexDirection: "row", alignItems: "center", gap: 12, paddingHorizontal: 14, paddingVertical: 10, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: "#DDE0DB" },
   suggestionCopy: { flex: 1, minWidth: 0 }, primary: { color: "#191D23", fontWeight: "800", fontSize: 15 }, secondary: { color: "#59636F", fontSize: 12, lineHeight: 17, marginTop: 2 },
   error: { marginHorizontal: 14, marginTop: 68, borderRadius: 12, backgroundColor: "#FFF0CC", padding: 12 }, errorText: { color: "#5E3A0B", fontWeight: "700" },
+  centerPin: { position: "absolute", left: "50%", top: "50%", width: 48, height: 66, marginLeft: -24, marginTop: -55, alignItems: "center" },
+  centerPinBubble: { width: 48, height: 48, borderRadius: 24, backgroundColor: "#F4AE3E", borderWidth: 3, borderColor: "#FFFFFF", alignItems: "center", justifyContent: "center", elevation: 8 },
+  centerPinTip: { width: 0, height: 0, marginTop: -3, borderLeftWidth: 7, borderRightWidth: 7, borderTopWidth: 12, borderLeftColor: "transparent", borderRightColor: "transparent", borderTopColor: "#F4AE3E" },
+  centerPinShadow: { width: 22, height: 7, marginTop: 2, borderRadius: 11, backgroundColor: "rgba(25,29,35,0.22)" },
   bottom: { gap: 10, padding: 14 }, gps: { alignSelf: "flex-end", minHeight: 48, flexDirection: "row", alignItems: "center", gap: 8, paddingHorizontal: 15, borderRadius: 14, backgroundColor: "#FFFFFF", elevation: 5 }, gpsText: { color: "#191D23", fontWeight: "800" },
   confirmCard: { borderRadius: 22, backgroundColor: "#F9FAF8", padding: 18, elevation: 10 }, title: { color: "#191D23", fontSize: 22, fontWeight: "900" }, address: { color: "#263247", fontSize: 16, lineHeight: 22, fontWeight: "700", marginTop: 8 }, hint: { color: "#667185", fontSize: 12, marginTop: 5 },
   confirm: { minHeight: 54, alignItems: "center", justifyContent: "center", borderRadius: 14, backgroundColor: "#F4AE3E", marginTop: 15 }, confirmText: { color: "#191D23", fontWeight: "900", fontSize: 15 }, disabled: { opacity: 0.45 },

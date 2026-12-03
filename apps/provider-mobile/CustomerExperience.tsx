@@ -767,11 +767,16 @@ function CustomerHomeMap({ pickup, busy, error, onLocate, onService, onHistory, 
   onSignOut: () => void;
   onProviderMode?: () => void;
 }) {
+  const mapRef = useRef<MapView>(null);
+  useEffect(() => {
+    mapRef.current?.animateToRegion({ latitude: pickup.lat, longitude: pickup.lng, latitudeDelta: 0.025, longitudeDelta: 0.025 }, 450);
+  }, [pickup.lat, pickup.lng]);
   return (
     <SafeAreaProvider>
       <View style={s.mapShell}>
         <StatusBar barStyle="dark-content" />
         <MapView
+          ref={mapRef}
           style={StyleSheet.absoluteFill}
           initialRegion={{ latitude: pickup.lat, longitude: pickup.lng, latitudeDelta: 0.045, longitudeDelta: 0.045 }}
           showsUserLocation
@@ -830,11 +835,13 @@ function CustomerActiveMap({ request, position, ageSeconds, busy, error, payment
   onPay: () => void; onCancel: () => void; onHistory: () => void; onShare?: () => void; onSignOut: () => void; onProviderMode?: () => void;
 }) {
   const mapRef = useRef<MapView>(null);
+  const hasFittedRoute = useRef(false);
   const [route, setRoute] = useState<Array<{ latitude: number; longitude: number }>>([]);
   const presentation = servicePresentation(request.serviceType);
   const pickup = { latitude: request.pickupLat || 9.0765, longitude: request.pickupLng || 7.3986 };
   const provider = position ? { latitude: position.lat, longitude: position.lng } : undefined;
   const center = provider ?? pickup;
+  const routeOriginKey = provider ? `${provider.latitude.toFixed(3)}:${provider.longitude.toFixed(3)}` : "waiting";
   const stale = ageSeconds !== null && ageSeconds > 30;
   const disconnected = ageSeconds !== null && ageSeconds > 120;
   const waitingForSchedule = request.status === "REQUESTED" && request.scheduledFor && Date.parse(request.scheduledFor) > Date.now();
@@ -846,6 +853,9 @@ function CustomerActiveMap({ request, position, ageSeconds, busy, error, payment
       : "Checking nearby approved responders"
     : request.status === "ESCALATED" ? "Operations is expanding the search and monitoring your request" : undefined;
   useEffect(() => {
+    hasFittedRoute.current = false;
+  }, [request.id]);
+  useEffect(() => {
     if (!provider) { setRoute([]); return; }
     let active = true;
     void apiRequest<{ points: Array<{ lat: number; lng: number }> }>("/maps/route", { method: "POST", body: JSON.stringify({ origin: { lat: provider.latitude, lng: provider.longitude }, destination: { lat: pickup.latitude, lng: pickup.longitude } }) }, token)
@@ -853,10 +863,13 @@ function CustomerActiveMap({ request, position, ageSeconds, busy, error, payment
         if (!active) return;
         const points = value.points.map((item) => ({ latitude: item.lat, longitude: item.lng }));
         setRoute(points);
-        requestAnimationFrame(() => mapRef.current?.fitToCoordinates(points.length > 1 ? points : [provider, pickup], { edgePadding: { top: 110, right: 50, bottom: 350, left: 50 }, animated: true }));
+        if (!hasFittedRoute.current) {
+          hasFittedRoute.current = true;
+          requestAnimationFrame(() => mapRef.current?.fitToCoordinates(points.length > 1 ? points : [provider, pickup], { edgePadding: { top: 110, right: 50, bottom: 350, left: 50 }, animated: true }));
+        }
       }).catch(() => setRoute([provider, pickup]));
     return () => { active = false; };
-  }, [position?.lat, position?.lng, request.id, token]);
+  }, [routeOriginKey, request.id, token]);
   return (
     <SafeAreaProvider>
       <View style={s.mapShell}>

@@ -1,5 +1,14 @@
 # ROADAID — BUILD PROGRESS TRACKER
 
+## Mobile location and live-map interaction correction — 3 Dec 2026
+
+- Audited the unified mobile location journey against five public ride-hailing reference repositories and Uber's published mapping/location engineering material. The references were used for interaction and data-flow comparison only; weaker demo patterns such as browser GPS polling, client-exposed map keys and unconditional camera recentering were not copied.
+- Replaced the misleading draggable-marker pickup interaction with the mature ride-app pattern: the customer moves the map beneath a fixed centre pin, and RoadAid reverse-geocodes the settled map centre before confirmation.
+- Made the customer home map follow a newly resolved GPS or searched pickup instead of leaving the camera at its one-time initial region while only the marker changed.
+- Reduced active customer and provider map churn by refreshing road geometry only after meaningful movement (roughly a map block) and fitting the full route once per request/job. Subsequent live GPS points no longer repeatedly seize the camera from the user.
+- Preserved the server-enforced Abuja service boundary, authenticated Google Places/Routes access, stale-location messaging, background provider tracking, sequential dispatch and the one-active-job-per-provider invariant.
+- Verification: unified mobile ESLint PASS; unified mobile TypeScript typecheck PASS. Physical-device validation is still required for map gesture settlement, GPS accuracy, camera feel, background movement and weak-network recovery.
+
 ## OTP delivery failure handling and ten-minute expiry — 2 Dec 2026
 
 - Changed the production OTP lifetime from five minutes to ten minutes (`600` seconds) across the validated configuration, environment template and Termii message copy.
