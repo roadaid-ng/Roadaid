@@ -1233,7 +1233,7 @@ function ProviderCommandCenter({ point, token, availability, trackingState, comm
     <SafeAreaProvider>
       <View style={s.providerMapShell}>
         <StatusBar barStyle="dark-content" />
-        <MapView ref={mapRef} style={StyleSheet.absoluteFill} initialRegion={{ ...center, latitudeDelta: 0.05, longitudeDelta: 0.05 }} showsUserLocation showsMyLocationButton={false} toolbarEnabled={false}>
+        <MapView ref={mapRef} style={StyleSheet.absoluteFill} initialRegion={{ ...center, latitudeDelta: 0.05, longitudeDelta: 0.05 }} loadingEnabled loadingBackgroundColor="#E9ECE8" loadingIndicatorColor="#D38A1C" showsUserLocation showsMyLocationButton={false} toolbarEnabled={false}>
           {point ? <Marker coordinate={point} title="Your live position" pinColor="#191D23" /> : null}
           {pickup ? <Marker coordinate={pickup} title="Customer pickup" pinColor="#D38A1C" /> : null}
           {route.length > 1 ? <Polyline coordinates={route} strokeColor="#D38A1C" strokeWidth={5} /> : null}

@@ -4,6 +4,11 @@
     "slug": "roadaid-provider",
     "version": "1.0.0",
     "icon": "./assets/roadaid-mark.png",
+    "splash": {
+      "image": "./assets/roadaid-mark.png",
+      "resizeMode": "contain",
+      "backgroundColor": "#191D23"
+    },
     "orientation": "portrait",
     "userInterfaceStyle": "light",
     "ios": {
