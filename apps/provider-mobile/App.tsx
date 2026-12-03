@@ -1193,6 +1193,7 @@ function ProviderCommandCenter({ point, token, availability, trackingState, comm
 }) {
   const [, setTick] = useState(0);
   const mapRef = useRef<MapView>(null);
+  const hasFittedRoute = useRef(false);
   const [route, setRoute] = useState<Array<{ latitude: number; longitude: number }>>([]);
   useEffect(() => {
     if (!offers.length) return;
@@ -1207,6 +1208,10 @@ function ProviderCommandCenter({ point, token, availability, trackingState, comm
   const pickup = job && Number.isFinite(job.pickupLat) && Number.isFinite(job.pickupLng)
     ? { latitude: job.pickupLat as number, longitude: job.pickupLng as number }
     : undefined;
+  const routeOriginKey = point ? `${point.latitude.toFixed(3)}:${point.longitude.toFixed(3)}` : "waiting";
+  useEffect(() => {
+    hasFittedRoute.current = false;
+  }, [job?.id]);
   useEffect(() => {
     if (!point || !pickup) { setRoute([]); return; }
     let active = true;
@@ -1215,11 +1220,14 @@ function ProviderCommandCenter({ point, token, availability, trackingState, comm
         if (!active) return;
         const points = value.points.map((item) => ({ latitude: item.lat, longitude: item.lng }));
         setRoute(points);
-        requestAnimationFrame(() => mapRef.current?.fitToCoordinates(points.length > 1 ? points : [point, pickup], { edgePadding: { top: 120, right: 60, bottom: 360, left: 60 }, animated: true }));
+        if (!hasFittedRoute.current) {
+          hasFittedRoute.current = true;
+          requestAnimationFrame(() => mapRef.current?.fitToCoordinates(points.length > 1 ? points : [point, pickup], { edgePadding: { top: 120, right: 60, bottom: 360, left: 60 }, animated: true }));
+        }
       })
       .catch(() => setRoute([point, pickup]));
     return () => { active = false; };
-  }, [job?.id, point?.latitude, point?.longitude, pickup?.latitude, pickup?.longitude, token]);
+  }, [job?.id, routeOriginKey, pickup?.latitude, pickup?.longitude, token]);
   const locationAgeSeconds = point?.recordedAt ? Math.max(0, Math.floor((Date.now() - Date.parse(point.recordedAt)) / 1000)) : null;
   return (
     <SafeAreaProvider>
