@@ -22,7 +22,7 @@ import * as Location from "expo-location";
 import { FuelType, LockType, ServiceType } from "@roadaid/shared";
 import { io } from "socket.io-client";
 import MapView, { Marker, Polyline } from "react-native-maps";
-import { Bell, Crosshair, History, LogOut, Phone, Share2, Star, Truck } from "lucide-react-native";
+import { Bell, ChevronLeft, Crosshair, History, LogOut, MapPin, Phone, Share2, Star, Truck } from "lucide-react-native";
 import LocationPicker from "./LocationPicker";
 import ServiceIcon from "./ServiceIcon";
 
@@ -132,12 +132,14 @@ export default function CustomerExperience({
   const [scheduleChoice, setScheduleChoice] = useState<"NOW" | "IN_1_HOUR" | "TOMORROW">("NOW");
   const [support, setSupport] = useState({ subject: "", message: "" });
   const [locationTarget, setLocationTarget] = useState<"PICKUP" | "DESTINATION">("PICKUP");
+  const [locationReturn, setLocationReturn] = useState<"home" | "details">("details");
   const [pendingPayment, setPendingPayment] = useState<{ requestId: string; reference: string }>();
   const [paymentChecking, setPaymentChecking] = useState(false);
   const [positions, setPositions] = useState<Record<string, ProviderPosition>>(
     {},
   );
   const [, setClock] = useState(0);
+  const contentScrollRef = useRef<{ scrollTo: (options: { y?: number; animated?: boolean }) => void } | null>(null);
   useEffect(() => {
     if (Platform.OS !== "android" || screen === "home") return;
     const subscription = BackHandler.addEventListener("hardwareBackPress", () => {
@@ -197,6 +199,9 @@ export default function CustomerExperience({
     const timer = setInterval(() => setClock((value) => value + 1), 15000);
     return () => clearInterval(timer);
   }, []);
+  useEffect(() => {
+    contentScrollRef.current?.scrollTo({ y: 0, animated: false });
+  }, [screen]);
   useEffect(() => {
     if (!pendingPayment) return;
     let active = true;
@@ -396,10 +401,11 @@ export default function CustomerExperience({
   );
   if (screen === "location") {
     const destination = { lat: Number(tow.lat), lng: Number(tow.lng), address: tow.address };
-    return <LocationPicker title={locationTarget === "PICKUP" ? "Confirm pickup" : "Confirm towing destination"} initial={locationTarget === "PICKUP" ? pickup : destination} token={token} apiRequest={request} onCancel={() => setScreen("details")} onConfirm={(point) => {
+    return <LocationPicker title={locationTarget === "PICKUP" ? "Confirm pickup" : "Confirm towing destination"} initial={locationTarget === "PICKUP" ? pickup : destination} token={token} apiRequest={request} onCancel={() => setScreen(locationReturn)} onConfirm={(point) => {
       if (locationTarget === "PICKUP") setPickup((current) => ({ ...current, ...point }));
       else setTow((current) => ({ ...current, address: point.address, lat: String(point.lat), lng: String(point.lng) }));
-      setScreen("details");
+      setError("");
+      setScreen(locationReturn);
     }} />;
   }
   if (screen === "home" && activeRequest) {
@@ -425,8 +431,6 @@ export default function CustomerExperience({
         onCancel={() => void cancel(activeRequest.id)}
         onHistory={() => setScreen("history")}
         onShare={activeRequest.shareToken ? () => void shareRequest(activeRequest) : undefined}
-        onSignOut={onSignOut}
-        onProviderMode={onProviderMode}
       />
     );
   }
@@ -436,11 +440,12 @@ export default function CustomerExperience({
         pickup={pickup}
         busy={busy}
         error={error}
+        onPickup={() => { setError(""); setLocationTarget("PICKUP"); setLocationReturn("home"); setScreen("location"); }}
         onLocate={() => void locate()}
-        onService={(next) => { setService(next); setScreen("details"); }}
+        onService={(next) => { setError(""); setService(next); setScreen("details"); }}
         onHistory={() => void loadHistory()}
         onNotifications={() => void loadNotifications()}
-        onSupport={() => setScreen("support")}
+        onSupport={() => { setError(""); setScreen("support"); }}
         onSignOut={onSignOut}
         onProviderMode={onProviderMode}
       />
@@ -453,15 +458,12 @@ export default function CustomerExperience({
       <Header onPress={token ? () => setScreen("home") : undefined} />
       <KeyboardAvoidingView style={s.keyboardArea} behavior={Platform.OS === "ios" ? "padding" : "height"}>
       <ScrollView
+        ref={(instance) => { contentScrollRef.current = instance; }}
         contentContainerStyle={s.page}
         keyboardShouldPersistTaps="handled"
         keyboardDismissMode="on-drag"
         automaticallyAdjustKeyboardInsets
       >
-        {onProviderMode ? (
-          <Link label="Switch to Provider mode" onPress={onProviderMode} />
-        ) : null}
-        <Link label="Sign out" onPress={onSignOut} />
         {error ? (
           <Notice title="We could not continue" body={error} warning />
         ) : null}
@@ -528,13 +530,12 @@ export default function CustomerExperience({
               </>
             )}
             <View style={s.rule} />
-            <Field
-              label="Pickup address"
-              value={pickup.address}
-              onChangeText={(address) => setPickup({ ...pickup, address })}
-              placeholder="Street, landmark, district"
-            />
-            <SecondaryButton label="Choose pickup on map" onPress={() => { setLocationTarget("PICKUP"); setScreen("location"); }} />
+            <Text style={s.label}>Pickup point</Text>
+            <Pressable accessibilityRole="button" accessibilityLabel="Choose pickup on map" onPress={() => { setError(""); setLocationTarget("PICKUP"); setLocationReturn("details"); setScreen("location"); }} style={s.locationChoice}>
+              <View style={s.locationChoiceIcon}><MapPin color="#83520F" size={21} /></View>
+              <View style={s.locationChoiceCopy}><Text style={s.locationChoiceLabel}>{pickup.address || "Choose an exact roadside pickup"}</Text><Text style={s.locationChoiceHint}>Review the map pin before requesting</Text></View>
+              <ChevronLeft color="#59636F" size={20} style={{ transform: [{ rotate: "180deg" }] }} />
+            </Pressable>
             <Field
               label="Pickup note (optional)"
               value={pickup.note}
@@ -547,10 +548,6 @@ export default function CustomerExperience({
               <Field label="Person’s Nigerian phone" value={beneficiary.phone} onChangeText={(phone) => setBeneficiary({ ...beneficiary, phone })} keyboardType="phone-pad" maxLength={14} />
               <Text style={s.muted}>The responder will see this contact for the roadside handoff. Your account remains responsible for payment and the request.</Text>
             </> : null}
-            <Link
-              label="Use my current GPS location"
-              onPress={() => void locate()}
-            />
             <Button
               label="Calculate exact price"
               busy={busy}
@@ -755,10 +752,11 @@ export default function CustomerExperience({
   );
 }
 
-function CustomerHomeMap({ pickup, busy, error, onLocate, onService, onHistory, onNotifications, onSupport, onSignOut, onProviderMode }: {
+function CustomerHomeMap({ pickup, busy, error, onPickup, onLocate, onService, onHistory, onNotifications, onSupport, onSignOut, onProviderMode }: {
   pickup: { lat: number; lng: number; address: string };
   busy: boolean;
   error: string;
+  onPickup: () => void;
   onLocate: () => void;
   onService: (service: ServiceType) => void;
   onHistory: () => void;
@@ -779,6 +777,9 @@ function CustomerHomeMap({ pickup, busy, error, onLocate, onService, onHistory, 
           ref={mapRef}
           style={StyleSheet.absoluteFill}
           initialRegion={{ latitude: pickup.lat, longitude: pickup.lng, latitudeDelta: 0.045, longitudeDelta: 0.045 }}
+          loadingEnabled
+          loadingBackgroundColor="#E9ECE8"
+          loadingIndicatorColor="#D38A1C"
           showsUserLocation
           showsMyLocationButton={false}
           toolbarEnabled={false}
@@ -801,11 +802,14 @@ function CustomerHomeMap({ pickup, busy, error, onLocate, onService, onHistory, 
           {busy ? <ActivityIndicator color="#191D23" /> : <Crosshair color="#191D23" size={23} />}
         </Pressable>
         <SafeAreaView style={s.bottomSafe} edges={["bottom"]} pointerEvents="box-none">
-          <View style={s.rideSheet}>
+          <View style={[s.rideSheet, s.homeSheet]}>
             <View style={s.sheetHandle} />
-            <ScrollView style={s.sheetScroller} contentContainerStyle={s.sheetScrollContent} showsVerticalScrollIndicator={false}>
             <Text style={s.sheetTitle}>Where do you need help?</Text>
-            <Text style={s.sheetIntro}>Choose a roadside service. You’ll see the exact price before confirming.</Text>
+            <Pressable accessibilityRole="button" accessibilityLabel="Review pickup location" onPress={onPickup} style={s.homePickup}>
+              <View style={s.homePickupIcon}><MapPin color="#191D23" size={20} /></View>
+              <View style={s.homePickupCopy}><Text style={s.homePickupLabel}>PICKUP POINT</Text><Text style={s.homePickupValue} numberOfLines={1}>{pickup.address || "Use your location or choose on the map"}</Text></View>
+              <ChevronLeft color="#59636F" size={20} style={{ transform: [{ rotate: "180deg" }] }} />
+            </Pressable>
             {error ? <Notice title="We could not continue" body={error} warning /> : null}
             <View style={s.serviceGrid}>
               <QuickService service={ServiceType.FUEL} label="Fuel" icon={<ServiceIcon service={ServiceType.FUEL} size={27} />} onPress={onService} />
@@ -817,7 +821,6 @@ function CustomerHomeMap({ pickup, busy, error, onLocate, onService, onHistory, 
               <Pressable accessibilityRole="button" accessibilityLabel="Contact support" onPress={onSupport} style={s.secondaryAction}><Phone color="#191D23" size={20} /><Text style={s.secondaryActionText}>Help</Text></Pressable>
               {onProviderMode ? <Pressable accessibilityRole="button" accessibilityLabel="Switch to Provider mode" onPress={onProviderMode} style={s.secondaryAction}><Truck color="#191D23" size={20} /><Text style={s.secondaryActionText}>Provider mode</Text></Pressable> : null}
             </View>
-            </ScrollView>
           </View>
         </SafeAreaView>
       </View>
@@ -829,10 +832,10 @@ function QuickService({ service, label, icon, onPress }: { service: ServiceType;
   return <Pressable accessibilityRole="button" accessibilityLabel={`${label} assistance`} accessibilityHint={`Start a ${label.toLowerCase()} request`} onPress={() => onPress(service)} style={s.quickService}><View style={s.quickServiceIcon}>{icon}</View><Text style={s.quickServiceLabel}>{label}</Text></Pressable>;
 }
 
-function CustomerActiveMap({ request, position, ageSeconds, busy, error, paymentDue, paymentChecking, token, apiRequest, onPay, onCancel, onHistory, onShare, onSignOut, onProviderMode }: {
+function CustomerActiveMap({ request, position, ageSeconds, busy, error, paymentDue, paymentChecking, token, apiRequest, onPay, onCancel, onHistory, onShare }: {
   request: RoadRequest; position?: ProviderPosition; ageSeconds: number | null; busy: boolean; error: string; paymentDue: boolean; paymentChecking: boolean;
   token: string; apiRequest: <T>(path: string, options?: RequestInit, token?: string) => Promise<T>;
-  onPay: () => void; onCancel: () => void; onHistory: () => void; onShare?: () => void; onSignOut: () => void; onProviderMode?: () => void;
+  onPay: () => void; onCancel: () => void; onHistory: () => void; onShare?: () => void;
 }) {
   const mapRef = useRef<MapView>(null);
   const hasFittedRoute = useRef(false);
@@ -845,6 +848,7 @@ function CustomerActiveMap({ request, position, ageSeconds, busy, error, payment
   const stale = ageSeconds !== null && ageSeconds > 30;
   const disconnected = ageSeconds !== null && ageSeconds > 120;
   const waitingForSchedule = request.status === "REQUESTED" && request.scheduledFor && Date.parse(request.scheduledFor) > Date.now();
+  const responderAssigned = ["ASSIGNED", "EN_ROUTE", "ARRIVED", "IN_PROGRESS"].includes(request.status);
   const headline = waitingForSchedule ? "Your assistance is scheduled" : request.status === "ARRIVED" ? "Your responder has arrived" : request.status === "IN_PROGRESS" ? "Service in progress" : ["ASSIGNED", "EN_ROUTE"].includes(request.status) ? "Your responder is on the way" : request.status === "ESCALATED" ? "Operations is finding another responder" : "Finding the best responder";
   const latestDispatchEvent = [...(request.events ?? [])].reverse().find((event) => ["OFFER_SENT", "OFFER_DECLINED", "OFFER_EXPIRED", "DISPATCH_ESCALATED"].includes(event.type));
   const dispatchMessage = waitingForSchedule ? `Matching begins ${new Date(request.scheduledFor!).toLocaleString("en-NG")}` : request.status === "SEARCHING"
@@ -874,7 +878,7 @@ function CustomerActiveMap({ request, position, ageSeconds, busy, error, payment
     <SafeAreaProvider>
       <View style={s.mapShell}>
         <StatusBar barStyle="dark-content" />
-        <MapView ref={mapRef} style={StyleSheet.absoluteFill} initialRegion={{ ...center, latitudeDelta: 0.04, longitudeDelta: 0.04 }} showsCompass={false} toolbarEnabled={false}>
+        <MapView ref={mapRef} style={StyleSheet.absoluteFill} initialRegion={{ ...center, latitudeDelta: 0.04, longitudeDelta: 0.04 }} loadingEnabled loadingBackgroundColor="#E9ECE8" loadingIndicatorColor="#D38A1C" showsCompass={false} toolbarEnabled={false}>
           <Marker coordinate={pickup} title="Pickup" pinColor="#D38A1C" />
           {provider ? <Marker coordinate={provider} title={presentation.role} pinColor="#191D23" /> : null}
           {route.length > 1 ? <Polyline coordinates={route} strokeColor="#D38A1C" strokeWidth={5} /> : null}
@@ -889,26 +893,25 @@ function CustomerActiveMap({ request, position, ageSeconds, busy, error, payment
           </View>
         </SafeAreaView>
         <SafeAreaView style={s.bottomSafe} edges={["bottom"]} pointerEvents="box-none">
-          <View style={s.rideSheet}>
+          <View style={[s.rideSheet, !responderAssigned && s.searchingSheet]}>
             <View style={s.sheetHandle} />
             <ScrollView style={s.sheetScroller} contentContainerStyle={s.sheetScrollContent} showsVerticalScrollIndicator={false}>
             <View style={s.activeHeading}><View style={s.activeCopy}><Text style={s.sheetTitle}>{headline}</Text><Text style={s.sheetIntro}>{request.etaSeconds ? "Estimated arrival" : request.pickupAddress}</Text></View>{request.etaSeconds ? <View style={s.etaBadge}><Text style={s.etaValue}>{Math.max(1, Math.ceil(request.etaSeconds / 60))}</Text><Text style={s.etaUnit}>MIN</Text></View> : <View style={s.quickServiceIcon}>{presentation.icon}</View>}</View>
             <View style={[s.liveStrip, (stale || disconnected) && s.liveStripWarning]}><View style={[s.liveDot, (stale || disconnected) && s.liveDotWarning]} /><Text style={s.liveText}>{disconnected ? "Location connection lost" : stale ? "Location update delayed" : provider ? "Responder location is live" : "Waiting for responder location"}</Text></View>
             {dispatchMessage ? <Text accessibilityLiveRegion="polite" style={s.sheetIntro}>{dispatchMessage}</Text> : null}
-            {request.provider ? <View style={s.responderCard}>
+            {responderAssigned && request.provider ? <View style={s.responderCard}>
               {request.provider.avatarUrl ? <Image source={{ uri: request.provider.avatarUrl }} style={s.responderPhoto} /> : <View style={s.responderFallback}>{presentation.icon}</View>}
               <View style={s.responderCardCopy}><Text style={s.responderName} numberOfLines={1}>{request.provider.fullName ?? "Verified RoadAid responder"}</Text><Text style={s.responderRole}>{presentation.role}</Text>{request.provider.providerProfile ? <View style={s.ratingRow}><Star color="#D38A1C" fill="#F4AE3E" size={15} /><Text style={s.ratingText}>{Number(request.provider.providerProfile.ratingAvg ?? 0).toFixed(1)} · {request.provider.providerProfile.completedJobs} verified jobs</Text></View> : null}</View>
               <Pressable accessibilityRole="button" accessibilityLabel="Call responder" onPress={() => void Linking.openURL(`tel:${request.provider?.phone}`)} style={s.callButton}><Phone color="#191D23" size={21} /></Pressable>
             </View> : null}
-            {request.provider?.providerProfile?.vehiclePlate ? <View style={s.vehicleRow}><View style={s.vehicleIcon}>{presentation.icon}</View><View style={s.vehicleCopy}><Text style={s.vehicleLabel}>SERVICE VEHICLE</Text><Text style={s.vehicleValue}>{`${request.provider.providerProfile.vehicleMake ?? ""} ${request.provider.providerProfile.vehicleModel ?? ""}`.trim() || presentation.role}</Text><Text style={s.vehiclePlate}>{request.provider.providerProfile.vehiclePlate}</Text></View></View> : null}
+            {responderAssigned && request.provider?.providerProfile?.vehiclePlate ? <View style={s.vehicleRow}><View style={s.vehicleIcon}>{presentation.icon}</View><View style={s.vehicleCopy}><Text style={s.vehicleLabel}>SERVICE VEHICLE</Text><Text style={s.vehicleValue}>{`${request.provider.providerProfile.vehicleMake ?? ""} ${request.provider.providerProfile.vehicleModel ?? ""}`.trim() || presentation.role}</Text><Text style={s.vehiclePlate}>{request.provider.providerProfile.vehiclePlate}</Text></View></View> : null}
             {request.pickupPin && ["ASSIGNED", "EN_ROUTE"].includes(request.status) ? <Notice title={`Pickup PIN: ${request.pickupPin}`} body="Give this PIN only to the verified responder after checking their identity and service vehicle." /> : null}
             {error ? <Notice title="Update failed" body={error} warning /> : null}
-            {request.paymentMode === "CASH" && request.paymentStatus !== "PAID" ? <Notice title={`Cash payment: ${money(request.priceKobo)}`} body="Pay the exact total directly to your verified responder after they arrive. Ask them to confirm receipt in RoadAid." /> : null}
+            {request.paymentMode === "CASH" && request.paymentStatus !== "PAID" ? responderAssigned ? <Notice title={`Pay ${money(request.priceKobo)} after service`} body="Pay the verified responder directly after the work is completed and ask them to confirm receipt in RoadAid." /> : <View style={s.searchingPrice}><Text style={s.searchingPriceLabel}>Locked service total</Text><Text style={s.searchingPriceValue}>{money(request.priceKobo)}</Text></View> : null}
             {paymentChecking ? <Notice title="Confirming payment" body="We are checking Paystack. Do not pay again or close RoadAid." /> : null}
             {paymentDue && !paymentChecking ? <Button label={`Pay ${money(request.priceKobo)}`} onPress={onPay} busy={busy} /> : null}
-            {onShare ? <Pressable accessibilityRole="button" accessibilityLabel="Share live request status" onPress={onShare} style={s.shareButton}><Share2 color="#F4AE3E" size={21} /><Text style={s.shareButtonText}>Share live request status</Text></Pressable> : null}
+            {responderAssigned && onShare ? <Pressable accessibilityRole="button" accessibilityLabel="Share live request status" onPress={onShare} style={s.shareButton}><Share2 color="#F4AE3E" size={21} /><Text style={s.shareButtonText}>Share live request status</Text></Pressable> : null}
             {["REQUESTED", "SEARCHING", "ESCALATED", "ASSIGNED", "EN_ROUTE"].includes(request.status) ? <Link label="Cancel request" onPress={onCancel} /> : null}
-            <View style={s.sheetActions}>{onProviderMode ? <Pressable accessibilityRole="button" accessibilityLabel="Switch to Provider mode" onPress={onProviderMode} style={s.secondaryAction}><Truck color="#191D23" size={20} /><Text style={s.secondaryActionText}>Provider mode</Text></Pressable> : null}<Pressable accessibilityRole="button" accessibilityLabel="Sign out" onPress={() => confirmSignOut(onSignOut)} style={s.secondaryAction}><LogOut color="#191D23" size={20} /><Text style={s.secondaryActionText}>Sign out</Text></Pressable></View>
             </ScrollView>
           </View>
         </SafeAreaView>
@@ -1031,6 +1034,9 @@ function ActiveTracking({
       <View style={s.mapFrame}>
         <MapView
           style={s.map}
+          loadingEnabled
+          loadingBackgroundColor="#E9ECE8"
+          loadingIndicatorColor="#D38A1C"
           region={{ ...center, latitudeDelta: 0.035, longitudeDelta: 0.035 }}
           showsCompass={false}
           showsMyLocationButton={false}
@@ -1079,12 +1085,7 @@ const money = (kobo: number) =>
 function Header({ onPress }: { onPress?: () => void }) {
   return (
     <Pressable disabled={!onPress} onPress={onPress} style={s.header}>
-      <Image
-        source={require("./assets/roadaid-mark.png")}
-        style={s.logo}
-        resizeMode="contain"
-        accessibilityIgnoresInvertColors
-      />
+      {onPress ? <View style={s.headerBack}><ChevronLeft color="#FFFFFF" size={23} /></View> : <Image source={require("./assets/roadaid-mark.png")} style={s.logo} resizeMode="contain" accessibilityIgnoresInvertColors />}
       <View>
         <Text style={s.brand}>RoadAid</Text>
         <Text style={s.tagline}>BUILT FOR CERTAINTY</Text>
@@ -1213,27 +1214,34 @@ function Notice({
 const s = StyleSheet.create({
   mapShell: { flex: 1, backgroundColor: "#E9ECE8" },
   mapChrome: { position: "absolute", top: 0, left: 0, right: 0, paddingHorizontal: 16 },
-  floatingBar: { minHeight: 60, flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 12 },
-  compactBrand: { minHeight: 52, flexDirection: "row", alignItems: "center", gap: 9, paddingHorizontal: 10, paddingVertical: 7, backgroundColor: "#191D23", borderRadius: 16, shadowColor: "#000", shadowOffset: { width: 0, height: 5 }, shadowOpacity: 0.18, shadowRadius: 12, elevation: 6 },
-  compactLogo: { width: 36, height: 36 },
-  compactBrandName: { color: "#FFFFFF", fontSize: 16, lineHeight: 18, fontWeight: "900" },
+  floatingBar: { minHeight: 52, flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 10 },
+  compactBrand: { minHeight: 44, flexDirection: "row", alignItems: "center", gap: 7, paddingHorizontal: 9, paddingVertical: 5, backgroundColor: "#191D23", borderRadius: 14, shadowColor: "#000", shadowOffset: { width: 0, height: 4 }, shadowOpacity: 0.16, shadowRadius: 10, elevation: 5 },
+  compactLogo: { width: 30, height: 30 },
+  compactBrandName: { color: "#FFFFFF", fontSize: 15, lineHeight: 17, fontWeight: "900" },
   compactTagline: { color: "#F4AE3E", fontSize: 7, lineHeight: 10, fontWeight: "900", letterSpacing: 1.1 },
   activeBrandBar: { minHeight: 54, flex: 1, maxWidth: 280, flexDirection: "row", alignItems: "center", gap: 9, paddingHorizontal: 10, paddingVertical: 7, backgroundColor: "#191D23", borderRadius: 16, shadowColor: "#000", shadowOffset: { width: 0, height: 5 }, shadowOpacity: 0.18, shadowRadius: 12, elevation: 6 },
   activeBrandCopy: { flex: 1, minWidth: 0 },
   activeTripMeta: { color: "#F4AE3E", fontSize: 10, lineHeight: 14, fontWeight: "900", letterSpacing: 0.45 },
-  roundAction: { width: 50, height: 50, borderRadius: 16, alignItems: "center", justifyContent: "center", backgroundColor: "#FFFFFF", shadowColor: "#000", shadowOffset: { width: 0, height: 4 }, shadowOpacity: 0.16, shadowRadius: 10, elevation: 5 },
-  locateFab: { position: "absolute", right: 18, bottom: 330, width: 52, height: 52, borderRadius: 16, alignItems: "center", justifyContent: "center", backgroundColor: "#FFFFFF", shadowColor: "#000", shadowOffset: { width: 0, height: 4 }, shadowOpacity: 0.17, shadowRadius: 10, elevation: 5 },
+  roundAction: { width: 44, height: 44, borderRadius: 14, alignItems: "center", justifyContent: "center", backgroundColor: "#FFFFFF", shadowColor: "#000", shadowOffset: { width: 0, height: 4 }, shadowOpacity: 0.16, shadowRadius: 10, elevation: 5 },
+  locateFab: { position: "absolute", right: 18, bottom: 330, width: 48, height: 48, borderRadius: 14, alignItems: "center", justifyContent: "center", backgroundColor: "#FFFFFF", shadowColor: "#000", shadowOffset: { width: 0, height: 4 }, shadowOpacity: 0.17, shadowRadius: 10, elevation: 5 },
   bottomSafe: { position: "absolute", left: 0, right: 0, bottom: 0 },
   rideSheet: { maxHeight: "72%", backgroundColor: "#F9FAF8", borderTopLeftRadius: 24, borderTopRightRadius: 24, paddingHorizontal: 20, paddingTop: 10, paddingBottom: 12, shadowColor: "#000", shadowOffset: { width: 0, height: -5 }, shadowOpacity: 0.14, shadowRadius: 18, elevation: 16 },
+  homeSheet: { maxHeight: "64%", paddingBottom: 14 },
+  searchingSheet: { maxHeight: "58%" },
   keyboardArea: { flex: 1 },
   sheetScroller: { flexGrow: 0 },
   sheetScrollContent: { paddingBottom: 4 },
   sheetHandle: { width: 42, height: 5, borderRadius: 3, backgroundColor: "#C8CCC6", alignSelf: "center", marginBottom: 15 },
   sheetTitle: { color: "#191D23", fontSize: 25, lineHeight: 30, fontWeight: "900", letterSpacing: -0.5 },
   sheetIntro: { color: "#59636F", fontSize: 14, lineHeight: 20, marginTop: 5 },
+  homePickup: { minHeight: 58, marginTop: 14, paddingHorizontal: 12, flexDirection: "row", alignItems: "center", gap: 10, borderRadius: 14, backgroundColor: "#ECEFEA" },
+  homePickupIcon: { width: 38, height: 38, borderRadius: 12, alignItems: "center", justifyContent: "center", backgroundColor: "#F4AE3E" },
+  homePickupCopy: { flex: 1, minWidth: 0 },
+  homePickupLabel: { color: "#83520F", fontSize: 9, lineHeight: 12, fontWeight: "900", letterSpacing: 0.9 },
+  homePickupValue: { color: "#191D23", fontSize: 14, lineHeight: 19, fontWeight: "800", marginTop: 2 },
   serviceGrid: { flexDirection: "row", gap: 10, marginTop: 18 },
-  quickService: { flex: 1, minHeight: 86, borderRadius: 16, alignItems: "center", justifyContent: "center", gap: 7, backgroundColor: "#FFF0CC" },
-  quickServiceIcon: { width: 46, height: 46, borderRadius: 15, alignItems: "center", justifyContent: "center", backgroundColor: "#F4AE3E" },
+  quickService: { flex: 1, minHeight: 78, borderRadius: 14, alignItems: "center", justifyContent: "center", gap: 5, backgroundColor: "#FFF0CC" },
+  quickServiceIcon: { width: 42, height: 42, borderRadius: 13, alignItems: "center", justifyContent: "center", backgroundColor: "#F4AE3E" },
   quickServiceLabel: { color: "#191D23", fontSize: 13, fontWeight: "900" },
   sheetActions: { flexDirection: "row", gap: 10, marginTop: 14 },
   secondaryAction: { flex: 1, minHeight: 48, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8, borderRadius: 14, backgroundColor: "#ECEFEA" },
@@ -1266,6 +1274,9 @@ const s = StyleSheet.create({
   vehiclePlate: { color: "#4F5964", fontSize: 13, fontWeight: "800", marginTop: 2 },
   shareButton: { minHeight: 52, marginTop: 14, borderRadius: 14, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 9, backgroundColor: "#191D23", paddingHorizontal: 16 },
   shareButtonText: { color: "#FFFFFF", fontSize: 14, fontWeight: "900" },
+  searchingPrice: { minHeight: 48, marginTop: 10, paddingHorizontal: 12, flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 12, borderRadius: 12, backgroundColor: "#ECEFEA" },
+  searchingPriceLabel: { color: "#59636F", fontSize: 12, fontWeight: "800" },
+  searchingPriceValue: { color: "#191D23", fontSize: 17, fontWeight: "900", fontVariant: ["tabular-nums"] },
   safe: { flex: 1, backgroundColor: "#191D23" },
   header: {
     height: 72,
@@ -1277,6 +1288,7 @@ const s = StyleSheet.create({
     borderBottomColor: "#363B44",
   },
   logo: { width: 44, height: 44 },
+  headerBack: { width: 44, height: 44, borderRadius: 14, alignItems: "center", justifyContent: "center", backgroundColor: "#2A3039" },
   brand: { color: "#FFFFFF", fontSize: 18, fontWeight: "900" },
   tagline: {
     color: "#F4AE3E",
@@ -1316,6 +1328,11 @@ const s = StyleSheet.create({
     backgroundColor: "#FFFFFF",
     fontSize: 16,
   },
+  locationChoice: { minHeight: 68, paddingHorizontal: 12, flexDirection: "row", alignItems: "center", gap: 10, borderRadius: 14, backgroundColor: "#FFFFFF", borderWidth: 1, borderColor: "#D5D8D3" },
+  locationChoiceIcon: { width: 42, height: 42, borderRadius: 13, alignItems: "center", justifyContent: "center", backgroundColor: "#FFF0CC" },
+  locationChoiceCopy: { flex: 1, minWidth: 0 },
+  locationChoiceLabel: { color: "#191D23", fontSize: 14, lineHeight: 19, fontWeight: "800" },
+  locationChoiceHint: { color: "#6B7280", fontSize: 11, lineHeight: 16, marginTop: 2 },
   button: {
     minHeight: 54,
     backgroundColor: "#F4AE3E",

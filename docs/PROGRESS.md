@@ -1,5 +1,16 @@
 # ROADAID — BUILD PROGRESS TRACKER
 
+## Customer map-first UX reconstruction — 3 Dec 2026
+
+- Rebuilt the customer journey using evidence from complete RoadAid and inDrive device recordings rather than source-code inference alone.
+- Made the home sheet fixed and content-sized so its heading and service choices cannot scroll away or be clipped; added one authoritative pickup control that links the address shown to the confirmed map coordinate.
+- Removed free-text pickup-address editing from service details. Customers now review a map-owned pickup point, preventing the typed-address, displayed-address and submitted-coordinate mismatch observed in device testing.
+- Added screen-change scroll restoration and cleared stale home errors when starting a new service, choosing a pickup or opening support.
+- Reduced the unassigned dispatch sheet to the current search state, pickup, location freshness, locked total and cancellation. Provider, vehicle, payment and sharing details reveal only after assignment.
+- Added native map loading backgrounds/indicators across customer, history, picker and provider maps, plus a branded dark native splash configuration, so slow tiles no longer expose an unexplained black application surface.
+- Retained the established RoadAid charcoal, warm-white and amber identity, Abuja boundary, server-owned price and request state, sequential dispatch and one-active-job-per-provider invariant.
+- Verification: workspace lint PASS; workspace typecheck PASS; shared tests PASS (5/5); API tests PASS (107/107); Android production bundle export PASS (2,996 modules). Device visual acceptance remains required on a fresh native build because this environment has no Android debugging bridge or connected emulator.
+
 ## Mobile location and live-map interaction correction — 3 Dec 2026
 
 - Audited the unified mobile location journey against five public ride-hailing reference repositories and Uber's published mapping/location engineering material. The references were used for interaction and data-flow comparison only; weaker demo patterns such as browser GPS polling, client-exposed map keys and unconditional camera recentering were not copied.

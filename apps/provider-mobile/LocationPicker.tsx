@@ -99,6 +99,9 @@ export default function LocationPicker({ title, initial, token, apiRequest, onCo
         style={StyleSheet.absoluteFill}
         initialRegion={region(point)}
         minZoomLevel={10}
+        loadingEnabled
+        loadingBackgroundColor="#E9ECE8"
+        loadingIndicatorColor="#D38A1C"
         toolbarEnabled={false}
         showsUserLocation
         showsMyLocationButton={false}
