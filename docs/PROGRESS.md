@@ -780,3 +780,11 @@ Phase 3 dispatch is now authorized.
 - Kept provider location reporting and active-job routing unrestricted so responders remain visible and can return safely if they travel outside the customer service boundary.
 - Added clear mobile recovery copy and automatic map recentering without changing dispatch, money or one-active-job invariants.
 - Verification: workspace lint PASS; workspace typecheck PASS; shared tests PASS (5/5); full API regression suite PASS (106/106), including autocomplete payload, reverse-geocode, place-resolution and pricing boundary coverage.
+
+### Dispatch worker stall recovery — 5 Dec 2026
+
+- Fixed a production failure mode where a request could remain `SEARCHING` when Redis accepted `dispatch:next` but the BullMQ worker did not consume the job.
+- Immediate dispatch triggers now retain the durable BullMQ job and also run the idempotent matcher in the API process. Existing row locks, pending-offer constraints and provider reservations keep concurrent queue/inline execution safe and preserve the one-active-job-per-provider invariant.
+- Applied the same recovery path to initial matching, offer decline/expiry, provider cancellation, admin re-dispatch and the stalled-request sweeper.
+- Added explicit Redis/worker readiness and failure logs so Render exposes queue startup and job-processing failures without revealing secrets.
+- Verification: API lint PASS; API typecheck PASS; dispatch regression suite PASS (13/13), including queue-success and Redis-enqueue-failure recovery tests.

@@ -23,6 +23,29 @@ describe('DispatchService offer responses', () => {
   beforeEach(() => {
     jest.clearAllMocks();
     service = new DispatchService(prisma, realtime, {} as any, notifications);
+    jest.spyOn(service, 'dispatchNext').mockResolvedValue(undefined);
+  });
+
+  it('runs immediate matching in-process as well as queuing the durable job', async () => {
+    const add = jest.fn().mockResolvedValue(undefined);
+    (service as any).nextQueue = { add };
+
+    await (service as any).triggerNext('request-1', 0);
+
+    expect(add).toHaveBeenCalledWith(
+      'dispatch:next',
+      { requestId: 'request-1' },
+      expect.objectContaining({ jobId: 'dispatch-next-request-1-0' }),
+    );
+    expect(service.dispatchNext).toHaveBeenCalledWith('request-1');
+  });
+
+  it('still runs immediate matching when Redis enqueue fails', async () => {
+    (service as any).nextQueue = { add: jest.fn().mockRejectedValue(new Error('redis unavailable')) };
+
+    await expect((service as any).triggerNext('request-1', 0)).resolves.toBeUndefined();
+
+    expect(service.dispatchNext).toHaveBeenCalledWith('request-1');
   });
 
   it('scopes pending offers to the authenticated provider', async () => {
