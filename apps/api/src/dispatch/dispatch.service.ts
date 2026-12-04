@@ -1,4 +1,4 @@
-import { ConflictException, Injectable, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
+import { ConflictException, Injectable, Logger, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
 import { OfferStatus, ProviderAvailability, RequestStatus, ServiceType } from '@prisma/client';
 import { Queue, Worker } from 'bullmq';
 import IORedis from 'ioredis';
@@ -15,6 +15,7 @@ type Candidate = { user_id: string; dist_m: number; completed_jobs: number };
 
 @Injectable()
 export class DispatchService implements OnModuleInit, OnModuleDestroy {
+  private readonly logger = new Logger(DispatchService.name);
   private connection?: IORedis;
   private nextQueue?: Queue;
   private expiryQueue?: Queue;
@@ -31,6 +32,13 @@ export class DispatchService implements OnModuleInit, OnModuleDestroy {
       new Worker('dispatch-next', (job) => job.name === 'dispatch:start' ? this.start(job.data.requestId) : this.dispatchNext(job.data.requestId), { connection: this.connection }),
       new Worker('offer-expire', (job) => this.expireOffer(job.data.offerId), { connection: this.connection }),
     ];
+    for (const worker of this.workers) {
+      worker.on('ready', () => this.logger.log(`BullMQ worker ready: ${worker.name}`));
+      worker.on('error', (error) => this.logger.error(`BullMQ worker error: ${worker.name}`, error.stack));
+      worker.on('failed', (job, error) => this.logger.error(`BullMQ job failed: ${worker.name}/${job?.name ?? 'unknown'} (${job?.id ?? 'no-id'})`, error.stack));
+    }
+    this.connection.on('ready', () => this.logger.log('Redis connection ready for dispatch'));
+    this.connection.on('error', (error) => this.logger.error('Redis dispatch connection error', error.stack));
     this.sweepTimer = setInterval(() => void this.sweep(), 15_000);
   }
 
@@ -46,7 +54,7 @@ export class DispatchService implements OnModuleInit, OnModuleDestroy {
       const updated = await tx.serviceRequest.updateMany({ where: { id: requestId, status: RequestStatus.REQUESTED }, data: { status: RequestStatus.SEARCHING, searchStartedAt: new Date() } });
       if (updated.count) await tx.requestEvent.create({ data: { requestId, type: 'STATUS_CHANGED', actorType: 'SYSTEM', payload: { from: 'REQUESTED', to: 'SEARCHING' } } });
     });
-    await this.enqueueNext(requestId, 0);
+    await this.triggerNext(requestId, 0);
   }
 
   async schedule(requestId: string, scheduledFor: Date) {
@@ -62,6 +70,22 @@ export class DispatchService implements OnModuleInit, OnModuleDestroy {
   async enqueueNext(requestId: string, count: number, delay = 0) {
     if (!this.nextQueue) return;
     await this.nextQueue.add('dispatch:next', { requestId }, { jobId: `dispatch-next-${requestId}-${count}`, delay, removeOnComplete: true, removeOnFail: 100 });
+  }
+
+  /**
+   * Queue the durable BullMQ job and also run the idempotent matcher in-process.
+   * The database row lock, pending-offer constraint, and provider reservation make
+   * concurrent queue/inline execution safe. This prevents a request remaining in
+   * SEARCHING when Redis accepts a job but a worker is temporarily unavailable.
+   */
+  private async triggerNext(requestId: string, count: number) {
+    try {
+      await this.enqueueNext(requestId, count);
+    } catch (error) {
+      const cause = error instanceof Error ? error : new Error(String(error));
+      this.logger.error(`Failed to enqueue dispatch:next for request ${requestId}; running inline`, cause.stack);
+    }
+    await this.dispatchNext(requestId);
   }
 
   async dispatchNext(requestId: string) {
@@ -141,7 +165,7 @@ export class DispatchService implements OnModuleInit, OnModuleDestroy {
     });
     if (!result) return;
     this.realtime.emitOfferExpired(result.provider_id, offerId);
-    await this.enqueueNext(result.request_id, result.count);
+    await this.triggerNext(result.request_id, result.count);
   }
 
   async respond(providerId: string, offerId: string, accept: boolean, reason?: string) {
@@ -167,7 +191,7 @@ export class DispatchService implements OnModuleInit, OnModuleDestroy {
       return { accepted: true, requestId: offer.request_id, request };
     });
     const job = await this.expiryQueue?.getJob(`offer-expire-${offerId}`); await job?.remove().catch(() => undefined);
-    if (!result.accepted) { await this.enqueueNext(result.requestId, result.count); return result; }
+    if (!result.accepted) { await this.triggerNext(result.requestId, result.count); return result; }
     this.realtime.emitRequestUpdated(result.requestId, result.request);
     await this.notifications.send(result.request.customerId, { title: 'Provider assigned', body: 'A verified provider accepted your RoadAid request.', data: { type: 'REQUEST_ASSIGNED', requestId: result.requestId }, priority: 'high' });
     return result;
@@ -272,7 +296,7 @@ export class DispatchService implements OnModuleInit, OnModuleDestroy {
       return request.offers_made_count;
     });
     this.realtime.emitRequestUpdated(requestId, { status: RequestStatus.SEARCHING, providerId: null });
-    await this.enqueueNext(requestId, resumed);
+    await this.triggerNext(requestId, resumed);
     return { requestId, status: RequestStatus.SEARCHING };
   }
 
@@ -288,7 +312,7 @@ export class DispatchService implements OnModuleInit, OnModuleDestroy {
     await this.prisma.$executeRaw`UPDATE provider_profiles pp SET availability='ONLINE', updated_at=now() WHERE availability='RESERVED' AND NOT EXISTS (SELECT 1 FROM dispatch_offers o WHERE o.provider_id=pp.user_id AND o.status='PENDING')`;
     await this.prisma.$executeRaw`UPDATE provider_profiles pp SET availability='OFFLINE', updated_at=now() FROM provider_locations pl WHERE pl.provider_id=pp.user_id AND pp.current_request_id IS NULL AND pp.availability IN ('ONLINE','UNAVAILABLE') AND pl.received_at < now() - interval '15 minutes'`;
     const stalled = await this.prisma.serviceRequest.findMany({ where: { status: RequestStatus.SEARCHING, currentOfferId: null, updatedAt: { lt: new Date(Date.now() - 20_000) } }, select: { id: true, offersMadeCount: true } });
-    for (const request of stalled) await this.enqueueNext(request.id, request.offersMadeCount);
+    for (const request of stalled) await this.triggerNext(request.id, request.offersMadeCount);
   }
 
   async redispatch(requestId: string, adminId: string) {
@@ -301,7 +325,7 @@ export class DispatchService implements OnModuleInit, OnModuleDestroy {
       await tx.requestEvent.create({ data: { requestId, type: 'ADMIN_ACTION', actorType: 'ADMIN', actorId: adminId, payload: { action: 'REDISPATCH', round: nextRound } } });
       return nextRound;
     });
-    await this.enqueueNext(requestId, 0);
+    await this.triggerNext(requestId, 0);
     this.realtime.emitRequestUpdated(requestId, { status: RequestStatus.SEARCHING, dispatchRound: round });
     return { requestId, status: RequestStatus.SEARCHING, dispatchRound: round };
   }
