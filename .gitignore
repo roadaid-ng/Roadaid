@@ -16,3 +16,4 @@ coverage/
 /graphify-out
 # apps/provider-mobile/google-services.json
 /.impeccable
+.customer-otp.png
