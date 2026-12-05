@@ -1,4 +1,5 @@
 import { Module } from '@nestjs/common';
 import { RequestStateService } from './request-state.service';
-@Module({ providers: [RequestStateService], exports: [RequestStateService] })
+import { NotificationsModule } from '../notifications/notifications.module';
+@Module({ imports: [NotificationsModule], providers: [RequestStateService], exports: [RequestStateService] })
 export class RequestStateModule {}

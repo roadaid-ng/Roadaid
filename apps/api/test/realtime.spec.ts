@@ -49,4 +49,20 @@ describe('RealtimeGateway request room authorization', () => {
     gateway.emitRequestUpdated('request-1', { priceKobo: 1050000n });
     expect(emit).toHaveBeenCalledWith('request.updated', { priceKobo: 1050000 });
   });
+  it('disconnects a socket presenting an expired or invalid token instead of leaving it anonymous', () => {
+    const socket: any = { id: 'socket-9', handshake: { auth: { token: 'not-a-jwt' }, headers: {} }, data: {}, join: jest.fn(), emit: jest.fn(), disconnect: jest.fn() };
+    gateway.handleConnection(socket);
+    expect(socket.join).not.toHaveBeenCalled();
+    expect(socket.emit).toHaveBeenCalledWith('auth.error', expect.objectContaining({ code: 'SOCKET_TOKEN_INVALID' }));
+    expect(socket.disconnect).toHaveBeenCalledWith(true);
+  });
+
+  it('routes job cancellation notices to the provider user room', () => {
+    const emit = jest.fn();
+    const to = jest.fn(() => ({ emit }));
+    (gateway as any).server = { to };
+    gateway.emitJobCancelled('provider-1', { requestId: 'request-1', code: 'RA-1', cancelledBy: 'CUSTOMER' });
+    expect(to).toHaveBeenCalledWith('user:provider-1');
+    expect(emit).toHaveBeenCalledWith('job.cancelled', { requestId: 'request-1', code: 'RA-1', cancelledBy: 'CUSTOMER' });
+  });
 });

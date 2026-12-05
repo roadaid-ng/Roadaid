@@ -48,7 +48,7 @@ const LOCATION_BUFFER_KEY = "provider-location-buffer";
 type LocationPoint = { lat: number; lng: number; accuracy: number; heading?: number; speed?: number; recordedAt: string };
 type Wallet = { balanceKobo: number; cashCommissionDueKobo: number; cashCommissionLimitKobo: number; cashCommissionRemainingKobo: number; commissionBlocked: boolean; cashCommissions: Array<{ requestId: string; code: string; amountKobo: number }>; entries: Array<{ id: string; requestId?: string | null; type: string; amountKobo: number; description: string; createdAt: string }> };
 type Payout = { id: string; amountKobo: number; status: string; requestedAt: string; paidReference?: string | null };
-type ProviderJobHistory = { id: string; code: string; serviceType: string; status: string; pickupAddress: string; priceKobo: number; completedAt?: string | null; providerRatingToCustomer?: number | null; beneficiaryName?: string | null; customer?: { fullName?: string | null } };
+type ProviderJobHistory = { id: string; code: string; serviceType: string; status: string; pickupAddress: string; priceKobo: number; paymentMode?: string; cancelledBy?: string | null; completedAt?: string | null; providerRatingToCustomer?: number | null; beneficiaryName?: string | null; customer?: { fullName?: string | null } };
 type InboxNotification = { id: string; title: string; body: string; readAt?: string | null; createdAt: string };
 type Step =
   "phone" | "otp" | "profile" | "services" | "documents" | "review" | "status";
@@ -149,13 +149,13 @@ function normalizeOffers(values: Offer[]) {
   });
 }
 
-function openNavigation(job: Job) {
-  if (!Number.isFinite(job.pickupLat) || !Number.isFinite(job.pickupLng)) return;
-  const coordinates = `${job.pickupLat},${job.pickupLng}`;
-  const url = Platform.OS === "ios"
-    ? `http://maps.apple.com/?daddr=${coordinates}`
-    : `google.navigation:q=${coordinates}`;
-  void Linking.openURL(url);
+function jobEndedMessage(ended: ProviderJobHistory) {
+  if (ended.status === "CANCELLED") {
+    const by = ended.cancelledBy === "CUSTOMER" ? " by the customer" : ended.cancelledBy === "ADMIN" ? " by RoadAid Operations" : "";
+    return `${ended.code} was cancelled${by}. Stop driving to the pickup — you are available for new offers.`;
+  }
+  if (ended.status === "COMPLETED") return `${ended.code} is complete · ${money(ended.priceKobo)} ${ended.paymentMode === "CASH" ? "collected in cash" : "recorded"}. Your earnings are in Account & earnings.`;
+  return "";
 }
 
 function onboardingMessage(profile?: Profile) {
@@ -187,7 +187,15 @@ async function readLocationBuffer(): Promise<LocationPoint[]> {
 }
 async function writeLocationBuffer(points: LocationPoint[]) { await SecureStore.setItemAsync(LOCATION_BUFFER_KEY, JSON.stringify(points.slice(-200))); }
 async function postLocationPoints(points: LocationPoint[], accessToken: string) {
-  const response = await fetch(`${API}/provider/location/batch`, { method: "POST", headers: { "Content-Type": "application/json", Authorization: `Bearer ${accessToken}` }, body: JSON.stringify({ points }) });
+  const send = (bearer: string) => fetch(`${API}/provider/location/batch`, { method: "POST", headers: { "Content-Type": "application/json", Authorization: `Bearer ${bearer}` }, body: JSON.stringify({ points }) });
+  let response = await send(accessToken);
+  if (response.status === 401) {
+    // Access tokens live ~15 minutes. A provider driving with RoadAid in the background would
+    // otherwise stop reaching the server after expiry, go stale and drop out of dispatch/tracking.
+    const stored = await SecureStore.getItemAsync(ACCESS_TOKEN_KEY);
+    const bearer = stored && stored !== accessToken ? stored : (await refreshSession()).accessToken;
+    response = await send(bearer);
+  }
   if (!response.ok) throw new Error(`Location delivery failed (${response.status})`);
 }
 async function flushLocationBuffer(accessToken: string, additions: LocationPoint[] = []) {
@@ -240,6 +248,14 @@ async function fetchWithTimeout(url: string, options: RequestInit) {
 }
 
 async function refreshSession(): Promise<Session> {
+  // The background location task can run without the React tree having restored the session,
+  // and the foreground may already have rotated the refresh token: always use the stored pair.
+  const [storedAccess, storedRefresh] = await Promise.all([
+    SecureStore.getItemAsync(ACCESS_TOKEN_KEY),
+    SecureStore.getItemAsync(REFRESH_TOKEN_KEY),
+  ]);
+  if (storedRefresh && storedRefresh !== currentSession?.refreshToken)
+    currentSession = { accessToken: storedAccess ?? "", refreshToken: storedRefresh };
   if (!currentSession?.refreshToken)
     throw new Error("Your session has expired. Please sign in again.");
   if (!refreshInFlight) {
@@ -262,6 +278,25 @@ async function refreshSession(): Promise<Session> {
     });
   }
   return refreshInFlight;
+}
+
+/**
+ * Realtime connection whose credentials are read on every (re)connect, so a socket that drops after
+ * the 15-minute access token expires comes back authenticated instead of silently anonymous.
+ */
+function connectRealtime(fallbackToken: string) {
+  const socket = io(API.replace(/\/v1$/, ""), {
+    auth: (callback) => callback({ token: currentSession?.accessToken || fallbackToken }),
+    transports: ["websocket", "polling"],
+  });
+  socket.on("disconnect", (reason) => {
+    if (reason !== "io server disconnect") return;
+    // The API drops sockets with an expired token; refresh once, then reconnect after a short pause.
+    void refreshSession()
+      .then(() => setTimeout(() => socket.connect(), 1000))
+      .catch(() => undefined);
+  });
+  return socket;
 }
 
 async function request<T>(
@@ -301,6 +336,9 @@ export default function App() {
   const [phone, setPhone] = useState("+234");
   const [code, setCode] = useState("");
   const [token, setToken] = useState<string>();
+  const [jobNotice, setJobNotice] = useState("");
+  const lastJobRef = useRef<Job | null>(null);
+  const [sessionLoading, setSessionLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [profile, setProfile] = useState<Profile>();
@@ -347,7 +385,9 @@ export default function App() {
           setMode("CUSTOMER");
         }
       }
-    });
+    }).catch(() => {
+      setError("We couldn't restore your saved session. Please sign in again.");
+    }).finally(() => setSessionLoading(false));
   }, []);
   useEffect(() => {
     if (!token || profile?.onboardingStatus !== OnboardingStatus.APPROVED)
@@ -479,13 +519,27 @@ export default function App() {
     void register().catch(() => undefined);
   }, [role, token]);
   useEffect(() => {
+    const previous = lastJobRef.current;
+    lastJobRef.current = job;
+    if (job) { setJobNotice(""); return; }
+    if (!previous || !token) return;
+    // The job left this provider: explain why instead of letting it silently vanish mid-drive.
+    void request<ProviderJobHistory[]>("/provider/jobs", {}, token)
+      .then((jobs) => {
+        const ended = jobs.find((item) => item.id === previous.id);
+        if (ended) setJobNotice(jobEndedMessage(ended));
+      })
+      .catch(() => undefined);
+  }, [job?.id, token]);
+  useEffect(() => {
     if (!token || profile?.onboardingStatus !== OnboardingStatus.APPROVED) return;
-    const socket = io(API.replace(/\/v1$/, ""), { auth: { token }, transports: ["websocket", "polling"] });
+    const socket = connectRealtime(token);
     const refresh = () => Promise.all([request<Offer[]>("/provider/offers", {}, token), request<unknown>("/provider/jobs/current", {}, token)]).then(([nextOffers, nextJob]) => { setOffers(normalizeOffers(nextOffers)); setJob(normalizeJob(nextJob)); }).catch(() => undefined);
     socket.on("offer.new", refresh);
     socket.on("offer.expired", refresh);
     socket.on("offer.cancelled", refresh);
     socket.on("request.updated", refresh);
+    socket.on("job.cancelled", refresh);
     return () => { socket.disconnect(); };
   }, [token, profile?.onboardingStatus]);
   async function act(fn: () => Promise<void>) {
@@ -791,13 +845,19 @@ export default function App() {
     setError("");
   }
 
+  if (sessionLoading) {
+    return <View style={{ flex: 1, backgroundColor: "#191D23", justifyContent: "center", alignItems: "center" }}><StatusBar barStyle="light-content" /><ActivityIndicator color="#F8B13D" accessibilityLabel="Restoring your session" /></View>;
+  }
+
   if (token && mode === "CUSTOMER") {
-    return <CustomerExperience accessToken={token} apiRequest={request} notice={error} onSignOut={() => void signOut()} onSessionExpired={() => void signOut()} onProviderMode={role === Role.PROVIDER ? () => { setError(""); setMode("PROVIDER"); void load(token); } : undefined} />;
+    return <CustomerExperience accessToken={token} apiRequest={request} connectRealtime={connectRealtime} notice={error} onSignOut={() => void signOut()} onSessionExpired={() => void signOut()} onProviderMode={role === Role.PROVIDER ? () => { setError(""); setMode("PROVIDER"); void load(token); } : undefined} />;
   }
 
   if (token && mode === "PROVIDER" && step === "status" && profile?.onboardingStatus === OnboardingStatus.APPROVED && !showProviderAccount) {
     return (
       <ProviderCommandCenter
+        jobNotice={jobNotice}
+        onDismissJobNotice={() => setJobNotice("")}
         point={providerPoint}
         token={token}
         availability={profile.availability ?? "OFFLINE"}
@@ -830,7 +890,7 @@ export default function App() {
   ) ?? [];
   const todayEarningsKobo = todaysCredits.reduce((total, entry) => total + entry.amountKobo, 0);
   return (
-    <SafeAreaProvider>
+    <SafeAreaProvider style={{ flex: 1 }}>
       <SafeAreaView style={s.safe} edges={["top", "right", "bottom", "left"]}>
       <StatusBar barStyle="light-content" />
       <View style={s.header}>
@@ -1232,7 +1292,9 @@ export default function App() {
   );
 }
 
-function ProviderCommandCenter({ point, token, availability, trackingState, commissionPolicy, offers, job, busy, error, pickupPin, onPickupPinChange, onGoOnline, onGoOffline, onRespond, onProgress, onCollectCash, onCancelJob, onLocationSettings, onCustomerMode, onAccount }: {
+function ProviderCommandCenter({ jobNotice, onDismissJobNotice, point, token, availability, trackingState, commissionPolicy, offers, job, busy, error, pickupPin, onPickupPinChange, onGoOnline, onGoOffline, onRespond, onProgress, onCollectCash, onCancelJob, onLocationSettings, onCustomerMode, onAccount }: {
+  jobNotice: string;
+  onDismissJobNotice: () => void;
   point?: MapPoint;
   token: string;
   availability: string;
@@ -1258,6 +1320,7 @@ function ProviderCommandCenter({ point, token, availability, trackingState, comm
   const mapRef = useRef<MapView>(null);
   const hasFittedRoute = useRef(false);
   const [route, setRoute] = useState<Array<{ latitude: number; longitude: number }>>([]);
+  const [jobDetailsExpanded, setJobDetailsExpanded] = useState(false);
   useEffect(() => {
     if (!offers.length) return;
     const timer = setInterval(() => setTick((value) => value + 1), 1000);
@@ -1293,7 +1356,7 @@ function ProviderCommandCenter({ point, token, availability, trackingState, comm
   }, [job?.id, routeOriginKey, pickup?.latitude, pickup?.longitude, token]);
   const locationAgeSeconds = point?.recordedAt ? Math.max(0, Math.floor((Date.now() - Date.parse(point.recordedAt)) / 1000)) : null;
   return (
-    <SafeAreaProvider>
+    <SafeAreaProvider style={{ flex: 1 }}>
       <View style={s.providerMapShell}>
         <StatusBar barStyle="dark-content" />
         <MapView ref={mapRef} style={StyleSheet.absoluteFill} initialRegion={{ ...center, latitudeDelta: 0.05, longitudeDelta: 0.05 }} loadingEnabled loadingBackgroundColor="#E9ECE8" loadingIndicatorColor="#D38A1C" showsUserLocation showsMyLocationButton={false} toolbarEnabled={false}>
@@ -1307,22 +1370,21 @@ function ProviderCommandCenter({ point, token, availability, trackingState, comm
             <Pressable accessibilityRole="button" accessibilityLabel="Provider account" onPress={onAccount} style={s.providerRoundAction}><UserRound color="#191D23" size={22} /></Pressable>
           </View>
         </SafeAreaView>
-        <SafeAreaView style={s.providerBottomSafe} edges={["bottom"]} pointerEvents="box-none">
+        <View style={[s.providerBottomSafe, s.providerBottomInset]} pointerEvents="box-none">
           <View style={s.providerSheet}>
             <View style={s.providerSheetHandle} />
             <ScrollView style={s.providerSheetScroller} contentContainerStyle={s.providerSheetContent} showsVerticalScrollIndicator={false}>
             {error ? <Notice title="Action failed" body={error} warning /> : null}
+            {!job && jobNotice ? <Pressable accessibilityRole="button" accessibilityLabel={`${jobNotice} Dismiss`} accessibilityLiveRegion="assertive" onPress={onDismissJobNotice}><Notice title={jobNotice.includes("cancelled") ? "Job cancelled" : "Job finished"} body={jobNotice} warning={jobNotice.includes("cancelled")} /></Pressable> : null}
             {job ? <>
               <View style={s.providerJobHeading}><View style={s.providerJobIcon}><Navigation color="#191D23" size={25} /></View><View style={s.providerJobCopy}><Text style={s.providerSheetTitle}>{job.serviceType || "Roadside assistance"}</Text><Text style={s.providerSheetIntro}>{job.pickupAddress || "Pickup details are syncing"}</Text></View></View>
-              <Summary label="Roadside contact" value={job.beneficiaryName ?? job.customer?.fullName ?? job.customer?.phone ?? "RoadAid customer"} />
-              {job.beneficiaryPhone ? <Summary label="Contact phone" value={job.beneficiaryPhone} /> : null}
-              <Summary label="Status" value={(job.status || "SYNCING").replaceAll("_", " ")} />
-              <Summary label="Payment" value={job.paymentMode === "CASH" ? `Collect ${money(job.priceKobo ?? 0)} cash` : job.paymentStatus === "PAID" ? "Paid in RoadAid" : "Awaiting in-app payment"} />
-              {pickup ? <SecondaryButton label="Navigate to pickup" onPress={() => openNavigation(job)} /> : null}
+              <View style={s.jobStatusLine}><Text style={s.jobStatusText}>{(job.status || "SYNCING").replaceAll("_", " ")}</Text><Text style={s.jobPaymentText}>{job.paymentMode === "CASH" ? `Collect ${money(job.priceKobo ?? 0)} cash` : job.paymentStatus === "PAID" ? "Paid in RoadAid" : "Awaiting payment"}</Text></View>
+              {pickup ? <SecondaryButton label="Show pickup route on map" onPress={() => mapRef.current?.fitToCoordinates(route.length > 1 ? route : [point ?? pickup, pickup], { edgePadding: { top: 120, right: 60, bottom: 300, left: 60 }, animated: true })} /> : null}
               {job.status === "EN_ROUTE" ? <Field label="Customer pickup PIN" value={pickupPin} onChangeText={(value) => onPickupPinChange(value.replace(/\D/g, "").slice(0, 4))} keyboardType="number-pad" maxLength={4} placeholder="4 digits" /> : null}
               {job.paymentMode === "CASH" && job.status === "IN_PROGRESS" && job.paymentStatus !== "PAID" ? <Button label={`Service finished · confirm ${money(job.priceKobo ?? 0)} received`} onPress={onCollectCash} busy={busy} /> : null}
               {nextAction && !(nextAction[1] === "COMPLETED" && job.paymentMode === "CASH" && job.paymentStatus !== "PAID") ? <Button label={nextAction[0]} onPress={() => onProgress(nextAction[1])} busy={busy} /> : null}
-              <Link label="Cancel and return job to search" onPress={() => Alert.alert("Return this job?", "The customer will be notified and RoadAid will immediately look for another responder.", [{ text: "Keep job", style: "cancel" }, { text: "Return job", style: "destructive", onPress: onCancelJob }])} />
+              <Pressable accessibilityRole="button" accessibilityLabel={jobDetailsExpanded ? "Hide job details" : "Show job details"} accessibilityState={{ expanded: jobDetailsExpanded }} onPress={() => setJobDetailsExpanded((value) => !value)} style={s.jobDetailsToggle}><Text style={s.jobDetailsToggleText}>{jobDetailsExpanded ? "Hide job details" : "Job details"}</Text><Text style={s.jobDetailsToggleText}>{jobDetailsExpanded ? "−" : "+"}</Text></Pressable>
+              {jobDetailsExpanded ? <><Summary label="Roadside contact" value={job.beneficiaryName ?? job.customer?.fullName ?? job.customer?.phone ?? "RoadAid customer"} />{job.beneficiaryPhone ? <Summary label="Contact phone" value={job.beneficiaryPhone} /> : null}<Link label="Cancel and return job to search" onPress={() => Alert.alert("Return this job?", "The customer will be notified and RoadAid will immediately look for another responder.", [{ text: "Keep job", style: "cancel" }, { text: "Return job", style: "destructive", onPress: onCancelJob }])} /></> : null}
             </> : offer ? <>
               <View style={s.offerHeading}><View><Text style={s.providerSheetTitle}>{offer.request.serviceType} request</Text><Text style={s.providerSheetIntro}>{offer.request.pickupAddress}</Text></View><View style={s.offerTimer}><Clock3 color="#191D23" size={18} /><Text style={s.offerTimerText}>{secondsLeft}s</Text></View></View>
               <Summary label="Estimated arrival" value={offer.etaSecondsAtOffer ? `${Math.max(1, Math.ceil(offer.etaSecondsAtOffer / 60))} min` : "Calculating"} />
@@ -1344,7 +1406,7 @@ function ProviderCommandCenter({ point, token, availability, trackingState, comm
             <View style={s.providerSheetNav}><Pressable accessibilityRole="button" accessibilityLabel="Switch to Customer mode" onPress={onCustomerMode} style={s.providerNavAction}><Crosshair color="#191D23" size={20} /><Text style={s.providerNavText}>Customer mode</Text></Pressable><Pressable accessibilityRole="button" accessibilityLabel="Open account and earnings" onPress={onAccount} style={s.providerNavAction}><UserRound color="#191D23" size={20} /><Text style={s.providerNavText}>Account & earnings</Text></Pressable></View>
             </ScrollView>
           </View>
-        </SafeAreaView>
+        </View>
       </View>
     </SafeAreaProvider>
   );
@@ -1490,13 +1552,14 @@ function Notice({
 
 const s = StyleSheet.create({
   providerMapShell: { flex: 1, backgroundColor: "#E9ECE8" },
+  providerBottomInset: { paddingBottom: Platform.OS === "ios" ? 34 : 24 },
   providerMapTop: { position: "absolute", top: 0, left: 0, right: 0, paddingHorizontal: 16 },
   providerTopBar: { minHeight: 66, flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 12 },
   providerStatusBlock: { flex: 1, minHeight: 54, justifyContent: "center", paddingHorizontal: 15, backgroundColor: "#191D23", borderRadius: 16, shadowColor: "#000", shadowOffset: { width: 0, height: 5 }, shadowOpacity: 0.18, shadowRadius: 12, elevation: 6 },
   providerStatusLabel: { color: "#F4AE3E", fontSize: 10, fontWeight: "900", letterSpacing: 1 },
   providerStatusTitle: { color: "#FFFFFF", fontSize: 15, fontWeight: "900", marginTop: 2 },
   providerRoundAction: { width: 50, height: 50, borderRadius: 16, alignItems: "center", justifyContent: "center", backgroundColor: "#FFFFFF", shadowColor: "#000", shadowOffset: { width: 0, height: 4 }, shadowOpacity: 0.16, shadowRadius: 10, elevation: 5 },
-  providerBottomSafe: { position: "absolute", left: 0, right: 0, bottom: 0 },
+  providerBottomSafe: { position: "absolute", left: 0, right: 0, bottom: 0, justifyContent: "flex-end" },
   providerSheet: { maxHeight: "72%", backgroundColor: "#F9FAF8", borderTopLeftRadius: 24, borderTopRightRadius: 24, paddingHorizontal: 20, paddingTop: 10, paddingBottom: 12, shadowColor: "#000", shadowOffset: { width: 0, height: -5 }, shadowOpacity: 0.14, shadowRadius: 18, elevation: 16 },
   providerSheetScroller: { flexGrow: 0 },
   providerSheetContent: { paddingBottom: 4 },
@@ -1507,6 +1570,11 @@ const s = StyleSheet.create({
   providerJobHeading: { flexDirection: "row", alignItems: "center", gap: 13, marginBottom: 6 },
   providerJobIcon: { width: 50, height: 50, borderRadius: 16, alignItems: "center", justifyContent: "center", backgroundColor: "#F4AE3E" },
   providerJobCopy: { flex: 1, minWidth: 0 },
+  jobStatusLine: { minHeight: 46, flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 10, marginVertical: 6 },
+  jobStatusText: { color: "#83520F", fontSize: 12, fontWeight: "900" },
+  jobPaymentText: { color: "#191D23", fontSize: 13, fontWeight: "800" },
+  jobDetailsToggle: { minHeight: 48, flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginTop: 8, borderTopWidth: 1, borderTopColor: "#E4DED3" },
+  jobDetailsToggleText: { color: "#38404A", fontSize: 14, fontWeight: "800" },
   offerHeading: { flexDirection: "row", alignItems: "flex-start", justifyContent: "space-between", gap: 14, marginBottom: 6 },
   offerEyebrow: { color: "#83520F", fontSize: 10, fontWeight: "900", letterSpacing: 0.8, marginBottom: 5 },
   offerTimer: { minWidth: 62, minHeight: 46, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 5, borderRadius: 14, backgroundColor: "#FFF0CC" },

@@ -1,9 +1,10 @@
-import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, Injectable, Logger, NotFoundException, Optional } from '@nestjs/common';
 import { CancelledBy, LedgerEntryType, OfferStatus, PaymentStatus, Prisma, RequestStatus } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { RealtimeGateway } from '../realtime/realtime.gateway';
 import { WalletService } from '../wallet/wallet.service';
 import { lockedCommercialSplit } from '../pricing/commercial-split';
+import { NotificationsService } from '../notifications/notifications.service';
 
 const transitions: Record<RequestStatus, RequestStatus[]> = {
   REQUESTED: [RequestStatus.SEARCHING, RequestStatus.CANCELLED],
@@ -18,7 +19,8 @@ const transitions: Record<RequestStatus, RequestStatus[]> = {
 
 @Injectable()
 export class RequestStateService {
-  constructor(private readonly prisma: PrismaService, private readonly realtime: RealtimeGateway) {}
+  private readonly logger = new Logger(RequestStateService.name);
+  constructor(private readonly prisma: PrismaService, private readonly realtime: RealtimeGateway, @Optional() private readonly notifications?: NotificationsService) {}
 
   async transition(requestId: string, to: RequestStatus, actor: { type: string; id?: string }, payload: Prisma.InputJsonValue = {}, extraData: Prisma.ServiceRequestUpdateInput = {}) {
     const updated = await this.prisma.$transaction(async (tx) => {
@@ -79,10 +81,18 @@ export class RequestStateService {
       const request = await tx.serviceRequest.update({ where: { id: requestId }, data: { status: RequestStatus.CANCELLED, cancelledAt: new Date(), cancelledBy: actor.type as CancelledBy, cancelReason: reason, currentOfferId: null } });
       if (current.provider_id) await tx.providerProfile.updateMany({ where: { userId: current.provider_id, currentRequestId: requestId }, data: { currentRequestId: null, availability: 'ONLINE' } });
       await tx.requestEvent.create({ data: { requestId, type: 'CANCELLED', actorType: actor.type, actorId: actor.id, payload: { from: current.status, reason } } });
-      return { request, pendingOffer: pending ? { id: pending.id, providerId: pending.providerId } : null };
+      return { request, assignedProviderId: current.provider_id, pendingOffer: pending ? { id: pending.id, providerId: pending.providerId } : null };
     });
     if (cancelled.pendingOffer) this.realtime.emitOfferCancelled(cancelled.pendingOffer.providerId, cancelled.pendingOffer.id);
     this.realtime.emitRequestUpdated(requestId, cancelled.request);
+    const assignedProviderId = cancelled.assignedProviderId;
+    if (assignedProviderId && assignedProviderId !== actor.id) {
+      // The provider app is not in the request room, so tell the provider directly (socket + inbox/push).
+      this.realtime.emitJobCancelled(assignedProviderId, { requestId, code: cancelled.request.code, cancelledBy: actor.type });
+      const who = actor.type === 'CUSTOMER' ? 'The customer' : 'RoadAid Operations';
+      await this.notifications?.send(assignedProviderId, { title: 'Job cancelled', body: `${who} cancelled ${cancelled.request.code}. Stop driving to the pickup — you are available for new offers.`, data: { type: 'JOB_CANCELLED', requestId, cancelledBy: actor.type }, channel: 'offers', priority: 'high' })
+        .catch((error: unknown) => this.logger.warn(`Provider cancellation notice failed: ${error instanceof Error ? error.message : 'unknown error'}`));
+    }
     return cancelled.request;
   }
 }

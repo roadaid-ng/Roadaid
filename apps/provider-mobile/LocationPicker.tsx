@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from "react";
-import { ActivityIndicator, FlatList, Keyboard, KeyboardAvoidingView, Platform, Pressable, SafeAreaView, StyleSheet, Text, TextInput, View } from "react-native";
+import { ActivityIndicator, FlatList, Keyboard, KeyboardAvoidingView, Platform, Pressable, StatusBar, StyleSheet, Text, TextInput, View } from "react-native";
+import { SafeAreaView } from "react-native-safe-area-context";
 import MapView, { Region } from "react-native-maps";
 import { ArrowLeft, Crosshair, MapPin, Search } from "lucide-react-native";
 import * as Location from "expo-location";
@@ -73,9 +74,9 @@ export default function LocationPicker({ title, initial, token, apiRequest, onCo
     setPoint({ ...next, address: "Finding this address…" });
     try {
       const resolved = await apiRequest<Point>("/maps/reverse", { method: "POST", body: JSON.stringify(next) }, token);
-      if (sequence === reverseSequence.current) { setPoint(resolved); setQuery(resolved.address); }
+      if (sequence === reverseSequence.current) { const address = resolved.address === "Dropped pin" ? "Pinned roadside location" : resolved.address; setPoint({ ...resolved, address }); setQuery(address); }
     } catch {
-      if (sequence === reverseSequence.current) { const address = `${next.lat.toFixed(5)}, ${next.lng.toFixed(5)}`; setPoint({ ...next, address }); setQuery(address); }
+      if (sequence === reverseSequence.current) { const address = "Pinned roadside location"; setPoint({ ...next, address }); setQuery(address); }
     } finally {
       if (sequence === reverseSequence.current) setLoading(false);
     }
@@ -97,6 +98,7 @@ export default function LocationPicker({ title, initial, token, apiRequest, onCo
 
   return (
     <SafeAreaView style={styles.safe}>
+      <StatusBar barStyle="light-content" />
       <MapView
         ref={map}
         style={StyleSheet.absoluteFill}
@@ -139,7 +141,7 @@ export default function LocationPicker({ title, initial, token, apiRequest, onCo
         {error ? <View accessibilityLiveRegion="polite" style={styles.error}><Text style={styles.errorText}>{error}</Text></View> : null}
         <View style={styles.bottom}>
           <Pressable accessibilityRole="button" accessibilityLabel="Use current GPS location" onPress={() => void useGps()} style={styles.gps}><Crosshair color="#191D23" size={21} /><Text style={styles.gpsText}>Use current location</Text></Pressable>
-          <View style={styles.confirmCard}><Text style={styles.title}>{title}</Text><Text style={styles.address} numberOfLines={2}>{point.address || "Move the map to the exact roadside location"}</Text><Text style={styles.hint}>Move the map until the pin is exactly where the responder should meet you.</Text><Pressable accessibilityRole="button" accessibilityLabel={`Confirm ${title.toLowerCase()}`} disabled={!point.address || loading || !isWithinAbujaServiceArea(point)} onPress={() => onConfirm(point)} style={[styles.confirm, (!point.address || loading || !isWithinAbujaServiceArea(point)) && styles.disabled]}><Text style={styles.confirmText}>Confirm this pickup point</Text></Pressable></View>
+          <View style={styles.confirmCard}><Text style={styles.title}>{title}</Text><Text style={styles.address} numberOfLines={2}>{point.address || "Move the map to the exact roadside location"}</Text><Text style={styles.hint}>Move the map until the pin is exactly where the responder should meet you.</Text><Pressable accessibilityRole="button" accessibilityLabel={`Confirm ${title.toLowerCase()}`} disabled={!point.address || loading || !isWithinAbujaServiceArea(point)} onPress={() => onConfirm(point)} style={[styles.confirm, (!point.address || loading || !isWithinAbujaServiceArea(point)) && styles.disabled]}><Text style={styles.confirmText}>{title === "Confirm pickup" ? "Confirm pickup point" : "Confirm destination"}</Text></Pressable></View>
         </View>
       </KeyboardAvoidingView>
     </SafeAreaView>

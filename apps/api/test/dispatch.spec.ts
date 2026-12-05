@@ -115,6 +115,17 @@ describe('DispatchService offer responses', () => {
     expect(tx.requestEvent.create).toHaveBeenCalledWith(expect.objectContaining({ data: expect.objectContaining({ type: 'CANCELLED', actorType: 'PROVIDER' }) }));
   });
 
+  it('restarts the search window when a provider returns a long-running job', async () => {
+    tx.$queryRaw.mockResolvedValueOnce([{ status: RequestStatus.EN_ROUTE, provider_id: 'provider-1', customer_id: 'customer-1', offers_made_count: 5 }]);
+    const trigger = jest.spyOn(service as any, 'triggerNext').mockResolvedValue(undefined);
+    await service.cancelAcceptedJob('provider-1', 'request-1', 'Breakdown');
+    const sql = (tx.$executeRaw.mock.calls[0][0] as TemplateStringsArray).join('?');
+    expect(sql).toContain('search_started_at=now()');
+    expect(sql).toContain('offers_made_count=0');
+    expect(trigger).toHaveBeenCalledWith('request-1', 0);
+    expect(notifications.send).toHaveBeenCalledWith('customer-1', expect.objectContaining({ title: 'Finding another responder' }));
+  });
+
   it('increments the dispatch round when an admin re-dispatches', async () => {
     tx.$queryRaw.mockResolvedValueOnce([{ status: RequestStatus.ESCALATED, dispatch_round: 1 }]);
     const result = await service.redispatch('request-1', 'admin-1');

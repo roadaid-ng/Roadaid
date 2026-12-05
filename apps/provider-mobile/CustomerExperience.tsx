@@ -15,6 +15,7 @@ import {
   StyleSheet,
   Text,
   TextInput,
+  useWindowDimensions,
   View,
 } from "react-native";
 import { SafeAreaProvider, SafeAreaView } from "react-native-safe-area-context";
@@ -42,6 +43,7 @@ type RoadRequest = {
   code: string;
   serviceType: string;
   status: string;
+  providerId?: string | null;
   pickupAddress: string;
   pickupLat: number;
   pickupLng: number;
@@ -68,11 +70,24 @@ type RoadRequest = {
 };
 type ProviderPosition = {
   requestId: string;
+  providerId?: string;
   lat: number;
   lng: number;
   heading?: number;
   receivedAt: string;
 };
+
+const ASSIGNED_STATUSES = ["ASSIGNED", "EN_ROUTE", "ARRIVED", "IN_PROGRESS"];
+/**
+ * Only treat a position as the responder's live location while a responder is assigned and the
+ * point came from that responder. After a provider returns a job, their last point must not be
+ * presented as the new responder's live location.
+ */
+function currentResponderPosition(request: RoadRequest, position?: ProviderPosition) {
+  if (!position || !ASSIGNED_STATUSES.includes(request.status) || !request.providerId) return undefined;
+  if (position.providerId && position.providerId !== request.providerId) return undefined;
+  return position;
+}
 
 function confirmSignOut(onSignOut: () => void) {
   Alert.alert("Sign out of RoadAid?", "You’ll need a new secure code to sign in again.", [
@@ -84,12 +99,14 @@ function confirmSignOut(onSignOut: () => void) {
 export default function CustomerExperience({
   accessToken,
   apiRequest,
+  connectRealtime,
   onProviderMode,
   onSignOut,
   onSessionExpired,
   notice,
 }: {
   accessToken: string;
+  connectRealtime?: (token: string) => ReturnType<typeof io>;
   apiRequest: <T>(
     path: string,
     options?: RequestInit,
@@ -143,6 +160,7 @@ export default function CustomerExperience({
   const contentScrollRef = useRef<{ scrollTo: (options: { y?: number; animated?: boolean }) => void } | null>(null);
   const initialLocationRequested = useRef(false);
   const previousActiveId = useRef<string | undefined>(undefined);
+  const requestSocket = useRef<ReturnType<typeof io> | null>(null);
   const createKey = useRef(`request-${Date.now()}-${Math.random().toString(36).slice(2, 12)}`);
   useEffect(() => {
     if (initialLocationRequested.current) return;
@@ -169,10 +187,10 @@ export default function CustomerExperience({
   }, [token]);
   useEffect(() => {
     if (!token) return;
-    const socket = io(API.replace(/\/v1$/, ""), {
-      auth: { token },
-      transports: ["websocket", "polling"],
-    });
+    const socket = connectRealtime
+      ? connectRealtime(token)
+      : io(API.replace(/\/v1$/, ""), { auth: { token }, transports: ["websocket", "polling"] });
+    requestSocket.current = socket;
     const refresh = () =>
       request<RoadRequest[]>("/requests", {}, token)
         .then((items) => {
@@ -201,9 +219,15 @@ export default function CustomerExperience({
         ),
     );
     return () => {
+      requestSocket.current = null;
       socket.disconnect();
     };
   }, [token]);
+  useEffect(() => {
+    const socket = requestSocket.current;
+    if (!socket?.connected) return;
+    history.forEach((item) => socket.emit("join:request", { requestId: item.id }));
+  }, [history]);
   useEffect(() => {
     const timer = setInterval(() => setClock((value) => value + 1), 15000);
     return () => clearInterval(timer);
@@ -277,8 +301,8 @@ export default function CustomerExperience({
       const point = recent ?? await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.High });
       const next = { lat: point.coords.latitude, lng: point.coords.longitude };
       if (!isWithinAbujaServiceArea(next)) throw new Error(ABUJA_SERVICE_AREA_ERROR);
-      const resolved = await request<{ lat: number; lng: number; address: string }>("/maps/reverse", { method: "POST", body: JSON.stringify(next) }, token).catch(() => ({ ...next, address: `${next.lat.toFixed(5)}, ${next.lng.toFixed(5)}` }));
-      setPickup((p) => ({ ...p, ...resolved }));
+      const resolved = await request<{ lat: number; lng: number; address: string }>("/maps/reverse", { method: "POST", body: JSON.stringify(next) }, token).catch(() => ({ ...next, address: "Pinned roadside location" }));
+      setPickup((p) => ({ ...p, ...resolved, address: resolved.address === "Dropped pin" ? "Pinned roadside location" : resolved.address }));
       setPickupState("resolved");
     } catch (reason) {
       setPickupState("error");
@@ -446,7 +470,7 @@ export default function CustomerExperience({
     }} />;
   }
   if (screen === "home" && activeRequest) {
-    const position = positions[activeRequest.id];
+    const position = currentResponderPosition(activeRequest, positions[activeRequest.id]);
     const ageSeconds = position
       ? Math.max(0, Math.floor((Date.now() - Date.parse(position.receivedAt)) / 1000))
       : null;
@@ -493,7 +517,7 @@ export default function CustomerExperience({
     );
   }
   return (
-    <SafeAreaProvider>
+    <SafeAreaProvider style={{ flex: 1 }}>
       <SafeAreaView style={s.safe} edges={["top", "right", "bottom", "left"]}>
       <StatusBar barStyle="light-content" />
       <Header onPress={token ? () => setScreen("home") : undefined} />
@@ -663,7 +687,7 @@ export default function CustomerExperience({
               />
             ) : (
               history.map((item) => {
-                const position = positions[item.id];
+                const position = currentResponderPosition(item, positions[item.id]);
                 const age = position
                   ? Math.max(
                       0,
@@ -803,11 +827,13 @@ function CustomerHomeMap({ pickup, pickupState, error, onPickup, onLocate, onSer
   onProviderMode?: () => void;
 }) {
   const mapRef = useRef<MapView>(null);
+  const { height: windowHeight } = useWindowDimensions();
+  const homeSheetHeight = Math.min(390, Math.round(windowHeight * 0.47));
   useEffect(() => {
     mapRef.current?.animateToRegion({ latitude: pickup.lat, longitude: pickup.lng, latitudeDelta: 0.025, longitudeDelta: 0.025 }, 450);
   }, [pickup.lat, pickup.lng]);
   return (
-    <SafeAreaProvider>
+    <SafeAreaProvider style={{ flex: 1 }}>
       <View style={s.mapShell}>
         <StatusBar barStyle="light-content" />
         <MapView
@@ -835,12 +861,13 @@ function CustomerHomeMap({ pickup, pickupState, error, onPickup, onLocate, onSer
             </View>
           </View>
         </SafeAreaView>
-        <Pressable accessibilityRole="button" accessibilityLabel="Use my current location" onPress={onLocate} disabled={pickupState === "locating"} style={s.locateFab}>
+        <Pressable accessibilityRole="button" accessibilityLabel="Use my current location" onPress={onLocate} disabled={pickupState === "locating"} style={[s.locateFab, { bottom: homeSheetHeight + 44 }]}>
           {pickupState === "locating" ? <ActivityIndicator color="#191D23" /> : <Crosshair color="#191D23" size={23} />}
         </Pressable>
-        <SafeAreaView style={s.bottomSafe} edges={["bottom"]} pointerEvents="box-none">
-          <View style={[s.rideSheet, s.homeSheet]}>
+        <View style={[s.bottomSafe, s.mapBottomInset]} pointerEvents="box-none">
+          <View style={[s.rideSheet, s.homeSheet, { height: homeSheetHeight, maxHeight: homeSheetHeight }]}>
             <View style={s.sheetHandle} />
+            <ScrollView style={s.homeSheetScroll} contentContainerStyle={s.sheetScrollContent} showsVerticalScrollIndicator={false}>
             <Text style={s.sheetTitle}>What service do you need?</Text>
             <Text style={s.sheetIntro}>Choose a roadside service for your current pickup.</Text>
             <Pressable accessibilityRole="button" accessibilityLabel="Review pickup location" onPress={onPickup} style={s.homePickup}>
@@ -859,8 +886,9 @@ function CustomerHomeMap({ pickup, pickupState, error, onPickup, onLocate, onSer
               <Pressable accessibilityRole="button" accessibilityLabel="Contact support" onPress={onSupport} style={s.secondaryAction}><Phone color="#191D23" size={20} /><Text style={s.secondaryActionText}>Help</Text></Pressable>
               {onProviderMode ? <Pressable accessibilityRole="button" accessibilityLabel="Switch to Provider mode" onPress={onProviderMode} style={s.secondaryAction}><Truck color="#191D23" size={20} /><Text style={s.secondaryActionText}>Provider mode</Text></Pressable> : null}
             </View>
+            </ScrollView>
           </View>
-        </SafeAreaView>
+        </View>
       </View>
     </SafeAreaProvider>
   );
@@ -878,6 +906,7 @@ function CustomerActiveMap({ request, position, ageSeconds, busy, error, payment
   const mapRef = useRef<MapView>(null);
   const hasFittedRoute = useRef(false);
   const [route, setRoute] = useState<Array<{ latitude: number; longitude: number }>>([]);
+  const [detailsExpanded, setDetailsExpanded] = useState(false);
   const presentation = servicePresentation(request.serviceType);
   const pickup = { latitude: request.pickupLat || 9.0765, longitude: request.pickupLng || 7.3986 };
   const provider = position ? { latitude: position.lat, longitude: position.lng } : undefined;
@@ -914,7 +943,7 @@ function CustomerActiveMap({ request, position, ageSeconds, busy, error, payment
     return () => { active = false; };
   }, [routeOriginKey, request.id, token]);
   return (
-    <SafeAreaProvider>
+    <SafeAreaProvider style={{ flex: 1 }}>
       <View style={s.mapShell}>
         <StatusBar barStyle="dark-content" />
         <MapView ref={mapRef} style={StyleSheet.absoluteFill} initialRegion={{ ...center, latitudeDelta: 0.04, longitudeDelta: 0.04 }} loadingEnabled loadingBackgroundColor="#E9ECE8" loadingIndicatorColor="#D38A1C" showsCompass={false} toolbarEnabled={false}>
@@ -931,30 +960,33 @@ function CustomerActiveMap({ request, position, ageSeconds, busy, error, payment
             <Pressable accessibilityRole="button" accessibilityLabel="Open request activity" onPress={onHistory} style={s.roundAction}><History color="#191D23" size={22} /></Pressable>
           </View>
         </SafeAreaView>
-        <SafeAreaView style={s.bottomSafe} edges={["bottom"]} pointerEvents="box-none">
+        <View style={[s.bottomSafe, s.mapBottomInset]} pointerEvents="box-none">
           <View style={[s.rideSheet, !responderAssigned && s.searchingSheet]}>
             <View style={s.sheetHandle} />
             <ScrollView style={s.sheetScroller} contentContainerStyle={s.sheetScrollContent} showsVerticalScrollIndicator={false}>
-            <View style={s.activeHeading}><View style={s.activeCopy}><Text style={s.sheetTitle}>{headline}</Text><Text style={s.sheetIntro}>{request.etaSeconds && ["ASSIGNED", "EN_ROUTE"].includes(request.status) ? "Estimated arrival" : request.pickupAddress}</Text></View>{request.etaSeconds && ["ASSIGNED", "EN_ROUTE"].includes(request.status) ? <View style={s.etaBadge}><Text style={s.etaValue}>{Math.max(1, Math.ceil(request.etaSeconds / 60))}</Text><Text style={s.etaUnit}>MIN</Text></View> : <View style={s.quickServiceIcon}>{presentation.icon}</View>}</View>
+            <View style={s.activeHeading}><View style={s.activeCopy}><Text style={s.sheetTitle}>{headline}</Text><Text style={s.sheetIntro}>{request.pickupAddress}</Text></View>{request.etaSeconds && provider && !stale && ["ASSIGNED", "EN_ROUTE"].includes(request.status) ? <View style={s.etaBadge}><Text style={s.etaValue}>{Math.max(1, Math.ceil(request.etaSeconds / 60))}</Text><Text style={s.etaUnit}>MIN</Text></View> : null}</View>
             <View style={[s.liveStrip, (stale || disconnected) && s.liveStripWarning]}><View style={[s.liveDot, (stale || disconnected) && s.liveDotWarning]} /><Text style={s.liveText}>{disconnected ? "Location connection lost" : stale ? "Location update delayed" : provider ? "Responder location is live" : "Waiting for responder location"}</Text></View>
+            {provider && responderAssigned ? <Pressable accessibilityRole="button" accessibilityLabel="Center map on responder and pickup" onPress={() => mapRef.current?.fitToCoordinates([provider, pickup], { edgePadding: { top: 110, right: 50, bottom: 350, left: 50 }, animated: true })} style={s.mapLink}><MapPin color="#83520F" size={18} /><Text style={s.mapLinkText}>View live route on map</Text></Pressable> : null}
             {dispatchMessage ? <Text accessibilityLiveRegion="polite" style={s.sheetIntro}>{dispatchMessage}</Text> : null}
             {responderAssigned && request.provider ? <View style={s.responderCard}>
               {request.provider.avatarUrl ? <Image source={{ uri: request.provider.avatarUrl }} style={s.responderPhoto} /> : <View style={s.responderFallback}>{presentation.icon}</View>}
-              <View style={s.responderCardCopy}><Text style={s.responderName} numberOfLines={1}>{request.provider.fullName ?? "Verified RoadAid responder"}</Text><Text style={s.responderRole}>{presentation.role}</Text>{request.provider.providerProfile ? <View style={s.ratingRow}><Star color="#D38A1C" fill="#F4AE3E" size={15} /><Text style={s.ratingText}>{Number(request.provider.providerProfile.ratingAvg ?? 0).toFixed(1)} · {request.provider.providerProfile.completedJobs} verified jobs</Text></View> : null}</View>
+              <View style={s.responderCardCopy}><Text style={s.responderName} numberOfLines={1}>{request.provider.fullName ?? "Verified RoadAid responder"}</Text><Text style={s.responderRole}>{presentation.role}</Text>{request.provider.providerProfile?.completedJobs ? <View style={s.ratingRow}><Star color="#D38A1C" fill="#F4AE3E" size={15} /><Text style={s.ratingText}>{Number(request.provider.providerProfile.ratingAvg ?? 0).toFixed(1)} · {request.provider.providerProfile.completedJobs} verified jobs</Text></View> : null}</View>
               <Pressable accessibilityRole="button" accessibilityLabel="Call responder" onPress={() => void Linking.openURL(`tel:${request.provider?.phone}`)} style={s.callButton}><Phone color="#191D23" size={21} /></Pressable>
             </View> : null}
-            {responderAssigned && request.provider?.providerProfile?.vehiclePlate ? <View style={s.vehicleRow}><View style={s.vehicleIcon}>{presentation.icon}</View><View style={s.vehicleCopy}><Text style={s.vehicleLabel}>SERVICE VEHICLE</Text><Text style={s.vehicleValue}>{`${request.provider.providerProfile.vehicleMake ?? ""} ${request.provider.providerProfile.vehicleModel ?? ""}`.trim() || presentation.role}</Text><Text style={s.vehiclePlate}>{request.provider.providerProfile.vehiclePlate}</Text></View></View> : null}
-            {request.pickupPin && ["ASSIGNED", "EN_ROUTE", "ARRIVED"].includes(request.status) ? <Notice title={`Pickup PIN: ${request.pickupPin}`} body={request.status === "ARRIVED" ? "Your responder has arrived. Verify their identity and vehicle before sharing this PIN." : "Give this PIN only to the verified responder after checking their identity and service vehicle."} /> : null}
+            {request.pickupPin && ["ASSIGNED", "EN_ROUTE", "ARRIVED"].includes(request.status) ? <View style={s.pinRow}><Text style={s.pinLabel}>Pickup PIN</Text><Text style={s.pinValue}>{request.pickupPin}</Text></View> : null}
+            {responderAssigned ? <Pressable accessibilityRole="button" accessibilityLabel={detailsExpanded ? "Hide trip details" : "Show trip details"} accessibilityState={{ expanded: detailsExpanded }} onPress={() => setDetailsExpanded((value) => !value)} style={s.detailsToggle}><Text style={s.detailsToggleText}>{detailsExpanded ? "Hide trip details" : "Trip details"}</Text><Text style={s.detailsToggleText}>{detailsExpanded ? "−" : "+"}</Text></Pressable> : null}
+            {detailsExpanded && responderAssigned && request.provider?.providerProfile?.vehiclePlate ? <View style={s.vehicleRow}><View style={s.vehicleIcon}>{presentation.icon}</View><View style={s.vehicleCopy}><Text style={s.vehicleLabel}>SERVICE VEHICLE</Text><Text style={s.vehicleValue}>{`${request.provider.providerProfile.vehicleMake ?? ""} ${request.provider.providerProfile.vehicleModel ?? ""}`.trim() || presentation.role}</Text><Text style={s.vehiclePlate}>{request.provider.providerProfile.vehiclePlate}</Text></View></View> : null}
+            {detailsExpanded && request.pickupPin && ["ASSIGNED", "EN_ROUTE", "ARRIVED"].includes(request.status) ? <Text style={s.pinHelp}>Check the responder’s identity and service vehicle before sharing your PIN.</Text> : null}
             {request.status === "ARRIVED" ? <SecondaryButton label="Contact Operations" onPress={onSupport} /> : null}
             {error ? <Notice title="Update failed" body={error} warning /> : null}
-            {request.paymentMode === "CASH" && request.paymentStatus !== "PAID" ? responderAssigned ? <Notice title={`Pay ${money(request.priceKobo)} after service`} body="Pay the verified responder directly after the work is completed and ask them to confirm receipt in RoadAid." /> : <View style={s.searchingPrice}><Text style={s.searchingPriceLabel}>Locked service total</Text><Text style={s.searchingPriceValue}>{money(request.priceKobo)}</Text></View> : null}
+            {request.paymentMode === "CASH" && request.paymentStatus !== "PAID" ? responderAssigned ? detailsExpanded ? <Notice title={`Pay ${money(request.priceKobo)} after service`} body="Pay the verified responder directly after the work is completed and ask them to confirm receipt in RoadAid." /> : null : <View style={s.searchingPrice}><Text style={s.searchingPriceLabel}>Locked service total</Text><Text style={s.searchingPriceValue}>{money(request.priceKobo)}</Text></View> : null}
             {paymentChecking ? <Notice title="Confirming payment" body="We are checking Paystack. Do not pay again or close RoadAid." /> : null}
             {paymentDue && !paymentChecking ? <Button label={`Pay ${money(request.priceKobo)}`} onPress={onPay} busy={busy} /> : null}
-            {responderAssigned && onShare ? <Pressable accessibilityRole="button" accessibilityLabel="Share live request status" onPress={onShare} style={s.shareButton}><Share2 color="#F4AE3E" size={21} /><Text style={s.shareButtonText}>Share live request status</Text></Pressable> : null}
-            {["REQUESTED", "SEARCHING", "ESCALATED", "ASSIGNED", "EN_ROUTE"].includes(request.status) ? <Link label="Cancel request" onPress={onCancel} /> : null}
+            {detailsExpanded && responderAssigned && onShare ? <Pressable accessibilityRole="button" accessibilityLabel="Share live request status" onPress={onShare} style={s.shareButton}><Share2 color="#F4AE3E" size={21} /><Text style={s.shareButtonText}>Share live request status</Text></Pressable> : null}
+            {["REQUESTED", "SEARCHING", "ESCALATED"].includes(request.status) || (detailsExpanded && ["ASSIGNED", "EN_ROUTE"].includes(request.status)) ? <Link label="Cancel request" onPress={onCancel} /> : null}
             </ScrollView>
           </View>
-        </SafeAreaView>
+        </View>
       </View>
     </SafeAreaProvider>
   );
@@ -972,7 +1004,7 @@ const REQUEST_STEPS = [
 function servicePresentation(serviceType: string) {
   if (serviceType === ServiceType.FUEL)
     return {
-      role: "Your dispatch rider",
+      role: "Your fuel responder",
       icon: <ServiceIcon service={ServiceType.FUEL} />,
     };
   if (serviceType === ServiceType.TOWING)
@@ -1265,15 +1297,17 @@ const s = StyleSheet.create({
   roundAction: { width: 44, height: 44, borderRadius: 14, alignItems: "center", justifyContent: "center", backgroundColor: "#FFFFFF", shadowColor: "#000", shadowOffset: { width: 0, height: 4 }, shadowOpacity: 0.16, shadowRadius: 10, elevation: 5 },
   locateFab: { position: "absolute", right: 18, bottom: 330, width: 48, height: 48, borderRadius: 14, alignItems: "center", justifyContent: "center", backgroundColor: "#FFFFFF", shadowColor: "#000", shadowOffset: { width: 0, height: 4 }, shadowOpacity: 0.17, shadowRadius: 10, elevation: 5 },
   pickupMarker: { width: 48, height: 48, borderRadius: 24, backgroundColor: "#F4AE3E", borderWidth: 3, borderColor: "#FFFFFF", alignItems: "center", justifyContent: "center", shadowColor: "#000", shadowOffset: { width: 0, height: 5 }, shadowOpacity: 0.22, shadowRadius: 8, elevation: 8 },
-  bottomSafe: { position: "absolute", left: 0, right: 0, bottom: 0 },
+  bottomSafe: { position: "absolute", left: 0, right: 0, bottom: 0, justifyContent: "flex-end" },
+  mapBottomInset: { paddingBottom: Platform.OS === "ios" ? 34 : 24 },
   rideSheet: { maxHeight: "72%", backgroundColor: "#F9FAF8", borderTopLeftRadius: 24, borderTopRightRadius: 24, paddingHorizontal: 20, paddingTop: 10, paddingBottom: 12, shadowColor: "#000", shadowOffset: { width: 0, height: -5 }, shadowOpacity: 0.14, shadowRadius: 18, elevation: 16 },
-  homeSheet: { maxHeight: "64%", paddingBottom: 14 },
+  homeSheet: { paddingBottom: 14 },
+  homeSheetScroll: { flex: 1 },
   searchingSheet: { maxHeight: "58%" },
   keyboardArea: { flex: 1 },
   sheetScroller: { flexGrow: 0 },
   sheetScrollContent: { paddingBottom: 4 },
   sheetHandle: { width: 42, height: 5, borderRadius: 3, backgroundColor: "#C8CCC6", alignSelf: "center", marginBottom: 15 },
-  sheetTitle: { color: "#191D23", fontSize: 25, lineHeight: 30, fontWeight: "900", letterSpacing: -0.5 },
+  sheetTitle: { color: "#191D23", fontSize: 22, lineHeight: 27, fontWeight: "900", letterSpacing: -0.5 },
   sheetIntro: { color: "#59636F", fontSize: 14, lineHeight: 20, marginTop: 5 },
   homePickup: { minHeight: 58, marginTop: 14, paddingHorizontal: 12, flexDirection: "row", alignItems: "center", gap: 10, borderRadius: 14, backgroundColor: "#ECEFEA" },
   homePickupIcon: { width: 38, height: 38, borderRadius: 12, alignItems: "center", justifyContent: "center", backgroundColor: "#F4AE3E" },
@@ -1302,6 +1336,14 @@ const s = StyleSheet.create({
   liveDot: { width: 9, height: 9, borderRadius: 5, backgroundColor: "#218A52" },
   liveDotWarning: { backgroundColor: "#C97821" },
   liveText: { color: "#263247", fontSize: 13, fontWeight: "800" },
+  mapLink: { minHeight: 44, flexDirection: "row", alignItems: "center", gap: 8, alignSelf: "flex-start", marginTop: 4 },
+  mapLinkText: { color: "#83520F", fontSize: 13, fontWeight: "800" },
+  detailsToggle: { minHeight: 48, flexDirection: "row", justifyContent: "space-between", alignItems: "center", marginTop: 6, borderTopWidth: 1, borderTopColor: "#E4DED3" },
+  detailsToggleText: { color: "#38404A", fontSize: 14, fontWeight: "800" },
+  pinRow: { minHeight: 48, marginTop: 8, paddingHorizontal: 14, borderRadius: 12, backgroundColor: "#E7EFEA", flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
+  pinLabel: { color: "#38404A", fontSize: 13, fontWeight: "800" },
+  pinValue: { color: "#191D23", fontSize: 21, fontWeight: "900", letterSpacing: 2, fontVariant: ["tabular-nums"] },
+  pinHelp: { color: "#59636F", fontSize: 13, lineHeight: 19, marginBottom: 8 },
   responderCompact: { minHeight: 62, flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 12, marginTop: 9 },
   responderCard: { minHeight: 88, flexDirection: "row", alignItems: "center", gap: 12, marginTop: 10, paddingVertical: 12, borderBottomWidth: 1, borderBottomColor: "#E4DED3" },
   responderPhoto: { width: 58, height: 58, borderRadius: 18, backgroundColor: "#ECEFEA" },
