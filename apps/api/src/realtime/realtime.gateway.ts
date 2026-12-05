@@ -55,7 +55,11 @@ export class RealtimeGateway implements OnGatewayConnection, OnGatewayDisconnect
 
       this.logger.log(`Client authenticated: user=${decoded.userId}, role=${decoded.role}, socket=${client.id}`);
     } catch (err) {
+      // An expired/invalid token must not leave a silently anonymous socket that never receives
+      // user or request events. Tell the client and drop it so it reconnects with a fresh token.
       this.logger.warn(`Failed to authenticate socket ${client.id}: ${(err as Error).message}`);
+      client.emit('auth.error', { code: 'SOCKET_TOKEN_INVALID', message: 'Realtime session expired. Reconnect with a fresh access token.' });
+      client.disconnect(true);
     }
   }
 
@@ -130,6 +134,10 @@ export class RealtimeGateway implements OnGatewayConnection, OnGatewayDisconnect
 
   emitRequestUpdated(requestId: string, payload: unknown) {
     this.server.to(`request:${requestId}`).to('admin').emit('request.updated', this.serializable(payload));
+  }
+
+  emitJobCancelled(providerId: string, payload: { requestId: string; code: string; cancelledBy: string }) {
+    this.server.to(`user:${providerId}`).emit('job.cancelled', payload);
   }
 
   emitProviderLocation(requestId: string, payload: unknown) {

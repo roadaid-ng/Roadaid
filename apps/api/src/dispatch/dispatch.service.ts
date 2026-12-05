@@ -245,7 +245,7 @@ export class DispatchService implements OnModuleInit, OnModuleDestroy {
       select: {
         id: true, code: true, serviceType: true, status: true, pickupAddress: true,
         priceKobo: true, paymentMode: true, paymentStatus: true, completedAt: true,
-        cancelledAt: true, providerRatingToCustomer: true, providerReviewText: true,
+        cancelledAt: true, cancelledBy: true, providerRatingToCustomer: true, providerReviewText: true,
         beneficiaryName: true,
         customer: { select: { fullName: true } },
       },
@@ -307,10 +307,13 @@ export class DispatchService implements OnModuleInit, OnModuleDestroy {
       const request = rows[0];
       const cancellable = new Set<RequestStatus>([RequestStatus.ASSIGNED, RequestStatus.EN_ROUTE, RequestStatus.ARRIVED, RequestStatus.IN_PROGRESS]);
       if (!request || request.provider_id !== providerId || !cancellable.has(request.status)) throw new ConflictException({ code: 'JOB_NOT_CANCELLABLE', message: 'This active job cannot be cancelled by this provider' });
-      await tx.$executeRaw`UPDATE service_requests SET status='SEARCHING', provider_id=NULL, current_offer_id=NULL, eta_seconds=NULL, accepted_at=NULL, arrived_at=NULL, started_at=NULL, pickup_verified_at=NULL, updated_at=now() WHERE id=${requestId}::uuid`;
+      // A returned job starts a fresh search window: without resetting the clock and offer budget, a job
+      // accepted more than max_search_duration ago would escalate immediately instead of cascading.
+      // The returning provider stays excluded because their offer remains in the current dispatch round.
+      await tx.$executeRaw`UPDATE service_requests SET status='SEARCHING', provider_id=NULL, current_offer_id=NULL, eta_seconds=NULL, accepted_at=NULL, arrived_at=NULL, started_at=NULL, pickup_verified_at=NULL, search_started_at=now(), offers_made_count=0, updated_at=now() WHERE id=${requestId}::uuid`;
       await tx.providerProfile.updateMany({ where: { userId: providerId, currentRequestId: requestId }, data: { currentRequestId: null, availability: ProviderAvailability.ONLINE } });
-      await tx.requestEvent.create({ data: { requestId, type: 'CANCELLED', actorType: 'PROVIDER', actorId: providerId, payload: { reason, previousStatus: request.status, action: 'RETURNED_TO_SEARCH' } } });
-      return { count: request.offers_made_count, customerId: request.customer_id };
+      await tx.requestEvent.create({ data: { requestId, type: 'CANCELLED', actorType: 'PROVIDER', actorId: providerId, payload: { reason, previousStatus: request.status, action: 'RETURNED_TO_SEARCH', previousOffersMade: request.offers_made_count } } });
+      return { count: 0, customerId: request.customer_id };
     });
     this.realtime.emitRequestUpdated(requestId, { status: RequestStatus.SEARCHING, providerId: null });
     await this.notifications.send(resumed.customerId, { title: 'Finding another responder', body: 'Your previous responder could not continue. RoadAid is matching the next eligible responder now.', data: { type: 'PROVIDER_RETURNED_JOB', requestId }, priority: 'high' });

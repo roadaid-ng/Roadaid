@@ -13,12 +13,13 @@ describe('RequestStateService', () => {
     ledgerEntry: { findFirst: jest.fn(), create: jest.fn() },
   };
   const prisma: any = { $transaction: jest.fn((callback) => callback(tx)) };
-  const realtime: any = { emitRequestUpdated: jest.fn(), emitOfferCancelled: jest.fn() };
+  const realtime: any = { emitRequestUpdated: jest.fn(), emitOfferCancelled: jest.fn(), emitJobCancelled: jest.fn() };
+  const notifications: any = { send: jest.fn().mockResolvedValue(undefined) };
   let service: RequestStateService;
 
   beforeEach(() => {
     jest.clearAllMocks();
-    service = new RequestStateService(prisma, realtime);
+    service = new RequestStateService(prisma, realtime, notifications);
   });
 
   it('enforces the provider job progression table', async () => {
@@ -70,5 +71,23 @@ describe('RequestStateService', () => {
     expect(tx.dispatchOffer.update).toHaveBeenCalled();
     expect(tx.providerProfile.updateMany).toHaveBeenCalledWith({ where: { userId: 'provider-1', availability: 'RESERVED' }, data: { availability: 'ONLINE' } });
     expect(realtime.emitOfferCancelled).toHaveBeenCalledWith('provider-1', 'offer-1');
+  });
+  it('tells the assigned provider immediately when the customer cancels an en-route job', async () => {
+    tx.$queryRaw.mockResolvedValue([{ status: RequestStatus.EN_ROUTE, customer_id: 'customer-1', provider_id: 'provider-1' }]);
+    tx.dispatchOffer.findFirst.mockResolvedValue(null);
+    tx.serviceRequest.update.mockResolvedValue({ id: 'request-1', code: 'RA-1', status: RequestStatus.CANCELLED, providerId: 'provider-1' });
+    await service.cancel('request-1', { type: 'CUSTOMER', id: 'customer-1' }, 'Fixed it myself');
+    expect(tx.providerProfile.updateMany).toHaveBeenCalledWith({ where: { userId: 'provider-1', currentRequestId: 'request-1' }, data: { currentRequestId: null, availability: 'ONLINE' } });
+    expect(realtime.emitJobCancelled).toHaveBeenCalledWith('provider-1', { requestId: 'request-1', code: 'RA-1', cancelledBy: 'CUSTOMER' });
+    expect(notifications.send).toHaveBeenCalledWith('provider-1', expect.objectContaining({ title: 'Job cancelled', priority: 'high' }));
+  });
+
+  it('does not send a provider cancellation notice while still searching', async () => {
+    tx.$queryRaw.mockResolvedValue([{ status: RequestStatus.SEARCHING, customer_id: 'customer-1', provider_id: null }]);
+    tx.dispatchOffer.findFirst.mockResolvedValue(null);
+    tx.serviceRequest.update.mockResolvedValue({ id: 'request-1', code: 'RA-1', status: RequestStatus.CANCELLED, providerId: null });
+    await service.cancel('request-1', { type: 'CUSTOMER', id: 'customer-1' }, 'No longer needed');
+    expect(realtime.emitJobCancelled).not.toHaveBeenCalled();
+    expect(notifications.send).not.toHaveBeenCalled();
   });
 });

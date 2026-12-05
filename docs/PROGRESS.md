@@ -811,3 +811,25 @@ Phase 3 dispatch is now authorized.
 ### Dashboard schema mismatch recovery
 
 - The default API container startup applies pending migrations before accepting traffic. Unexpected database errors are logged on the server and return a generic error to clients.
+
+### Active trip tracking and route controls — 5 Dec 2026
+
+- Confirmed live fuel offer and assignment on both Android phones.
+- Joined newly created requests to the customer socket room so provider location updates reach the active map immediately.
+- Added a responder map recenter control and kept provider pickup route guidance inside RoadAid.
+- Reworked the live customer and provider sheets around a map-first compact summary with expandable secondary details, following the supplied Expo RideLayout pattern. Hid stale ETA when responder location is delayed and corrected the fuel responder label.
+- Corrected the active map sheet's bottom alignment after device inspection exposed a large gap beneath the sheet. The customer build was visually checked on a connected Android phone.
+- Checked the Infinix installation after an apparent logout: both encrypted session keys were still present, and a fresh launch restored the authenticated app after its brief startup screen. Added a session-restoring gate so the sign-in form is not shown before SecureStore reads finish; restoration failures now show a specific recovery message. Mobile typecheck, lint and diff check PASS.
+- Demo UI pass on connected Infinix: fixed the home service sheet clipping below Android navigation by giving it a measured height and scrollable content, keeping Fuel/Towing/Lockout plus Activity/Help accessible. Positioned the GPS control above the sheet. Applied Android safe-area insets to the pickup map search and confirm controls, corrected destination confirmation copy, and replaced coordinate/dropped-pin fallback labels with a clear pinned-location label. Device screenshots confirmed the home and picker layouts.
+
+### Trip lifecycle audit and fixes — 5 Dec 2026
+
+- Audited backend and Expo app against a full trip lifecycle; gap table in `docs/TRIP_LIFECYCLE_AUDIT.md`.
+- Background provider location uploads now refresh an expired access token (15 min TTL) instead of failing until the app is reopened, so backgrounded providers stay eligible for dispatch and visible to customers.
+- Realtime sockets read the current access token on every reconnect; the API now rejects sockets with an invalid/expired token (`auth.error` + disconnect) and the app refreshes and reconnects instead of staying silently anonymous.
+- A provider returning a job restarts the search window (`search_started_at`, offer budget) so long trips cascade to the next responder instead of escalating immediately; the returning provider stays excluded for that round.
+- Customer or admin cancellation now notifies the assigned provider (`job.cancelled` socket event to the provider's user room, plus inbox/push). The provider app explains why a job ended (cancelled by customer/Operations, or completed with amount). Provider job history now includes `cancelledBy` (additive field).
+- The customer map only shows a position from the currently assigned responder, so a previous responder's last point is never shown as live after a hand-back.
+- `pnpm e2e:journey` now drives the production default cash flow for fuel, towing and lockout (live location, wrong-PIN rejection, cash collection, exact kobo ledger), plus a 30-minute hand-back cascade, customer cancellation reaching the provider, and invalid socket token rejection. The hand-back check was confirmed to fail against the previous code.
+- Verification: `pnpm test` PASS (API 120/120, shared 5/5), `pnpm typecheck` PASS, `pnpm lint` PASS, `pnpm e2e:journey` PASS against PostgreSQL 16 + PostGIS, Redis 7 and the built API.
+- No migration or new env vars.
