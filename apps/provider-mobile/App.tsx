@@ -413,7 +413,10 @@ export default function App() {
       await Location.startLocationUpdatesAsync(LOCATION_TASK, {
         accuracy: active ? Location.Accuracy.High : Location.Accuracy.Balanced,
         timeInterval: active ? 5000 : 30000,
-        distanceInterval: active ? 10 : 100,
+        // A stationary online provider still needs a fresh server heartbeat. A
+        // movement threshold lets the backend's 90-second stale-location guard
+        // exclude an otherwise available provider while they wait for work.
+        distanceInterval: 0,
         pausesUpdatesAutomatically: false,
         showsBackgroundLocationIndicator: active,
         foregroundService: { notificationTitle: "RoadAid: You’re online", notificationBody: active ? "Sharing live location for your active job" : "Ready to receive nearby roadside requests", notificationColor: "#F4AE3E" },
@@ -423,6 +426,37 @@ export default function App() {
     };
     void configure().catch(() => setTrackingState("OFF"));
   }, [token, profile?.onboardingStatus, profile?.availability, job?.status]);
+  useEffect(() => {
+    if (!token || !["ONLINE", "RESERVED", "BUSY"].includes(profile?.availability || "")) return;
+    let active = true;
+    const heartbeat = async () => {
+      if (AppState.currentState !== "active") return;
+      try {
+        const point = await Location.getCurrentPositionAsync({ accuracy: job ? Location.Accuracy.High : Location.Accuracy.Balanced });
+        if (!active) return;
+        const recordedAt = new Date(point.timestamp).toISOString();
+        setProviderPoint({ latitude: point.coords.latitude, longitude: point.coords.longitude, accuracy: point.coords.accuracy, recordedAt });
+        await request("/provider/location", {
+          method: "POST",
+          body: JSON.stringify({
+            lat: point.coords.latitude,
+            lng: point.coords.longitude,
+            accuracy: point.coords.accuracy ?? 0,
+            heading: point.coords.heading ?? undefined,
+            speed: point.coords.speed ?? undefined,
+            recordedAt,
+          }),
+        }, token);
+      } catch {
+        // The background task buffers delivery; this foreground heartbeat is a
+        // supplementary freshness guarantee while the provider uses the app.
+      }
+    };
+    void heartbeat();
+    const timer = setInterval(() => void heartbeat(), 30_000);
+    const subscription = AppState.addEventListener("change", (state) => { if (state === "active") void heartbeat(); });
+    return () => { active = false; clearInterval(timer); subscription.remove(); };
+  }, [token, profile?.availability, job?.id]);
   useEffect(() => {
     if (!token || !role || !EAS_PROJECT_ID) return;
     const register = async () => {

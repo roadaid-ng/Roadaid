@@ -15,3 +15,4 @@ coverage/
 *.tsbuildinfo
 /graphify-out
 # apps/provider-mobile/google-services.json
+/.impeccable
