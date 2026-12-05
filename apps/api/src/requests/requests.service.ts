@@ -22,7 +22,14 @@ export class RequestsService {
     private readonly states: RequestStateService,
   ) {}
 
-  async create(customerId: string, dto: CreateServiceRequestDto) {
+  async create(customerId: string, dto: CreateServiceRequestDto, idempotencyKey?: string) {
+    if (idempotencyKey && !/^[A-Za-z0-9_-]{8,100}$/.test(idempotencyKey))
+      throw new BadRequestException({ code: "INVALID_IDEMPOTENCY_KEY", message: "Idempotency key must be 8–100 letters, numbers, underscores or hyphens" });
+    if (idempotencyKey) {
+      const [existing] = await this.prisma.$queryRaw<Array<{ id: string }>>`
+        SELECT id FROM service_requests WHERE customer_id=${customerId}::uuid AND idempotency_key=${idempotencyKey} LIMIT 1`;
+      if (existing) return this.getOwned(customerId, existing.id);
+    }
     if (dto.paymentMethod === "ONLINE" && process.env.CUSTOMER_ONLINE_PAYMENTS_ENABLED !== "true") {
       throw new BadRequestException({ code: "ONLINE_PAYMENTS_DISABLED", message: "Pay the responder directly after arrival. Online payment is currently unavailable." });
     }
@@ -88,19 +95,21 @@ export class RequestsService {
     const protectedPin = protectPickupPin(pickupPin);
     const shareToken = randomUUID().replaceAll("-", "");
     const breakdown = quote.breakdown as Prisma.InputJsonValue;
-    await this.prisma.$transaction(async (tx) => {
-      await tx.$executeRaw`
+    const inserted = await this.prisma.$transaction(async (tx) => {
+      const rowCount = await tx.$executeRaw`
         INSERT INTO service_requests
           (id, code, customer_id, service_type, status, vehicle_id, vehicle_snapshot, details,
            pickup_location, pickup_address, pickup_note, distance_km, price_kobo, price_breakdown,
-           commission_bps, payment_mode, pickup_pin_hash, pickup_pin_encrypted, share_token, beneficiary_name, beneficiary_phone, scheduled_for, search_started_at, created_at, updated_at)
+           commission_bps, payment_mode, pickup_pin_hash, pickup_pin_encrypted, share_token, beneficiary_name, beneficiary_phone, scheduled_for, idempotency_key, search_started_at, created_at, updated_at)
         VALUES
           (${id}::uuid, ${code}, ${customerId}::uuid, ${dto.serviceType}::"ServiceType", 'REQUESTED',
            ${dto.vehicleId || null}::uuid, ${vehicleSnapshot ? JSON.stringify(vehicleSnapshot) : null}::jsonb,
            ${JSON.stringify(details)}::jsonb, ST_SetSRID(ST_MakePoint(${dto.pickup.lng}, ${dto.pickup.lat}), 4326)::geography,
            ${dto.pickup.address}, ${dto.pickup.note || null}, ${quote.distanceMeters / 1000}, ${quote.priceKobo},
            ${JSON.stringify(breakdown)}::jsonb, ${commission.commissionBps}, ${dto.paymentMethod === "CASH" ? "CASH" : process.env.PAYMENT_MODE || "ONLINE_AFTER_ACCEPT"},
-           ${protectedPin.hash}, ${protectedPin.encrypted}, ${shareToken}, ${dto.beneficiary?.name || null}, ${dto.beneficiary?.phone || null}, ${scheduledFor}, now(), now(), now())`;
+           ${protectedPin.hash}, ${protectedPin.encrypted}, ${shareToken}, ${dto.beneficiary?.name || null}, ${dto.beneficiary?.phone || null}, ${scheduledFor}, ${idempotencyKey || null}, now(), now(), now())
+        ON CONFLICT (customer_id, idempotency_key) DO NOTHING`;
+      if (rowCount === 0) return false;
       await tx.requestEvent.create({
         data: {
           requestId: id,
@@ -117,7 +126,14 @@ export class RequestsService {
           },
         },
       });
+      return true;
     });
+    if (!inserted) {
+      const [existing] = await this.prisma.$queryRaw<Array<{ id: string }>>`
+        SELECT id FROM service_requests WHERE customer_id=${customerId}::uuid AND idempotency_key=${idempotencyKey!} LIMIT 1`;
+      if (!existing) throw new NotFoundException({ code: "REQUEST_NOT_FOUND", message: "Request could not be recovered" });
+      return this.getOwned(customerId, existing.id);
+    }
     if (scheduledFor) await this.dispatch.schedule(id, scheduledFor);
     else await this.dispatch.start(id);
     return this.getOwned(customerId, id);

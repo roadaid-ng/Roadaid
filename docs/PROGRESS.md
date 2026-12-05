@@ -788,3 +788,23 @@ Phase 3 dispatch is now authorized.
 - Applied the same recovery path to initial matching, offer decline/expiry, provider cancellation, admin re-dispatch and the stalled-request sweeper.
 - Added explicit Redis/worker readiness and failure logs so Render exposes queue startup and job-processing failures without revealing secrets.
 - Verification: API lint PASS; API typecheck PASS; dispatch regression suite PASS (13/13), including queue-success and Redis-enqueue-failure recovery tests.
+
+### Existing journey reliability and mobile closure — 5 Dec 2026
+
+- Verified the shared backend/mobile audit against the current source and separated confirmed defects from stale findings and product-expansion suggestions.
+- Hardened BullMQ dispatch with bounded exponential retries, failed-job removal and explicit worker concurrency while retaining database row locks and the one-active-job-per-provider constraints.
+- Preserved the offer ETA on assignment, kept the original search deadline when a provider returns a job, cleared stale provider/ETA/PIN state, and moved pickup-PIN verification into the same transaction as the ARRIVED transition.
+- Enforced cash collection before a provider can complete a cash job and unified online, manual and completion-time commission/earning calculations through the locked integer-kobo commercial split.
+- Serialized customer payment initialization on the request row and reused an existing pending charge instead of creating duplicate Paystack attempts.
+- Added provider go-offline control, foreground live-position updates, offer-expiry disabling, provider-cancellation confirmation and active-job response merging so pickup, route and customer details no longer disappear after a status action.
+- Added customer notifications for en-route, arrived, in-progress, completed and provider-returned journeys; cancelled pending offers now notify the reserved provider in real time.
+- Corrected customer escalation and provider-returned copy, hid stale ETA after arrival, retained the pickup PIN at arrival, routed post-completion users to the receipt/rating history, stopped rendering active tracking on terminal jobs and surfaced failed/refunded payment recovery.
+- Verification: API/mobile lint PASS; API/mobile typecheck PASS; full API regression suite PASS (110/110); focused dispatch, payment, request-state and realtime suites PASS (37/37).
+
+### Uber reference comparison — 5 Dec 2026
+
+- Compared RoadAid with the supplied Uber system-design repository and separate Expo UI archive, treating both as reference material rather than product instructions.
+- Adopted customer-scoped request idempotency so mobile retries and repeated taps reuse the original roadside request instead of creating duplicate jobs; the database constraint remains authoritative during concurrent submissions.
+- Replaced numeric rating entry with an accessible five-star selector while preserving RoadAid's existing review and dispute flow.
+- Rejected out-of-scope reference features including broadcast dispatch, surge pricing, chat, passenger rides and pre-request driver browsing; retained PostGIS-authoritative sequential dispatch and the one-active-job-per-provider invariant.
+- Verification: API and mobile typechecks PASS; API and mobile lint PASS; full API regression suite PASS (110/110). Prisma client regeneration was blocked by a Windows file lock, but the migration and new queries do not depend on generated accessors.

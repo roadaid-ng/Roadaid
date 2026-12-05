@@ -386,6 +386,7 @@ model ServiceRequest {
   beneficiaryName           String?       @map("beneficiary_name") @db.VarChar(120)
   beneficiaryPhone          String?       @map("beneficiary_phone") @db.VarChar(20)
   scheduledFor              DateTime?     @map("scheduled_for") @db.Timestamptz
+  idempotencyKey            String?       @map("idempotency_key") @db.VarChar(100)
   providerRatingToCustomer  Int?          @map("rating_provider_to_customer")
   providerReviewText        String?       @map("provider_review_text") @db.Text
   currentOfferId            String?       @map("current_offer_id") @db.Uuid
@@ -420,6 +421,7 @@ model ServiceRequest {
   @@index([status, createdAt])
   @@index([customerId])
   @@index([providerId])
+  @@unique([customerId, idempotencyKey])
   @@map("service_requests")
 }
 
