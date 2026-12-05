@@ -76,12 +76,13 @@ describe('DispatchService offer responses', () => {
 
   it('accepts atomically and makes the provider busy', async () => {
     tx.$queryRaw
-      .mockResolvedValueOnce([{ id: 'offer-1', request_id: 'request-1', provider_id: 'provider-1', status: OfferStatus.PENDING, expires_at: new Date(Date.now() + 30_000) }])
+      .mockResolvedValueOnce([{ id: 'offer-1', request_id: 'request-1', provider_id: 'provider-1', status: OfferStatus.PENDING, expires_at: new Date(Date.now() + 30_000), eta_seconds_at_offer: 420 }])
       .mockResolvedValueOnce([{ status: RequestStatus.SEARCHING }]);
     tx.providerProfile.findUnique.mockResolvedValue({ currentRequestId: null });
     tx.serviceRequest.update.mockResolvedValue({ id: 'request-1', customerId: 'customer-1', status: RequestStatus.ASSIGNED });
     const result = await service.respond('provider-1', 'offer-1', true);
     expect(result.accepted).toBe(true);
+    expect(tx.serviceRequest.update).toHaveBeenCalledWith(expect.objectContaining({ data: expect.objectContaining({ etaSeconds: 420 }) }));
     expect(tx.providerProfile.update).toHaveBeenCalledWith({ where: { userId: 'provider-1' }, data: { availability: ProviderAvailability.BUSY, currentRequestId: 'request-1' } });
     expect(notifications.send).toHaveBeenCalledWith('customer-1', expect.objectContaining({ title: 'Provider assigned' }));
   });
@@ -107,7 +108,7 @@ describe('DispatchService offer responses', () => {
   });
 
   it('returns a provider-cancelled active job to searching', async () => {
-    tx.$queryRaw.mockResolvedValueOnce([{ status: RequestStatus.EN_ROUTE, provider_id: 'provider-1', offers_made_count: 2 }]);
+    tx.$queryRaw.mockResolvedValueOnce([{ status: RequestStatus.EN_ROUTE, provider_id: 'provider-1', customer_id: 'customer-1', offers_made_count: 2 }]);
     const result = await service.cancelAcceptedJob('provider-1', 'request-1', 'Vehicle issue');
     expect(result.status).toBe(RequestStatus.SEARCHING);
     expect(tx.providerProfile.updateMany).toHaveBeenCalledWith({ where: { userId: 'provider-1', currentRequestId: 'request-1' }, data: { currentRequestId: null, availability: ProviderAvailability.ONLINE } });

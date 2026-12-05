@@ -3,6 +3,7 @@ import { CancelledBy, LedgerEntryType, OfferStatus, PaymentStatus, Prisma, Reque
 import { PrismaService } from '../prisma/prisma.service';
 import { RealtimeGateway } from '../realtime/realtime.gateway';
 import { WalletService } from '../wallet/wallet.service';
+import { lockedCommercialSplit } from '../pricing/commercial-split';
 
 const transitions: Record<RequestStatus, RequestStatus[]> = {
   REQUESTED: [RequestStatus.SEARCHING, RequestStatus.CANCELLED],
@@ -19,21 +20,22 @@ const transitions: Record<RequestStatus, RequestStatus[]> = {
 export class RequestStateService {
   constructor(private readonly prisma: PrismaService, private readonly realtime: RealtimeGateway) {}
 
-  async transition(requestId: string, to: RequestStatus, actor: { type: string; id?: string }, payload: Prisma.InputJsonValue = {}) {
+  async transition(requestId: string, to: RequestStatus, actor: { type: string; id?: string }, payload: Prisma.InputJsonValue = {}, extraData: Prisma.ServiceRequestUpdateInput = {}) {
     const updated = await this.prisma.$transaction(async (tx) => {
       const rows = await tx.$queryRaw<Array<{ status: RequestStatus }>>`SELECT status FROM service_requests WHERE id=${requestId}::uuid FOR UPDATE`;
       const current = rows[0];
       if (!current) throw new NotFoundException({ code: 'REQUEST_NOT_FOUND', message: 'Request not found' });
       if (!transitions[current.status].includes(to)) throw new BadRequestException({ code: 'INVALID_REQUEST_TRANSITION', message: `Cannot transition from ${current.status} to ${to}` });
-      if (to === RequestStatus.IN_PROGRESS) {
+      if (to === RequestStatus.IN_PROGRESS || to === RequestStatus.COMPLETED) {
         const paymentGate = await tx.serviceRequest.findUniqueOrThrow({ where: { id: requestId }, select: { paymentMode: true, paymentStatus: true } });
         if (paymentGate.paymentMode === 'ONLINE_AFTER_ACCEPT' && paymentGate.paymentStatus !== PaymentStatus.PAID) throw new BadRequestException({ code: 'PAYMENT_REQUIRED', message: 'Payment is required before service can begin' });
+        if (to === RequestStatus.COMPLETED && paymentGate.paymentMode === 'CASH' && paymentGate.paymentStatus !== PaymentStatus.PAID) throw new BadRequestException({ code: 'CASH_COLLECTION_REQUIRED', message: 'Confirm the customer cash payment before completing this job' });
       }
       const timestampData = to === RequestStatus.ARRIVED ? { arrivedAt: new Date() }
           : to === RequestStatus.IN_PROGRESS ? { startedAt: new Date() }
             : to === RequestStatus.COMPLETED ? { completedAt: new Date() }
               : to === RequestStatus.ESCALATED ? { escalatedAt: new Date() } : {};
-      const request = await tx.serviceRequest.update({ where: { id: requestId }, data: { status: to, ...timestampData } });
+      const request = await tx.serviceRequest.update({ where: { id: requestId }, data: { status: to, ...timestampData, ...extraData } });
       await tx.requestEvent.create({ data: { requestId, type: 'STATUS_CHANGED', actorType: actor.type, actorId: actor.id, payload: { ...payload as object, from: current.status, to } } });
       if ((new Set<RequestStatus>([RequestStatus.COMPLETED, RequestStatus.CANCELLED])).has(to) && request.providerId) {
         let availability: 'ONLINE' | 'OFFLINE' = 'ONLINE';
@@ -47,8 +49,7 @@ export class RequestStateService {
         const payment = await tx.payment.findFirst({ where: { requestId, status: PaymentStatus.PAID }, orderBy: { paidAt: 'desc' } });
         const existing = await tx.ledgerEntry.findFirst({ where: { requestId, providerId: request.providerId, type: LedgerEntryType.PROVIDER_EARNING } });
         if (payment && !existing) {
-          const commission = request.priceKobo * BigInt(request.commissionBps) / 10_000n;
-          const earning = request.priceKobo - commission;
+          const earning = lockedCommercialSplit(request.serviceType, request.priceKobo, request.priceBreakdown, request.commissionBps).providerPayoutKobo;
           await tx.ledgerEntry.create({ data: { type: LedgerEntryType.PROVIDER_EARNING, requestId, paymentId: payment.id, providerId: request.providerId, amountKobo: earning, description: `Provider earning for ${request.code}` } });
           await tx.providerProfile.update({ where: { userId: request.providerId }, data: { walletBalanceKobo: { increment: earning }, completedJobs: { increment: 1 } } });
         }
@@ -78,9 +79,10 @@ export class RequestStateService {
       const request = await tx.serviceRequest.update({ where: { id: requestId }, data: { status: RequestStatus.CANCELLED, cancelledAt: new Date(), cancelledBy: actor.type as CancelledBy, cancelReason: reason, currentOfferId: null } });
       if (current.provider_id) await tx.providerProfile.updateMany({ where: { userId: current.provider_id, currentRequestId: requestId }, data: { currentRequestId: null, availability: 'ONLINE' } });
       await tx.requestEvent.create({ data: { requestId, type: 'CANCELLED', actorType: actor.type, actorId: actor.id, payload: { from: current.status, reason } } });
-      return request;
+      return { request, pendingOffer: pending ? { id: pending.id, providerId: pending.providerId } : null };
     });
-    this.realtime.emitRequestUpdated(requestId, cancelled);
-    return cancelled;
+    if (cancelled.pendingOffer) this.realtime.emitOfferCancelled(cancelled.pendingOffer.providerId, cancelled.pendingOffer.id);
+    this.realtime.emitRequestUpdated(requestId, cancelled.request);
+    return cancelled.request;
   }
 }

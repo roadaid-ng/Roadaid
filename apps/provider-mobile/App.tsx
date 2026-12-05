@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from "react";
 import {
+  Alert,
   ActivityIndicator,
   Image,
   KeyboardAvoidingView,
@@ -458,6 +459,15 @@ export default function App() {
     return () => { active = false; clearInterval(timer); subscription.remove(); };
   }, [token, profile?.availability, job?.id]);
   useEffect(() => {
+    if (!token || mode !== "PROVIDER" || !["ONLINE", "RESERVED", "BUSY"].includes(profile?.availability || "")) return;
+    let subscription: Location.LocationSubscription | undefined;
+    void Location.watchPositionAsync(
+      { accuracy: Location.Accuracy.High, timeInterval: job ? 5000 : 15000, distanceInterval: job ? 10 : 50 },
+      (location) => setProviderPoint({ latitude: location.coords.latitude, longitude: location.coords.longitude, accuracy: location.coords.accuracy, recordedAt: new Date(location.timestamp).toISOString() }),
+    ).then((next) => { subscription = next; }).catch(() => undefined);
+    return () => subscription?.remove();
+  }, [token, mode, profile?.availability, job?.id]);
+  useEffect(() => {
     if (!token || !role || !EAS_PROJECT_ID) return;
     const register = async () => {
       if (Platform.OS === "android") await Notifications.setNotificationChannelAsync("offers", { name: "RoadAid offers", importance: Notifications.AndroidImportance.MAX, vibrationPattern: [0, 300, 150, 300] });
@@ -665,6 +675,15 @@ export default function App() {
       await load(token);
     });
   }
+  async function goOffline() {
+    if (!token || job) return;
+    await act(async () => {
+      await request("/provider/availability", { method: "POST", body: JSON.stringify({ state: "OFFLINE" }) }, token);
+      if (await Location.hasStartedLocationUpdatesAsync(LOCATION_TASK)) await Location.stopLocationUpdatesAsync(LOCATION_TASK);
+      setTrackingState("OFF");
+      await load(token);
+    });
+  }
   async function saveBank() {
     if (!token) return;
     await act(async () => { await request("/provider/bank-account", { method: "PUT", body: JSON.stringify(bank) }, token); });
@@ -704,13 +723,21 @@ export default function App() {
     if (!token || !job) return;
     if (status === "ARRIVED" && !/^\d{4}$/.test(pickupPin)) return setError("Enter the customer’s 4-digit pickup PIN before marking arrival.");
     await act(async () => {
-      setJob(
-        await request<Job>(
-          `/provider/jobs/${job.id}/status`,
-          { method: "POST", body: JSON.stringify({ status, pickupPin: status === "ARRIVED" ? pickupPin : undefined }) },
-          token,
-        ),
-      );
+      const updated = normalizeJob(await request<unknown>(
+        `/provider/jobs/${job.id}/status`,
+        { method: "POST", body: JSON.stringify({ status, pickupPin: status === "ARRIVED" ? pickupPin : undefined }) },
+        token,
+      ));
+      setJob((current) => updated && current ? {
+        ...current,
+        ...updated,
+        pickupAddress: updated.pickupAddress || current.pickupAddress,
+        pickupLat: updated.pickupLat ?? current.pickupLat,
+        pickupLng: updated.pickupLng ?? current.pickupLng,
+        customer: updated.customer ?? current.customer,
+        beneficiaryName: updated.beneficiaryName ?? current.beneficiaryName,
+        beneficiaryPhone: updated.beneficiaryPhone ?? current.beneficiaryPhone,
+      } : updated ?? current);
       if (status === "ARRIVED") setPickupPin("");
     });
   }
@@ -781,6 +808,7 @@ export default function App() {
         busy={busy}
         error={error}
         onGoOnline={() => void goOnline()}
+        onGoOffline={() => void goOffline()}
         onRespond={(id, accept) => void respondToOffer(id, accept)}
         onProgress={(status) => void progressJob(status)}
         pickupPin={pickupPin}
@@ -1204,7 +1232,7 @@ export default function App() {
   );
 }
 
-function ProviderCommandCenter({ point, token, availability, trackingState, commissionPolicy, offers, job, busy, error, pickupPin, onPickupPinChange, onGoOnline, onRespond, onProgress, onCollectCash, onCancelJob, onLocationSettings, onCustomerMode, onAccount }: {
+function ProviderCommandCenter({ point, token, availability, trackingState, commissionPolicy, offers, job, busy, error, pickupPin, onPickupPinChange, onGoOnline, onGoOffline, onRespond, onProgress, onCollectCash, onCancelJob, onLocationSettings, onCustomerMode, onAccount }: {
   point?: MapPoint;
   token: string;
   availability: string;
@@ -1217,6 +1245,7 @@ function ProviderCommandCenter({ point, token, availability, trackingState, comm
   pickupPin: string;
   onPickupPinChange: (value: string) => void;
   onGoOnline: () => void;
+  onGoOffline: () => void;
   onRespond: (id: string, accept: boolean) => void;
   onProgress: (status: "EN_ROUTE" | "ARRIVED" | "IN_PROGRESS" | "COMPLETED") => void;
   onCollectCash: () => void;
@@ -1293,7 +1322,7 @@ function ProviderCommandCenter({ point, token, availability, trackingState, comm
               {job.status === "EN_ROUTE" ? <Field label="Customer pickup PIN" value={pickupPin} onChangeText={(value) => onPickupPinChange(value.replace(/\D/g, "").slice(0, 4))} keyboardType="number-pad" maxLength={4} placeholder="4 digits" /> : null}
               {job.paymentMode === "CASH" && job.status === "IN_PROGRESS" && job.paymentStatus !== "PAID" ? <Button label={`Service finished · confirm ${money(job.priceKobo ?? 0)} received`} onPress={onCollectCash} busy={busy} /> : null}
               {nextAction && !(nextAction[1] === "COMPLETED" && job.paymentMode === "CASH" && job.paymentStatus !== "PAID") ? <Button label={nextAction[0]} onPress={() => onProgress(nextAction[1])} busy={busy} /> : null}
-              <Link label="Cancel and return job to search" onPress={onCancelJob} />
+              <Link label="Cancel and return job to search" onPress={() => Alert.alert("Return this job?", "The customer will be notified and RoadAid will immediately look for another responder.", [{ text: "Keep job", style: "cancel" }, { text: "Return job", style: "destructive", onPress: onCancelJob }])} />
             </> : offer ? <>
               <View style={s.offerHeading}><View><Text style={s.providerSheetTitle}>{offer.request.serviceType} request</Text><Text style={s.providerSheetIntro}>{offer.request.pickupAddress}</Text></View><View style={s.offerTimer}><Clock3 color="#191D23" size={18} /><Text style={s.offerTimerText}>{secondsLeft}s</Text></View></View>
               <Summary label="Estimated arrival" value={offer.etaSecondsAtOffer ? `${Math.max(1, Math.ceil(offer.etaSecondsAtOffer / 60))} min` : "Calculating"} />
@@ -1302,7 +1331,7 @@ function ProviderCommandCenter({ point, token, availability, trackingState, comm
               <Summary label="You receive" value={money(offer.request.providerNetKobo)} />
               <Summary label="Payment" value={offer.request.paymentMode === "CASH" ? "Cash from customer" : "Paid securely in RoadAid"} />
               {offer.request.distanceKm ? <Summary label="Service distance" value={`${offer.request.distanceKm.toFixed(1)} km`} /> : null}
-              <View style={s.offerActions}><View style={s.providerFlex}><SecondaryButton label="Decline" onPress={() => onRespond(offer.id, false)} disabled={busy} /></View><View style={s.providerFlex}><Button label="Accept job" onPress={() => onRespond(offer.id, true)} busy={busy} /></View></View>
+              <View style={s.offerActions}><View style={s.providerFlex}><SecondaryButton label="Decline" onPress={() => onRespond(offer.id, false)} disabled={busy} /></View><View style={s.providerFlex}><Button label={secondsLeft > 0 ? "Accept job" : "Offer expired"} onPress={() => onRespond(offer.id, true)} busy={busy} disabled={secondsLeft <= 0} /></View></View>
             </> : <>
               <View style={s.providerIdleIcon}><Power color={online ? "#218A52" : "#83520F"} size={28} /></View>
               <Text style={s.providerSheetTitle}>{online ? "You’re ready for roadside jobs" : "Go online when you’re ready"}</Text>
@@ -1310,6 +1339,7 @@ function ProviderCommandCenter({ point, token, availability, trackingState, comm
               {commissionPolicy?.blocked ? <Notice title="Commission repayment required" body={`You owe ${money(commissionPolicy.dueKobo)} and have reached the ${money(commissionPolicy.limitKobo)} limit. Repay from Account & earnings to go online.`} warning /> : commissionPolicy && commissionPolicy.dueKobo > 0 ? <Text style={s.providerSheetIntro}>Cash commission due: {money(commissionPolicy.dueKobo)} · allowance remaining: {money(commissionPolicy.remainingKobo)}</Text> : null}
               {point ? <Text accessibilityLiveRegion="polite" style={s.providerSheetIntro}>GPS {point.accuracy == null ? "accuracy unavailable" : `±${Math.round(point.accuracy)} m`} · {locationAgeSeconds == null ? "freshness unavailable" : locationAgeSeconds < 15 ? "updated just now" : `updated ${locationAgeSeconds}s ago`}</Text> : null}
               {trackingState === "OFF" && online ? <SecondaryButton label="Fix background location" onPress={onLocationSettings} /> : !online && !commissionPolicy?.blocked ? <Button label="Share location and go online" onPress={onGoOnline} busy={busy} /> : null}
+              {online && !job ? <SecondaryButton label="Go offline" onPress={onGoOffline} disabled={busy} /> : null}
             </>}
             <View style={s.providerSheetNav}><Pressable accessibilityRole="button" accessibilityLabel="Switch to Customer mode" onPress={onCustomerMode} style={s.providerNavAction}><Crosshair color="#191D23" size={20} /><Text style={s.providerNavText}>Customer mode</Text></Pressable><Pressable accessibilityRole="button" accessibilityLabel="Open account and earnings" onPress={onAccount} style={s.providerNavAction}><UserRound color="#191D23" size={20} /><Text style={s.providerNavText}>Account & earnings</Text></Pressable></View>
             </ScrollView>

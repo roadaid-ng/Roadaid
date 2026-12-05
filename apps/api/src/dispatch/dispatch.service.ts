@@ -29,8 +29,8 @@ export class DispatchService implements OnModuleInit, OnModuleDestroy {
     this.nextQueue = new Queue('dispatch-next', { connection: this.connection });
     this.expiryQueue = new Queue('offer-expire', { connection: this.connection });
     this.workers = [
-      new Worker('dispatch-next', (job) => job.name === 'dispatch:start' ? this.start(job.data.requestId) : this.dispatchNext(job.data.requestId), { connection: this.connection }),
-      new Worker('offer-expire', (job) => this.expireOffer(job.data.offerId), { connection: this.connection }),
+      new Worker('dispatch-next', (job) => job.name === 'dispatch:start' ? this.start(job.data.requestId) : this.dispatchNext(job.data.requestId), { connection: this.connection, concurrency: 10 }),
+      new Worker('offer-expire', (job) => this.expireOffer(job.data.offerId), { connection: this.connection, concurrency: 20 }),
     ];
     for (const worker of this.workers) {
       worker.on('ready', () => this.logger.log(`BullMQ worker ready: ${worker.name}`));
@@ -63,13 +63,15 @@ export class DispatchService implements OnModuleInit, OnModuleDestroy {
       jobId: `dispatch-start-${requestId}`,
       delay: Math.max(0, scheduledFor.getTime() - Date.now()),
       removeOnComplete: true,
-      removeOnFail: 100,
+      attempts: 5,
+      backoff: { type: 'exponential', delay: 1000 },
+      removeOnFail: true,
     });
   }
 
   async enqueueNext(requestId: string, count: number, delay = 0) {
     if (!this.nextQueue) return;
-    await this.nextQueue.add('dispatch:next', { requestId }, { jobId: `dispatch-next-${requestId}-${count}`, delay, removeOnComplete: true, removeOnFail: 100 });
+    await this.nextQueue.add('dispatch:next', { requestId }, { jobId: `dispatch-next-${requestId}-${count}`, delay, attempts: 5, backoff: { type: 'exponential', delay: 1000 }, removeOnComplete: true, removeOnFail: true });
   }
 
   /**
@@ -170,7 +172,7 @@ export class DispatchService implements OnModuleInit, OnModuleDestroy {
 
   async respond(providerId: string, offerId: string, accept: boolean, reason?: string) {
     const result = await this.prisma.$transaction(async (tx) => {
-      const rows = await tx.$queryRaw<Array<{ id: string; request_id: string; provider_id: string; status: OfferStatus; expires_at: Date }>>`SELECT id, request_id, provider_id, status, expires_at FROM dispatch_offers WHERE id=${offerId}::uuid AND provider_id=${providerId}::uuid FOR UPDATE`;
+      const rows = await tx.$queryRaw<Array<{ id: string; request_id: string; provider_id: string; status: OfferStatus; expires_at: Date; eta_seconds_at_offer: number | null }>>`SELECT id, request_id, provider_id, status, expires_at, eta_seconds_at_offer FROM dispatch_offers WHERE id=${offerId}::uuid AND provider_id=${providerId}::uuid FOR UPDATE`;
       const offer = rows[0];
       if (!offer || offer.status !== OfferStatus.PENDING || offer.expires_at.getTime() <= Date.now()) throw new ConflictException({ code: 'OFFER_NO_LONGER_AVAILABLE', message: 'This offer is no longer available' });
       const requests = await tx.$queryRaw<Array<{ status: RequestStatus }>>`SELECT status FROM service_requests WHERE id=${offer.request_id}::uuid FOR UPDATE`;
@@ -185,7 +187,7 @@ export class DispatchService implements OnModuleInit, OnModuleDestroy {
         return { accepted: false, requestId: offer.request_id, count: request.offersMadeCount };
       }
       await tx.dispatchOffer.update({ where: { id: offerId }, data: { status: OfferStatus.ACCEPTED, respondedAt: new Date() } });
-      const request = await tx.serviceRequest.update({ where: { id: offer.request_id }, data: { status: RequestStatus.ASSIGNED, providerId, acceptedAt: new Date(), currentOfferId: offerId } });
+      const request = await tx.serviceRequest.update({ where: { id: offer.request_id }, data: { status: RequestStatus.ASSIGNED, providerId, acceptedAt: new Date(), currentOfferId: offerId, etaSeconds: offer.eta_seconds_at_offer } });
       await tx.providerProfile.update({ where: { userId: providerId }, data: { availability: ProviderAvailability.BUSY, currentRequestId: offer.request_id } });
       await tx.requestEvent.create({ data: { requestId: offer.request_id, type: 'ASSIGNED', actorType: 'PROVIDER', actorId: providerId, payload: { offerId } } });
       return { accepted: true, requestId: offer.request_id, request };
@@ -278,25 +280,41 @@ export class DispatchService implements OnModuleInit, OnModuleDestroy {
     if (!(new Set<RequestStatus>([RequestStatus.EN_ROUTE, RequestStatus.ARRIVED, RequestStatus.IN_PROGRESS, RequestStatus.COMPLETED])).has(to)) throw new ConflictException({ code: 'INVALID_PROVIDER_STATUS', message: 'Provider cannot set this request status' });
     if (to === RequestStatus.ARRIVED) {
       if (!request.pickupPinHash || !pickupPin || !/^\d{4}$/.test(pickupPin) || !verifyPickupPin(pickupPin, request.pickupPinHash)) throw new ConflictException({ code: 'INVALID_PICKUP_PIN', message: 'Ask the customer for the correct 4-digit pickup PIN' });
-      await this.prisma.serviceRequest.update({ where: { id: requestId }, data: { pickupVerifiedAt: new Date() } });
+      const updated = await this.states.transition(requestId, to, { type: 'PROVIDER', id: providerId }, {}, { pickupVerifiedAt: new Date() });
+      await this.notifyCustomerStatus(updated.customerId, requestId, to);
+      return updated;
     }
-    return this.states.transition(requestId, to, { type: 'PROVIDER', id: providerId });
+    const updated = await this.states.transition(requestId, to, { type: 'PROVIDER', id: providerId });
+    await this.notifyCustomerStatus(updated.customerId, requestId, to);
+    return updated;
+  }
+
+  private async notifyCustomerStatus(customerId: string, requestId: string, status: RequestStatus) {
+    const copy: Partial<Record<RequestStatus, { title: string; body: string }>> = {
+      EN_ROUTE: { title: 'Responder on the way', body: 'Your verified RoadAid responder has started driving to you.' },
+      ARRIVED: { title: 'Responder arrived', body: 'Your responder is at the pickup location. Verify their identity before sharing your PIN.' },
+      IN_PROGRESS: { title: 'Service started', body: 'Your roadside assistance is now in progress.' },
+      COMPLETED: { title: 'Service completed', body: 'Your RoadAid request is complete. Open the app to view your receipt and rate the responder.' },
+    };
+    const message = copy[status];
+    if (message) await this.notifications.send(customerId, { ...message, data: { type: `REQUEST_${status}`, requestId }, priority: 'high' });
   }
 
   async cancelAcceptedJob(providerId: string, requestId: string, reason: string) {
     const resumed = await this.prisma.$transaction(async (tx) => {
-      const rows = await tx.$queryRaw<Array<{ status: RequestStatus; provider_id: string | null; offers_made_count: number }>>`
-        SELECT status, provider_id, offers_made_count FROM service_requests WHERE id=${requestId}::uuid FOR UPDATE`;
+      const rows = await tx.$queryRaw<Array<{ status: RequestStatus; provider_id: string | null; customer_id: string; offers_made_count: number }>>`
+        SELECT status, provider_id, customer_id, offers_made_count FROM service_requests WHERE id=${requestId}::uuid FOR UPDATE`;
       const request = rows[0];
       const cancellable = new Set<RequestStatus>([RequestStatus.ASSIGNED, RequestStatus.EN_ROUTE, RequestStatus.ARRIVED, RequestStatus.IN_PROGRESS]);
       if (!request || request.provider_id !== providerId || !cancellable.has(request.status)) throw new ConflictException({ code: 'JOB_NOT_CANCELLABLE', message: 'This active job cannot be cancelled by this provider' });
-      await tx.$executeRaw`UPDATE service_requests SET status='SEARCHING', provider_id=NULL, current_offer_id=NULL, accepted_at=NULL, arrived_at=NULL, started_at=NULL, search_started_at=now(), updated_at=now() WHERE id=${requestId}::uuid`;
+      await tx.$executeRaw`UPDATE service_requests SET status='SEARCHING', provider_id=NULL, current_offer_id=NULL, eta_seconds=NULL, accepted_at=NULL, arrived_at=NULL, started_at=NULL, pickup_verified_at=NULL, updated_at=now() WHERE id=${requestId}::uuid`;
       await tx.providerProfile.updateMany({ where: { userId: providerId, currentRequestId: requestId }, data: { currentRequestId: null, availability: ProviderAvailability.ONLINE } });
       await tx.requestEvent.create({ data: { requestId, type: 'CANCELLED', actorType: 'PROVIDER', actorId: providerId, payload: { reason, previousStatus: request.status, action: 'RETURNED_TO_SEARCH' } } });
-      return request.offers_made_count;
+      return { count: request.offers_made_count, customerId: request.customer_id };
     });
     this.realtime.emitRequestUpdated(requestId, { status: RequestStatus.SEARCHING, providerId: null });
-    await this.triggerNext(requestId, resumed);
+    await this.notifications.send(resumed.customerId, { title: 'Finding another responder', body: 'Your previous responder could not continue. RoadAid is matching the next eligible responder now.', data: { type: 'PROVIDER_RETURNED_JOB', requestId }, priority: 'high' });
+    await this.triggerNext(requestId, resumed.count);
     return { requestId, status: RequestStatus.SEARCHING };
   }
 

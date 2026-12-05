@@ -142,6 +142,8 @@ export default function CustomerExperience({
   const [, setClock] = useState(0);
   const contentScrollRef = useRef<{ scrollTo: (options: { y?: number; animated?: boolean }) => void } | null>(null);
   const initialLocationRequested = useRef(false);
+  const previousActiveId = useRef<string | undefined>(undefined);
+  const createKey = useRef(`request-${Date.now()}-${Math.random().toString(36).slice(2, 12)}`);
   useEffect(() => {
     if (initialLocationRequested.current) return;
     initialLocationRequested.current = true;
@@ -220,6 +222,9 @@ export default function CustomerExperience({
         if (payment.status === "PAID" && active) {
           setHistory(await request<RoadRequest[]>("/requests", {}, token));
           setPendingPayment(undefined);
+        } else if (["FAILED", "REFUNDED"].includes(payment.status) && active) {
+          setPendingPayment(undefined);
+          setError(payment.status === "FAILED" ? "Payment was not completed. You can try again safely." : "This payment was refunded.");
         }
       } catch { /* polling and realtime will retry without starting another charge */ }
       finally { if (active) setPaymentChecking(false); }
@@ -325,6 +330,7 @@ export default function CustomerExperience({
         "/requests",
         {
           method: "POST",
+          headers: { "Idempotency-Key": createKey.current },
           body: JSON.stringify({
             serviceType: service,
             paymentMethod,
@@ -336,6 +342,7 @@ export default function CustomerExperience({
         },
         token,
       );
+      createKey.current = `request-${Date.now()}-${Math.random().toString(36).slice(2, 12)}`;
       setHistory(await request<RoadRequest[]>("/requests", {}, token));
       setScreen("home");
     });
@@ -415,6 +422,17 @@ export default function CustomerExperience({
   const activeRequest = history.find((item) =>
     ["REQUESTED", "SEARCHING", "ASSIGNED", "EN_ROUTE", "ARRIVED", "IN_PROGRESS", "ESCALATED"].includes(item.status),
   );
+  useEffect(() => {
+    if (activeRequest) {
+      previousActiveId.current = activeRequest.id;
+      return;
+    }
+    if (previousActiveId.current && screen === "home") {
+      const terminal = history.find((item) => item.id === previousActiveId.current && ["COMPLETED", "CANCELLED"].includes(item.status));
+      if (terminal) setScreen("history");
+      previousActiveId.current = undefined;
+    }
+  }, [activeRequest, history, screen]);
   if (screen === "location") {
     const destination = { lat: Number(tow.lat), lng: Number(tow.lng), address: tow.address };
     return <LocationPicker title={locationTarget === "PICKUP" ? "Confirm pickup" : "Confirm towing destination"} initial={locationTarget === "PICKUP" ? pickup : destination} token={token} apiRequest={request} onCancel={() => setScreen(locationReturn)} onConfirm={(point) => {
@@ -449,6 +467,7 @@ export default function CustomerExperience({
         onPay={() => void pay(activeRequest.id)}
         onCancel={() => void cancel(activeRequest.id)}
         onHistory={() => setScreen("history")}
+        onSupport={() => setScreen("support")}
         onShare={activeRequest.shareToken ? () => void shareRequest(activeRequest) : undefined}
       />
     );
@@ -667,7 +686,7 @@ export default function CustomerExperience({
                     {item.scheduledFor ? <Text style={s.muted}>Scheduled: {new Date(item.scheduledFor).toLocaleString("en-NG")}</Text> : null}
                     {item.beneficiaryName ? <Text style={s.muted}>Roadside contact: {item.beneficiaryName} · {item.beneficiaryPhone}</Text> : null}
                     {item.shareToken ? <SecondaryButton label="Share live request status" onPress={() => void shareRequest(item)} /> : null}
-                    {item.provider && (
+                    {item.provider && ["ASSIGNED", "EN_ROUTE", "ARRIVED", "IN_PROGRESS"].includes(item.status) && (
                       <ActiveTracking
                         request={item}
                         position={position}
@@ -731,13 +750,9 @@ export default function CustomerExperience({
                     {item.status === "COMPLETED" &&
                       !item.ratingCustomerToProvider && (
                         <>
-                          <Field
-                            label="Rating (1–5)"
-                            value={rating}
-                            onChangeText={setRating}
-                            keyboardType="number-pad"
-                            maxLength={1}
-                          />
+                          <View accessibilityRole="radiogroup" style={s.starPicker}>
+                            {[1, 2, 3, 4, 5].map((value) => <Pressable key={value} accessibilityRole="radio" accessibilityState={{ checked: Number(rating) === value }} accessibilityLabel={`${value} star${value === 1 ? "" : "s"}`} onPress={() => setRating(String(value))} style={s.starButton}><Star size={30} color="#D38A1C" fill={value <= Number(rating) ? "#F4AE3E" : "transparent"} /></Pressable>)}
+                          </View>
                           <Field
                             label="Review or problem details"
                             value={feedback}
@@ -855,10 +870,10 @@ function QuickService({ service, label, icon, disabled, onPress }: { service: Se
   return <Pressable accessibilityRole="button" accessibilityLabel={`${label} assistance`} accessibilityHint={disabled ? "Available after your pickup is found" : `Start a ${label.toLowerCase()} request`} disabled={disabled} onPress={() => onPress(service)} style={[s.quickService, disabled && s.quickServiceDisabled]}><View style={s.quickServiceIcon}>{icon}</View><Text style={s.quickServiceLabel}>{label}</Text></Pressable>;
 }
 
-function CustomerActiveMap({ request, position, ageSeconds, busy, error, paymentDue, paymentChecking, token, apiRequest, onPay, onCancel, onHistory, onShare }: {
+function CustomerActiveMap({ request, position, ageSeconds, busy, error, paymentDue, paymentChecking, token, apiRequest, onPay, onCancel, onHistory, onSupport, onShare }: {
   request: RoadRequest; position?: ProviderPosition; ageSeconds: number | null; busy: boolean; error: string; paymentDue: boolean; paymentChecking: boolean;
   token: string; apiRequest: <T>(path: string, options?: RequestInit, token?: string) => Promise<T>;
-  onPay: () => void; onCancel: () => void; onHistory: () => void; onShare?: () => void;
+  onPay: () => void; onCancel: () => void; onHistory: () => void; onSupport: () => void; onShare?: () => void;
 }) {
   const mapRef = useRef<MapView>(null);
   const hasFittedRoute = useRef(false);
@@ -873,12 +888,13 @@ function CustomerActiveMap({ request, position, ageSeconds, busy, error, payment
   const waitingForSchedule = request.status === "REQUESTED" && request.scheduledFor && Date.parse(request.scheduledFor) > Date.now();
   const responderAssigned = ["ASSIGNED", "EN_ROUTE", "ARRIVED", "IN_PROGRESS"].includes(request.status);
   const headline = waitingForSchedule ? "Your assistance is scheduled" : request.status === "ARRIVED" ? "Your responder has arrived" : request.status === "IN_PROGRESS" ? "Service in progress" : ["ASSIGNED", "EN_ROUTE"].includes(request.status) ? "Your responder is on the way" : request.status === "ESCALATED" ? "Operations is finding another responder" : "Finding the best responder";
-  const latestDispatchEvent = [...(request.events ?? [])].reverse().find((event) => ["OFFER_SENT", "OFFER_DECLINED", "OFFER_EXPIRED", "DISPATCH_ESCALATED"].includes(event.type));
+  const latestDispatchEvent = [...(request.events ?? [])].reverse().find((event) => ["OFFER_SENT", "OFFER_DECLINED", "OFFER_EXPIRED", "ESCALATED", "CANCELLED"].includes(event.type));
   const dispatchMessage = waitingForSchedule ? `Matching begins ${new Date(request.scheduledFor!).toLocaleString("en-NG")}` : request.status === "SEARCHING"
     ? latestDispatchEvent?.type === "OFFER_SENT" ? "A nearby responder is reviewing your request"
       : latestDispatchEvent?.type === "OFFER_DECLINED" || latestDispatchEvent?.type === "OFFER_EXPIRED" ? "That responder was unavailable; trying the next nearby responder"
+      : latestDispatchEvent?.type === "CANCELLED" ? "Your previous responder could not continue; finding another nearby responder"
       : "Checking nearby approved responders"
-    : request.status === "ESCALATED" ? "Operations is expanding the search and monitoring your request" : undefined;
+    : request.status === "ESCALATED" ? "No responder accepted in time. Operations has been alerted and is monitoring your request." : undefined;
   useEffect(() => {
     hasFittedRoute.current = false;
   }, [request.id]);
@@ -919,7 +935,7 @@ function CustomerActiveMap({ request, position, ageSeconds, busy, error, payment
           <View style={[s.rideSheet, !responderAssigned && s.searchingSheet]}>
             <View style={s.sheetHandle} />
             <ScrollView style={s.sheetScroller} contentContainerStyle={s.sheetScrollContent} showsVerticalScrollIndicator={false}>
-            <View style={s.activeHeading}><View style={s.activeCopy}><Text style={s.sheetTitle}>{headline}</Text><Text style={s.sheetIntro}>{request.etaSeconds ? "Estimated arrival" : request.pickupAddress}</Text></View>{request.etaSeconds ? <View style={s.etaBadge}><Text style={s.etaValue}>{Math.max(1, Math.ceil(request.etaSeconds / 60))}</Text><Text style={s.etaUnit}>MIN</Text></View> : <View style={s.quickServiceIcon}>{presentation.icon}</View>}</View>
+            <View style={s.activeHeading}><View style={s.activeCopy}><Text style={s.sheetTitle}>{headline}</Text><Text style={s.sheetIntro}>{request.etaSeconds && ["ASSIGNED", "EN_ROUTE"].includes(request.status) ? "Estimated arrival" : request.pickupAddress}</Text></View>{request.etaSeconds && ["ASSIGNED", "EN_ROUTE"].includes(request.status) ? <View style={s.etaBadge}><Text style={s.etaValue}>{Math.max(1, Math.ceil(request.etaSeconds / 60))}</Text><Text style={s.etaUnit}>MIN</Text></View> : <View style={s.quickServiceIcon}>{presentation.icon}</View>}</View>
             <View style={[s.liveStrip, (stale || disconnected) && s.liveStripWarning]}><View style={[s.liveDot, (stale || disconnected) && s.liveDotWarning]} /><Text style={s.liveText}>{disconnected ? "Location connection lost" : stale ? "Location update delayed" : provider ? "Responder location is live" : "Waiting for responder location"}</Text></View>
             {dispatchMessage ? <Text accessibilityLiveRegion="polite" style={s.sheetIntro}>{dispatchMessage}</Text> : null}
             {responderAssigned && request.provider ? <View style={s.responderCard}>
@@ -928,7 +944,8 @@ function CustomerActiveMap({ request, position, ageSeconds, busy, error, payment
               <Pressable accessibilityRole="button" accessibilityLabel="Call responder" onPress={() => void Linking.openURL(`tel:${request.provider?.phone}`)} style={s.callButton}><Phone color="#191D23" size={21} /></Pressable>
             </View> : null}
             {responderAssigned && request.provider?.providerProfile?.vehiclePlate ? <View style={s.vehicleRow}><View style={s.vehicleIcon}>{presentation.icon}</View><View style={s.vehicleCopy}><Text style={s.vehicleLabel}>SERVICE VEHICLE</Text><Text style={s.vehicleValue}>{`${request.provider.providerProfile.vehicleMake ?? ""} ${request.provider.providerProfile.vehicleModel ?? ""}`.trim() || presentation.role}</Text><Text style={s.vehiclePlate}>{request.provider.providerProfile.vehiclePlate}</Text></View></View> : null}
-            {request.pickupPin && ["ASSIGNED", "EN_ROUTE"].includes(request.status) ? <Notice title={`Pickup PIN: ${request.pickupPin}`} body="Give this PIN only to the verified responder after checking their identity and service vehicle." /> : null}
+            {request.pickupPin && ["ASSIGNED", "EN_ROUTE", "ARRIVED"].includes(request.status) ? <Notice title={`Pickup PIN: ${request.pickupPin}`} body={request.status === "ARRIVED" ? "Your responder has arrived. Verify their identity and vehicle before sharing this PIN." : "Give this PIN only to the verified responder after checking their identity and service vehicle."} /> : null}
+            {request.status === "ARRIVED" ? <SecondaryButton label="Contact Operations" onPress={onSupport} /> : null}
             {error ? <Notice title="Update failed" body={error} warning /> : null}
             {request.paymentMode === "CASH" && request.paymentStatus !== "PAID" ? responderAssigned ? <Notice title={`Pay ${money(request.priceKobo)} after service`} body="Pay the verified responder directly after the work is completed and ask them to confirm receipt in RoadAid." /> : <View style={s.searchingPrice}><Text style={s.searchingPriceLabel}>Locked service total</Text><Text style={s.searchingPriceValue}>{money(request.priceKobo)}</Text></View> : null}
             {paymentChecking ? <Notice title="Confirming payment" body="We are checking Paystack. Do not pay again or close RoadAid." /> : null}
@@ -1582,4 +1599,6 @@ const s = StyleSheet.create({
     fontWeight: "900",
     marginBottom: 4,
   },
+  starPicker: { flexDirection: "row", gap: 8, paddingVertical: 6 },
+  starButton: { minWidth: 44, minHeight: 44, alignItems: "center", justifyContent: "center" },
 });

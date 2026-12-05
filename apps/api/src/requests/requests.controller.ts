@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Param, Post, UseGuards } from '@nestjs/common';
+import { Body, Controller, Get, Headers, Param, Post, UseGuards } from '@nestjs/common';
 import { cancelRequestSchema, CancelRequestDto, createServiceRequestSchema, CreateServiceRequestDto, Role } from '@roadaid/shared';
 import { JwtAuthGuard } from '../common/guards/jwt-auth.guard';
 import { RolesGuard } from '../common/guards/roles.guard';
@@ -12,7 +12,7 @@ import { RequestsService } from './requests.service';
 @Roles(Role.CUSTOMER, Role.PROVIDER)
 export class RequestsController {
   constructor(private readonly requests: RequestsService) {}
-  @Post() create(@CurrentUser('id') id: string, @Body(new ZodValidationPipe(createServiceRequestSchema)) dto: CreateServiceRequestDto) { return this.requests.create(id, dto); }
+  @Post() create(@CurrentUser('id') id: string, @Headers('idempotency-key') idempotencyKey: string | undefined, @Body(new ZodValidationPipe(createServiceRequestSchema)) dto: CreateServiceRequestDto) { return this.requests.create(id, dto, idempotencyKey); }
   @Get() list(@CurrentUser('id') id: string) { return this.requests.listOwned(id); }
   @Get(':id') detail(@CurrentUser('id') customerId: string, @Param('id') id: string) { return this.requests.getOwned(customerId, id); }
   @Post(':id/cancel') cancel(@CurrentUser('id') customerId: string, @Param('id') id: string, @Body(new ZodValidationPipe(cancelRequestSchema)) dto: CancelRequestDto) { return this.requests.cancelOwned(customerId, id, dto.reason); }

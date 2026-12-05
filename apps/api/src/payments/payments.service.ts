@@ -21,10 +21,17 @@ export class PaymentsService {
       : request.status === RequestStatus.COMPLETED;
     if (!allowed) throw new BadRequestException({ code: 'PAYMENT_NOT_DUE', message: 'Payment is not due for this request' });
     if (request.paymentStatus === PaymentStatus.PAID) throw new BadRequestException({ code: 'REQUEST_ALREADY_PAID', message: 'Request has already been paid' });
-    const reference = `RA-PAY-${randomUUID()}`;
-    const payment = await this.prisma.payment.create({ data: { requestId, customerId, gateway: PaymentGateway.PAYSTACK, reference, amountKobo: request.priceKobo, status: PaymentStatus.PENDING, idempotencyKey: reference } });
+    const payment = await this.prisma.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT id FROM service_requests WHERE id=${requestId}::uuid FOR UPDATE`;
+      const pending = await tx.payment.findFirst({ where: { requestId, customerId, gateway: PaymentGateway.PAYSTACK, status: PaymentStatus.PENDING }, orderBy: { createdAt: 'desc' } });
+      if (pending) return pending;
+      const reference = `RA-PAY-${randomUUID()}`;
+      return tx.payment.create({ data: { requestId, customerId, gateway: PaymentGateway.PAYSTACK, reference, amountKobo: request.priceKobo, status: PaymentStatus.PENDING, idempotencyKey: `CUSTOMER_PAYMENT:${requestId}` } });
+    });
+    const reference = payment.reference;
     try {
       const initialized = await this.gateway.initialize({ reference, amountKobo: request.priceKobo, email: request.customer.email || `${request.customer.phone.replace('+', '')}@pay.roadaid.ng`, requestId });
+      await this.prisma.payment.update({ where: { id: payment.id }, data: { gatewayResponse: { authorizationUrl: initialized.authorizationUrl } } });
       return { reference, authorizationUrl: initialized.authorizationUrl, amountKobo: request.priceKobo };
     } catch (error) {
       await this.prisma.payment.update({ where: { id: payment.id }, data: { status: PaymentStatus.FAILED } });
@@ -131,7 +138,8 @@ export class PaymentsService {
     return this.prisma.$transaction(async (tx) => {
       const current = await tx.payment.findUniqueOrThrow({ where: { id: payment.id } });
       if (current.status === PaymentStatus.PAID) return current;
-      const commission = payment.amountKobo * BigInt(payment.request.commissionBps) / 10_000n;
+      const split = lockedCommercialSplit(payment.request.serviceType, payment.amountKobo, payment.request.priceBreakdown, payment.request.commissionBps);
+      const commission = split.platformFeeKobo;
       const paid = await tx.payment.update({ where: { id: payment.id }, data: { status: PaymentStatus.PAID, paidAt: new Date(), gatewayResponse: verified.response as Prisma.InputJsonValue } });
       await tx.serviceRequest.update({ where: { id: payment.requestId }, data: { paymentStatus: PaymentStatus.PAID } });
       await tx.ledgerEntry.createMany({ data: [
@@ -139,7 +147,7 @@ export class PaymentsService {
         { type: LedgerEntryType.PLATFORM_COMMISSION, requestId: payment.requestId, paymentId: payment.id, amountKobo: commission, description: `Platform commission ${payment.request.commissionBps} bps` },
       ] });
       if (payment.request.status === RequestStatus.COMPLETED && payment.request.providerId) {
-        const earning = payment.amountKobo - commission;
+        const earning = split.providerPayoutKobo;
         const existing = await tx.ledgerEntry.findFirst({ where: { requestId: payment.requestId, providerId: payment.request.providerId, type: LedgerEntryType.PROVIDER_EARNING } });
         if (!existing) {
           await tx.ledgerEntry.create({ data: { type: LedgerEntryType.PROVIDER_EARNING, requestId: payment.requestId, paymentId: payment.id, providerId: payment.request.providerId, amountKobo: earning, description: `Provider earning for ${payment.request.code}` } });
@@ -159,20 +167,21 @@ export class PaymentsService {
   async markPaidManually(requestId: string, adminId: string, reason: string) {
     if (!reason?.trim()) throw new BadRequestException({ code: 'MANUAL_PAYMENT_REASON_REQUIRED', message: 'A reason is required' });
     return this.prisma.$transaction(async (tx) => {
-      const [locked] = await tx.$queryRaw<Array<{ id: string; customer_id: string; provider_id: string | null; status: RequestStatus; price_kobo: bigint; commission_bps: number; payment_status: PaymentStatus; code: string }>>`
-        SELECT id, customer_id, provider_id, status, price_kobo, commission_bps, payment_status, code FROM service_requests WHERE id=${requestId}::uuid FOR UPDATE`;
+      const [locked] = await tx.$queryRaw<Array<{ id: string; customer_id: string; provider_id: string | null; service_type: ServiceType; status: RequestStatus; price_kobo: bigint; price_breakdown: unknown; commission_bps: number; payment_status: PaymentStatus; code: string }>>`
+        SELECT id, customer_id, provider_id, service_type, status, price_kobo, price_breakdown, commission_bps, payment_status, code FROM service_requests WHERE id=${requestId}::uuid FOR UPDATE`;
       if (!locked) throw new NotFoundException({ code: 'REQUEST_NOT_FOUND', message: 'Request not found' });
       if (locked.payment_status === PaymentStatus.PAID) throw new BadRequestException({ code: 'REQUEST_ALREADY_PAID', message: 'Request has already been paid' });
       const reference = `RA-MANUAL-${randomUUID()}`;
       const payment = await tx.payment.create({ data: { requestId, customerId: locked.customer_id, gateway: PaymentGateway.MANUAL, reference, amountKobo: locked.price_kobo, status: PaymentStatus.PAID, paidAt: new Date(), gatewayResponse: { reason } } });
-      const commission = locked.price_kobo * BigInt(locked.commission_bps) / 10_000n;
+      const split = lockedCommercialSplit(locked.service_type, locked.price_kobo, locked.price_breakdown, locked.commission_bps);
+      const commission = split.platformFeeKobo;
       await tx.serviceRequest.update({ where: { id: requestId }, data: { paymentStatus: PaymentStatus.PAID } });
       await tx.ledgerEntry.createMany({ data: [
         { type: LedgerEntryType.CUSTOMER_PAYMENT, requestId, paymentId: payment.id, amountKobo: locked.price_kobo, description: `Manual customer payment ${reference}`, createdBy: adminId },
         { type: LedgerEntryType.PLATFORM_COMMISSION, requestId, paymentId: payment.id, amountKobo: commission, description: `Platform commission ${locked.commission_bps} bps`, createdBy: adminId },
       ] });
       if (locked.status === RequestStatus.COMPLETED && locked.provider_id) {
-        const earning = locked.price_kobo - commission;
+        const earning = split.providerPayoutKobo;
         await tx.ledgerEntry.create({ data: { type: LedgerEntryType.PROVIDER_EARNING, requestId, paymentId: payment.id, providerId: locked.provider_id, amountKobo: earning, description: `Provider earning for ${locked.code}` } });
         await tx.providerProfile.update({ where: { userId: locked.provider_id }, data: { walletBalanceKobo: { increment: earning }, completedJobs: { increment: 1 } } });
       }
