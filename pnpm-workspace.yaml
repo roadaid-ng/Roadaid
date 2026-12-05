@@ -3,6 +3,9 @@ packages:
   - '!apps/customer-mobile'
   - 'packages/*'
 
+# Keep generated dependency paths short enough for Android's bundled Ninja on Windows.
+virtualStoreDirMaxLength: 30
+
 allowBuilds:
   '@nestjs/core': true
   '@prisma/client': true

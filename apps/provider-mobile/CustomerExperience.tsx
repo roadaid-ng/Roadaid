@@ -19,7 +19,7 @@ import {
 } from "react-native";
 import { SafeAreaProvider, SafeAreaView } from "react-native-safe-area-context";
 import * as Location from "expo-location";
-import { FuelType, LockType, ServiceType } from "@roadaid/shared";
+import { ABUJA_SERVICE_AREA_ERROR, FuelType, isWithinAbujaServiceArea, LockType, ServiceType } from "@roadaid/shared";
 import { io } from "socket.io-client";
 import MapView, { Marker, Polyline } from "react-native-maps";
 import { Bell, ChevronLeft, Crosshair, History, LogOut, MapPin, Phone, Share2, Star, Truck } from "lucide-react-native";
@@ -115,6 +115,7 @@ export default function CustomerExperience({
     address: "",
     note: "",
   });
+  const [pickupState, setPickupState] = useState<"locating" | "resolved" | "error">("locating");
   const [fuel, setFuel] = useState({ fuelType: FuelType.PETROL, litres: "5" });
   const [tow, setTow] = useState({
     address: "",
@@ -140,6 +141,12 @@ export default function CustomerExperience({
   );
   const [, setClock] = useState(0);
   const contentScrollRef = useRef<{ scrollTo: (options: { y?: number; animated?: boolean }) => void } | null>(null);
+  const initialLocationRequested = useRef(false);
+  useEffect(() => {
+    if (initialLocationRequested.current) return;
+    initialLocationRequested.current = true;
+    void locate();
+  }, []);
   useEffect(() => {
     if (Platform.OS !== "android" || screen === "home") return;
     const subscription = BackHandler.addEventListener("hardwareBackPress", () => {
@@ -250,19 +257,28 @@ export default function CustomerExperience({
     return { lockType, notes };
   }
   async function locate() {
-    await act(async () => {
+    setPickupState("locating");
+    setError("");
+    try {
       const permission = await Location.requestForegroundPermissionsAsync();
       if (!permission.granted)
         throw new Error(
-          "Location permission is required. Enable it in phone settings.",
+          "Allow precise location so RoadAid can place the responder at your roadside pickup.",
         );
-      const point = await Location.getCurrentPositionAsync({
-        accuracy: Location.Accuracy.High,
+      const recent = await Location.getLastKnownPositionAsync({
+        maxAge: 60_000,
+        requiredAccuracy: 100,
       });
+      const point = recent ?? await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.High });
       const next = { lat: point.coords.latitude, lng: point.coords.longitude };
+      if (!isWithinAbujaServiceArea(next)) throw new Error(ABUJA_SERVICE_AREA_ERROR);
       const resolved = await request<{ lat: number; lng: number; address: string }>("/maps/reverse", { method: "POST", body: JSON.stringify(next) }, token).catch(() => ({ ...next, address: `${next.lat.toFixed(5)}, ${next.lng.toFixed(5)}` }));
       setPickup((p) => ({ ...p, ...resolved }));
-    });
+      setPickupState("resolved");
+    } catch (reason) {
+      setPickupState("error");
+      setError(reason instanceof Error ? reason.message : "Your current location is unavailable. Choose the pickup on the map.");
+    }
   }
   async function getQuote() {
     if (!service || !pickup.address.trim())
@@ -402,7 +418,10 @@ export default function CustomerExperience({
   if (screen === "location") {
     const destination = { lat: Number(tow.lat), lng: Number(tow.lng), address: tow.address };
     return <LocationPicker title={locationTarget === "PICKUP" ? "Confirm pickup" : "Confirm towing destination"} initial={locationTarget === "PICKUP" ? pickup : destination} token={token} apiRequest={request} onCancel={() => setScreen(locationReturn)} onConfirm={(point) => {
-      if (locationTarget === "PICKUP") setPickup((current) => ({ ...current, ...point }));
+      if (locationTarget === "PICKUP") {
+        setPickup((current) => ({ ...current, ...point }));
+        setPickupState("resolved");
+      }
       else setTow((current) => ({ ...current, address: point.address, lat: String(point.lat), lng: String(point.lng) }));
       setError("");
       setScreen(locationReturn);
@@ -438,11 +457,14 @@ export default function CustomerExperience({
     return (
       <CustomerHomeMap
         pickup={pickup}
-        busy={busy}
+        pickupState={pickupState}
         error={error}
         onPickup={() => { setError(""); setLocationTarget("PICKUP"); setLocationReturn("home"); setScreen("location"); }}
         onLocate={() => void locate()}
-        onService={(next) => { setError(""); setService(next); setScreen("details"); }}
+        onService={(next) => {
+          if (pickupState !== "resolved") return;
+          setError(""); setService(next); setScreen("details");
+        }}
         onHistory={() => void loadHistory()}
         onNotifications={() => void loadNotifications()}
         onSupport={() => { setError(""); setScreen("support"); }}
@@ -516,7 +538,7 @@ export default function CustomerExperience({
             )}
             {service === ServiceType.LOCKOUT && (
               <>
-                <Notice title="Basic vehicle entry" body="The ₦12,000 lockout price covers non-destructive vehicle entry. Replacement keys, electronic programming, damaged locks and parts are not included." />
+                <Notice title="Basic vehicle entry" body="Your exact price covers non-destructive vehicle entry. Replacement keys, electronic programming, damaged locks and parts are not included." />
                 <Choices
                   values={Object.values(LockType)}
                   value={lockType}
@@ -752,9 +774,9 @@ export default function CustomerExperience({
   );
 }
 
-function CustomerHomeMap({ pickup, busy, error, onPickup, onLocate, onService, onHistory, onNotifications, onSupport, onSignOut, onProviderMode }: {
+function CustomerHomeMap({ pickup, pickupState, error, onPickup, onLocate, onService, onHistory, onNotifications, onSupport, onSignOut, onProviderMode }: {
   pickup: { lat: number; lng: number; address: string };
-  busy: boolean;
+  pickupState: "locating" | "resolved" | "error";
   error: string;
   onPickup: () => void;
   onLocate: () => void;
@@ -772,7 +794,7 @@ function CustomerHomeMap({ pickup, busy, error, onPickup, onLocate, onService, o
   return (
     <SafeAreaProvider>
       <View style={s.mapShell}>
-        <StatusBar barStyle="dark-content" />
+        <StatusBar barStyle="light-content" />
         <MapView
           ref={mapRef}
           style={StyleSheet.absoluteFill}
@@ -784,7 +806,7 @@ function CustomerHomeMap({ pickup, busy, error, onPickup, onLocate, onService, o
           showsMyLocationButton={false}
           toolbarEnabled={false}
         >
-          <Marker coordinate={{ latitude: pickup.lat, longitude: pickup.lng }} title="Your pickup" pinColor="#D38A1C" />
+          {pickupState === "resolved" ? <Marker coordinate={{ latitude: pickup.lat, longitude: pickup.lng }} title="Your pickup"><View style={s.pickupMarker}><MapPin color="#191D23" fill="#F4AE3E" size={25} /></View></Marker> : null}
         </MapView>
         <SafeAreaView style={s.mapChrome} edges={["top", "right", "left"]} pointerEvents="box-none">
           <View style={s.floatingBar}>
@@ -798,23 +820,24 @@ function CustomerHomeMap({ pickup, busy, error, onPickup, onLocate, onService, o
             </View>
           </View>
         </SafeAreaView>
-        <Pressable accessibilityRole="button" accessibilityLabel="Use my current location" onPress={onLocate} disabled={busy} style={s.locateFab}>
-          {busy ? <ActivityIndicator color="#191D23" /> : <Crosshair color="#191D23" size={23} />}
+        <Pressable accessibilityRole="button" accessibilityLabel="Use my current location" onPress={onLocate} disabled={pickupState === "locating"} style={s.locateFab}>
+          {pickupState === "locating" ? <ActivityIndicator color="#191D23" /> : <Crosshair color="#191D23" size={23} />}
         </Pressable>
         <SafeAreaView style={s.bottomSafe} edges={["bottom"]} pointerEvents="box-none">
           <View style={[s.rideSheet, s.homeSheet]}>
             <View style={s.sheetHandle} />
-            <Text style={s.sheetTitle}>Where do you need help?</Text>
+            <Text style={s.sheetTitle}>What service do you need?</Text>
+            <Text style={s.sheetIntro}>Choose a roadside service for your current pickup.</Text>
             <Pressable accessibilityRole="button" accessibilityLabel="Review pickup location" onPress={onPickup} style={s.homePickup}>
               <View style={s.homePickupIcon}><MapPin color="#191D23" size={20} /></View>
-              <View style={s.homePickupCopy}><Text style={s.homePickupLabel}>PICKUP POINT</Text><Text style={s.homePickupValue} numberOfLines={1}>{pickup.address || "Use your location or choose on the map"}</Text></View>
-              <ChevronLeft color="#59636F" size={20} style={{ transform: [{ rotate: "180deg" }] }} />
+              <View style={s.homePickupCopy}><Text style={s.homePickupLabel}>{pickupState === "locating" ? "FINDING YOUR PICKUP" : pickupState === "resolved" ? "PICKUP" : "PICKUP NEEDED"}</Text><Text style={s.homePickupValue} numberOfLines={1}>{pickupState === "locating" ? "Getting your precise location…" : pickup.address || "Choose the pickup on the map"}</Text></View>
+              <Text style={s.changePickup}>Change</Text>
             </Pressable>
-            {error ? <Notice title="We could not continue" body={error} warning /> : null}
+            {error ? <Notice title="We couldn’t find your pickup" body={error} warning /> : null}
             <View style={s.serviceGrid}>
-              <QuickService service={ServiceType.FUEL} label="Fuel" icon={<ServiceIcon service={ServiceType.FUEL} size={27} />} onPress={onService} />
-              <QuickService service={ServiceType.TOWING} label="Towing" icon={<ServiceIcon service={ServiceType.TOWING} size={27} />} onPress={onService} />
-              <QuickService service={ServiceType.LOCKOUT} label="Lockout" icon={<ServiceIcon service={ServiceType.LOCKOUT} size={27} />} onPress={onService} />
+              <QuickService disabled={pickupState !== "resolved"} service={ServiceType.FUEL} label="Fuel" icon={<ServiceIcon service={ServiceType.FUEL} size={27} />} onPress={onService} />
+              <QuickService disabled={pickupState !== "resolved"} service={ServiceType.TOWING} label="Towing" icon={<ServiceIcon service={ServiceType.TOWING} size={27} />} onPress={onService} />
+              <QuickService disabled={pickupState !== "resolved"} service={ServiceType.LOCKOUT} label="Lockout" icon={<ServiceIcon service={ServiceType.LOCKOUT} size={27} />} onPress={onService} />
             </View>
             <View style={s.sheetActions}>
               <Pressable accessibilityRole="button" accessibilityLabel="Open request activity" onPress={onHistory} style={s.secondaryAction}><History color="#191D23" size={20} /><Text style={s.secondaryActionText}>Activity</Text></Pressable>
@@ -828,8 +851,8 @@ function CustomerHomeMap({ pickup, busy, error, onPickup, onLocate, onService, o
   );
 }
 
-function QuickService({ service, label, icon, onPress }: { service: ServiceType; label: string; icon: React.ReactNode; onPress: (service: ServiceType) => void }) {
-  return <Pressable accessibilityRole="button" accessibilityLabel={`${label} assistance`} accessibilityHint={`Start a ${label.toLowerCase()} request`} onPress={() => onPress(service)} style={s.quickService}><View style={s.quickServiceIcon}>{icon}</View><Text style={s.quickServiceLabel}>{label}</Text></Pressable>;
+function QuickService({ service, label, icon, disabled, onPress }: { service: ServiceType; label: string; icon: React.ReactNode; disabled?: boolean; onPress: (service: ServiceType) => void }) {
+  return <Pressable accessibilityRole="button" accessibilityLabel={`${label} assistance`} accessibilityHint={disabled ? "Available after your pickup is found" : `Start a ${label.toLowerCase()} request`} disabled={disabled} onPress={() => onPress(service)} style={[s.quickService, disabled && s.quickServiceDisabled]}><View style={s.quickServiceIcon}>{icon}</View><Text style={s.quickServiceLabel}>{label}</Text></Pressable>;
 }
 
 function CustomerActiveMap({ request, position, ageSeconds, busy, error, paymentDue, paymentChecking, token, apiRequest, onPay, onCancel, onHistory, onShare }: {
@@ -1224,6 +1247,7 @@ const s = StyleSheet.create({
   activeTripMeta: { color: "#F4AE3E", fontSize: 10, lineHeight: 14, fontWeight: "900", letterSpacing: 0.45 },
   roundAction: { width: 44, height: 44, borderRadius: 14, alignItems: "center", justifyContent: "center", backgroundColor: "#FFFFFF", shadowColor: "#000", shadowOffset: { width: 0, height: 4 }, shadowOpacity: 0.16, shadowRadius: 10, elevation: 5 },
   locateFab: { position: "absolute", right: 18, bottom: 330, width: 48, height: 48, borderRadius: 14, alignItems: "center", justifyContent: "center", backgroundColor: "#FFFFFF", shadowColor: "#000", shadowOffset: { width: 0, height: 4 }, shadowOpacity: 0.17, shadowRadius: 10, elevation: 5 },
+  pickupMarker: { width: 48, height: 48, borderRadius: 24, backgroundColor: "#F4AE3E", borderWidth: 3, borderColor: "#FFFFFF", alignItems: "center", justifyContent: "center", shadowColor: "#000", shadowOffset: { width: 0, height: 5 }, shadowOpacity: 0.22, shadowRadius: 8, elevation: 8 },
   bottomSafe: { position: "absolute", left: 0, right: 0, bottom: 0 },
   rideSheet: { maxHeight: "72%", backgroundColor: "#F9FAF8", borderTopLeftRadius: 24, borderTopRightRadius: 24, paddingHorizontal: 20, paddingTop: 10, paddingBottom: 12, shadowColor: "#000", shadowOffset: { width: 0, height: -5 }, shadowOpacity: 0.14, shadowRadius: 18, elevation: 16 },
   homeSheet: { maxHeight: "64%", paddingBottom: 14 },
@@ -1239,8 +1263,10 @@ const s = StyleSheet.create({
   homePickupCopy: { flex: 1, minWidth: 0 },
   homePickupLabel: { color: "#83520F", fontSize: 9, lineHeight: 12, fontWeight: "900", letterSpacing: 0.9 },
   homePickupValue: { color: "#191D23", fontSize: 14, lineHeight: 19, fontWeight: "800", marginTop: 2 },
+  changePickup: { color: "#70460D", fontSize: 12, fontWeight: "900" },
   serviceGrid: { flexDirection: "row", gap: 10, marginTop: 18 },
   quickService: { flex: 1, minHeight: 78, borderRadius: 14, alignItems: "center", justifyContent: "center", gap: 5, backgroundColor: "#FFF0CC" },
+  quickServiceDisabled: { opacity: 0.48 },
   quickServiceIcon: { width: 42, height: 42, borderRadius: 13, alignItems: "center", justifyContent: "center", backgroundColor: "#F4AE3E" },
   quickServiceLabel: { color: "#191D23", fontSize: 13, fontWeight: "900" },
   sheetActions: { flexDirection: "row", gap: 10, marginTop: 14 },

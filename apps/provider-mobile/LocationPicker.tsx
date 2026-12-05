@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from "react";
-import { ActivityIndicator, FlatList, KeyboardAvoidingView, Platform, Pressable, SafeAreaView, StyleSheet, Text, TextInput, View } from "react-native";
+import { ActivityIndicator, FlatList, Keyboard, KeyboardAvoidingView, Platform, Pressable, SafeAreaView, StyleSheet, Text, TextInput, View } from "react-native";
 import MapView, { Region } from "react-native-maps";
 import { ArrowLeft, Crosshair, MapPin, Search } from "lucide-react-native";
 import * as Location from "expo-location";
@@ -26,12 +26,13 @@ export default function LocationPicker({ title, initial, token, apiRequest, onCo
   const [point, setPoint] = useState(safeInitial);
   const [query, setQuery] = useState(safeInitial.address);
   const [suggestions, setSuggestions] = useState<Suggestion[]>([]);
+  const [searchFocused, setSearchFocused] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
 
   useEffect(() => {
     const clean = query.trim();
-    if (clean.length < 3 || clean === point.address) { setSuggestions([]); return; }
+    if (!searchFocused || clean.length < 3 || clean === point.address) { setSuggestions([]); return; }
     const sequence = ++searchSequence.current;
     const timer = setTimeout(() => {
       setLoading(true);
@@ -47,13 +48,14 @@ export default function LocationPicker({ title, initial, token, apiRequest, onCo
       });
     }, 350);
     return () => clearTimeout(timer);
-  }, [query, point.address, point.lat, point.lng, token]);
+  }, [query, point.address, point.lat, point.lng, searchFocused, token]);
 
   async function choose(item: Suggestion) {
     setLoading(true); setError("");
     try {
       const selected = await apiRequest<Point>("/maps/place", { method: "POST", body: JSON.stringify({ placeId: item.placeId }) }, token);
       setPoint(selected); setQuery(selected.address); setSuggestions([]);
+      setSearchFocused(false); Keyboard.dismiss();
       map.current?.animateToRegion(region(selected), 350);
     } catch (reason) { setError(reason instanceof Error ? reason.message : "Could not load that location"); }
     finally { setLoading(false); }
@@ -67,6 +69,7 @@ export default function LocationPicker({ title, initial, token, apiRequest, onCo
     }
     const sequence = ++reverseSequence.current;
     setLoading(true); setError("");
+    setSuggestions([]); setSearchFocused(false); Keyboard.dismiss();
     setPoint({ ...next, address: "Finding this address…" });
     try {
       const resolved = await apiRequest<Point>("/maps/reverse", { method: "POST", body: JSON.stringify(next) }, token);
@@ -107,6 +110,7 @@ export default function LocationPicker({ title, initial, token, apiRequest, onCo
         showsMyLocationButton={false}
         onPanDrag={() => {
           mapGestureActive.current = true;
+          setSuggestions([]); setSearchFocused(false); Keyboard.dismiss();
           setError("");
         }}
         onRegionChangeComplete={(next) => {
@@ -129,13 +133,13 @@ export default function LocationPicker({ title, initial, token, apiRequest, onCo
       <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : undefined} style={styles.overlay} pointerEvents="box-none">
         <View style={styles.top}>
           <Pressable accessibilityRole="button" accessibilityLabel="Go back" onPress={onCancel} style={styles.iconButton}><ArrowLeft color="#191D23" size={23} /></Pressable>
-          <View style={styles.searchBox}><Search color="#59636F" size={20} /><TextInput accessibilityLabel={`${title} search`} value={query} onChangeText={setQuery} placeholder="Search street, landmark or business" placeholderTextColor="#737C87" style={styles.input} returnKeyType="search" />{loading ? <ActivityIndicator color="#191D23" /> : null}</View>
+          <View style={styles.searchBox}><Search color="#59636F" size={20} /><TextInput accessibilityLabel={`${title} search`} value={query} onFocus={() => setSearchFocused(true)} onChangeText={(value) => { setQuery(value); setSearchFocused(true); }} placeholder="Search street, landmark or business" placeholderTextColor="#737C87" style={styles.input} returnKeyType="search" />{loading ? <ActivityIndicator color="#191D23" /> : null}</View>
         </View>
-        {suggestions.length ? <FlatList keyboardShouldPersistTaps="handled" data={suggestions} keyExtractor={(item) => item.placeId} style={styles.suggestions} renderItem={({ item }) => <Pressable onPress={() => void choose(item)} style={styles.suggestion}><MapPin color="#83520F" size={20} /><View style={styles.suggestionCopy}><Text style={styles.primary}>{item.primaryText}</Text><Text style={styles.secondary} numberOfLines={2}>{item.secondaryText}</Text></View></Pressable>} /> : null}
+        {searchFocused && suggestions.length ? <FlatList keyboardShouldPersistTaps="handled" data={suggestions} keyExtractor={(item) => item.placeId} style={styles.suggestions} renderItem={({ item }) => <Pressable onPress={() => void choose(item)} style={styles.suggestion}><MapPin color="#83520F" size={20} /><View style={styles.suggestionCopy}><Text style={styles.primary}>{item.primaryText}</Text><Text style={styles.secondary} numberOfLines={2}>{item.secondaryText}</Text></View></Pressable>} /> : null}
         {error ? <View accessibilityLiveRegion="polite" style={styles.error}><Text style={styles.errorText}>{error}</Text></View> : null}
         <View style={styles.bottom}>
           <Pressable accessibilityRole="button" accessibilityLabel="Use current GPS location" onPress={() => void useGps()} style={styles.gps}><Crosshair color="#191D23" size={21} /><Text style={styles.gpsText}>Use current location</Text></Pressable>
-          <View style={styles.confirmCard}><Text style={styles.title}>{title}</Text><Text style={styles.address}>{point.address || "Move the map to the exact roadside location"}</Text><Text style={styles.hint}>Move the map until the pin is exactly where the responder should meet you.</Text><Pressable accessibilityRole="button" accessibilityLabel={`Confirm ${title.toLowerCase()}`} disabled={!point.address || loading || !isWithinAbujaServiceArea(point)} onPress={() => onConfirm(point)} style={[styles.confirm, (!point.address || loading || !isWithinAbujaServiceArea(point)) && styles.disabled]}><Text style={styles.confirmText}>Confirm this pickup point</Text></Pressable></View>
+          <View style={styles.confirmCard}><Text style={styles.title}>{title}</Text><Text style={styles.address} numberOfLines={2}>{point.address || "Move the map to the exact roadside location"}</Text><Text style={styles.hint}>Move the map until the pin is exactly where the responder should meet you.</Text><Pressable accessibilityRole="button" accessibilityLabel={`Confirm ${title.toLowerCase()}`} disabled={!point.address || loading || !isWithinAbujaServiceArea(point)} onPress={() => onConfirm(point)} style={[styles.confirm, (!point.address || loading || !isWithinAbujaServiceArea(point)) && styles.disabled]}><Text style={styles.confirmText}>Confirm this pickup point</Text></Pressable></View>
         </View>
       </KeyboardAvoidingView>
     </SafeAreaView>
@@ -160,7 +164,7 @@ const styles = StyleSheet.create({
   centerPinBubble: { width: 48, height: 48, borderRadius: 24, backgroundColor: "#F4AE3E", borderWidth: 3, borderColor: "#FFFFFF", alignItems: "center", justifyContent: "center", elevation: 8 },
   centerPinTip: { width: 0, height: 0, marginTop: -3, borderLeftWidth: 7, borderRightWidth: 7, borderTopWidth: 12, borderLeftColor: "transparent", borderRightColor: "transparent", borderTopColor: "#F4AE3E" },
   centerPinShadow: { width: 22, height: 7, marginTop: 2, borderRadius: 11, backgroundColor: "rgba(25,29,35,0.22)" },
-  bottom: { gap: 10, padding: 14 }, gps: { alignSelf: "flex-end", minHeight: 48, flexDirection: "row", alignItems: "center", gap: 8, paddingHorizontal: 15, borderRadius: 14, backgroundColor: "#FFFFFF", elevation: 5 }, gpsText: { color: "#191D23", fontWeight: "800" },
-  confirmCard: { borderRadius: 22, backgroundColor: "#F9FAF8", padding: 18, elevation: 10 }, title: { color: "#191D23", fontSize: 22, fontWeight: "900" }, address: { color: "#263247", fontSize: 16, lineHeight: 22, fontWeight: "700", marginTop: 8 }, hint: { color: "#667185", fontSize: 12, marginTop: 5 },
+  bottom: { position: "absolute", left: 0, right: 0, bottom: 0, gap: 10, padding: 14 }, gps: { alignSelf: "flex-end", minHeight: 48, flexDirection: "row", alignItems: "center", gap: 8, paddingHorizontal: 15, borderRadius: 14, backgroundColor: "#FFFFFF", elevation: 5 }, gpsText: { color: "#191D23", fontWeight: "800" },
+  confirmCard: { flexShrink: 0, borderRadius: 22, backgroundColor: "#F9FAF8", padding: 18, elevation: 10 }, title: { color: "#191D23", fontSize: 22, fontWeight: "900" }, address: { color: "#263247", fontSize: 16, lineHeight: 22, fontWeight: "700", marginTop: 8 }, hint: { color: "#667185", fontSize: 12, marginTop: 5 },
   confirm: { minHeight: 54, alignItems: "center", justifyContent: "center", borderRadius: 14, backgroundColor: "#F4AE3E", marginTop: 15 }, confirmText: { color: "#191D23", fontWeight: "900", fontSize: 15 }, disabled: { opacity: 0.45 },
 });
