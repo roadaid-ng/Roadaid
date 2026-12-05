@@ -36,7 +36,6 @@ export class HttpExceptionFilter implements ExceptionFilter {
         details = errorObj.details || (Array.isArray(errorObj.message) ? errorObj.message : undefined);
       }
     } else if (exception instanceof Error) {
-      message = exception.message;
       this.logger.error(`Unhandled error at ${request.method} ${request.url}: ${exception.message}`, exception.stack);
     }
 

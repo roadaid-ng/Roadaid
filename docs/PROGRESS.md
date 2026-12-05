@@ -808,3 +808,6 @@ Phase 3 dispatch is now authorized.
 - Replaced numeric rating entry with an accessible five-star selector while preserving RoadAid's existing review and dispute flow.
 - Rejected out-of-scope reference features including broadcast dispatch, surge pricing, chat, passenger rides and pre-request driver browsing; retained PostGIS-authoritative sequential dispatch and the one-active-job-per-provider invariant.
 - Verification: API and mobile typechecks PASS; API and mobile lint PASS; full API regression suite PASS (110/110). Prisma client regeneration was blocked by a Windows file lock, but the migration and new queries do not depend on generated accessors.
+### Dashboard schema mismatch recovery
+
+- The default API container startup applies pending migrations before accepting traffic. Unexpected database errors are logged on the server and return a generic error to clients.
