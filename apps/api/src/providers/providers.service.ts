@@ -21,6 +21,7 @@ import {
   locationUpdateSchema,
 } from '@roadaid/shared';
 import { WalletService } from '../wallet/wallet.service';
+import { MapsService } from '../maps/maps.service';
 
 @Injectable()
 export class ProvidersService {
@@ -30,6 +31,7 @@ export class ProvidersService {
     @Inject('STORAGE_SERVICE') private readonly storage: StorageService,
     private readonly realtimeGateway: RealtimeGateway,
     @Optional() private readonly wallet?: WalletService,
+    @Optional() private readonly maps?: MapsService,
   ) {}
 
   async getProfile(userId: string) {
@@ -452,14 +454,18 @@ export class ProvidersService {
     this.realtimeGateway.emitProviderLocation(requestId, { requestId, providerId, ...point, receivedAt });
     const now = Date.now();
     if (now - (this.lastEtaRefresh.get(requestId) || 0) < 30_000) return;
-    const [distance] = await this.prisma.$queryRaw<Array<{ distance_m: number }>>`
-      SELECT ST_Distance(pickup_location, ST_SetSRID(ST_MakePoint(${point.lng}, ${point.lat}), 4326)::geography)::float AS distance_m
+    const [distance] = await this.prisma.$queryRaw<Array<{ distance_m: number; pickup_lat: number; pickup_lng: number }>>`
+      SELECT ST_Distance(pickup_location, ST_SetSRID(ST_MakePoint(${point.lng}, ${point.lat}), 4326)::geography)::float AS distance_m,
+        ST_Y(pickup_location::geometry)::float AS pickup_lat, ST_X(pickup_location::geometry)::float AS pickup_lng
       FROM service_requests WHERE id=${requestId}::uuid AND status='EN_ROUTE'`;
     if (!distance) return;
-    const etaSeconds = Math.max(60, Math.round(distance.distance_m / 8.3));
+    // Set before the Routes call so concurrent location batches do not each request an ETA.
+    this.lastEtaRefresh.set(requestId, now);
+    // Road travel time from Google Routes (SPEC §9); straight line at ~30 km/h when it is unavailable.
+    const [roadEta] = this.maps ? await this.maps.drivingEtas([{ lat: point.lat, lng: point.lng }], { lat: distance.pickup_lat, lng: distance.pickup_lng }, 4_000) : [null];
+    const etaSeconds = roadEta ?? Math.max(60, Math.round(distance.distance_m / 8.3));
     await this.prisma.serviceRequest.update({ where: { id: requestId }, data: { etaSeconds } });
     this.realtimeGateway.emitRequestEta(requestId, etaSeconds);
-    this.lastEtaRefresh.set(requestId, now);
   }
 
   private async ensureProfileExists(userId: string) {

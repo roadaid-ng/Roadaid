@@ -904,3 +904,57 @@ Ran the journey with real devices on both sides: the Infinix as provider (+23482
 
 - `pnpm test` PASS (API 116/116, shared 5/5), `pnpm typecheck` PASS, `pnpm lint` PASS.
 - `pnpm e2e:journey` PASS against the rebuilt API.
+
+### Minor-gap fixes and ride-hailing polish — 6 Dec 2026
+
+**Road-based ETA (SPEC §7, §9)**
+
+- Dispatch now ranks the candidate shortlist by Google Routes `computeRouteMatrix` drive time. The call has a 2.5 s limit and results are cached for 60 s (origin rounded to 3 decimals). Each provider without a route answer falls back to straight-line distance at 8.3 m/s.
+- The en-route ETA refresh, still every 30 s, now uses the same road travel time with the same fallback.
+- Local development has no `GOOGLE_MAPS_SERVER_KEY`, so it still runs on the fallback. The Routes call is covered by unit tests only; confirm it on staging with a real server key.
+
+**Provider app**
+
+- Pending offers now include the pickup coordinates (`request.pickupLat` and `request.pickupLng`). The offer map shows the pickup with a dashed line from the provider and fits both on screen.
+- The offer card leads with the provider's earnings, ETA to the pickup and pickup distance. Pickup distance is required by SPEC §8.2 item 14 and was missing.
+- The customer contact with a call button stays visible for the whole job (SPEC §12.2).
+- Pickup markers are a custom square, because Android ignores non-hue `pinColor`.
+
+**Sign-in**
+
+- The keyboard's submit key sends the code from the phone field.
+- The code field auto-focuses, offers SMS autofill and verifies itself when the sixth digit is entered.
+
+**Customer app**
+
+- "Cancel request" stays visible while the responder is assigned or on the way. Before, it was hidden behind "Trip details".
+- There is a four-step trip progress strip (Assigned, On the way, Arrived, In service; SPEC §12.1).
+- An animated bar shows while searching.
+- The pickup marker matches the provider app.
+
+**Not added**
+
+- inDrive-style fare bargaining. Prices are locked on the server at creation (SPEC §8), and bargaining is not in SPEC.
+
+**Verification**
+
+- `pnpm test` PASS (API 121/121, shared 5/5), `pnpm typecheck` PASS, `pnpm lint` PASS.
+- Two-phone run in Abuja (Samsung customer, Infinix provider) against the local API. Checked:
+  - keyboard-only sign-in: Enter sends the code, and the sixth digit verifies without tapping Verify
+  - customer searching screen: animated bar, Cancel and square pickup pin
+  - offer card and offer map: pickup shown above the card
+  - assigned: call-customer row, and the progress strip advancing through all four steps
+  - customer Cancel visible until arrival, then hidden
+  - PIN arrival, cash confirmation, completion and receipt
+  - decline → escalation → customer cancel with "No charge"
+
+**Fixes from the device run**
+
+- Short-route map fits passed equal latitude and longitude spans. On a portrait screen Google zooms to fit the width, so the southward shift was about half what it needed to be and markers sat under the sheet. Spans now match the screen's shape. Centring targets the band between the floating top bar and the sheet; the provider's idle centring has the same fix.
+- The offer map now fits after the offer card has laid out. The offer card dropped its "You receive" and "Payment" rows, because the earnings headline already shows both.
+- The previous job's "Job finished" notice is hidden while a new offer is showing.
+
+**Local testing notes**
+
+- `apps/provider-mobile/.env` points `EXPO_PUBLIC_API_URL` at the hosted test API. Start Metro with `EXPO_PUBLIC_API_URL=http://localhost:3000/v1` to test local API changes.
+- Don't start Metro with `CI=1`: it turns off file watching, so edits never reach the phones.

@@ -144,6 +144,49 @@ describe('DispatchService offer responses', () => {
     expect(enqueue).not.toHaveBeenCalled();
   });
 
+  it('offers the provider with the shortest road ETA, not the shortest straight line', async () => {
+    (service.dispatchNext as jest.Mock).mockRestore();
+    const maps = { drivingEtas: jest.fn().mockResolvedValue([900, 300]) };
+    service = new DispatchService(prisma, realtime, {} as any, notifications, maps as any);
+    tx.dispatchSettings = { findUnique: jest.fn().mockResolvedValue({ maxSearchDurationSeconds: 600, maxOffers: 5, staleLocationSeconds: 90, searchRadiusKm: 15, candidateShortlistSize: 5, offerTimeoutSeconds: 30 }) };
+    tx.dispatchOffer.count = jest.fn().mockResolvedValue(0);
+    tx.dispatchOffer.create = jest.fn(({ data }) => Promise.resolve({ id: 'offer-9', ...data }));
+    tx.providerProfile.updateMany.mockResolvedValue({ count: 1 });
+    const pickup = { pickup_lat: 9.07, pickup_lng: 7.48 };
+    tx.$queryRaw
+      .mockResolvedValueOnce([{ id: 'request-1', status: RequestStatus.SEARCHING, service_type: 'FUEL', offers_made_count: 0, search_started_at: new Date(), dispatch_round: 1 }])
+      .mockResolvedValueOnce([
+        { user_id: 'near-but-across-river', dist_m: 1000, completed_jobs: 0, lat: 9.06, lng: 7.47, ...pickup },
+        { user_id: 'farther-but-on-the-road', dist_m: 2000, completed_jobs: 0, lat: 9.09, lng: 7.49, ...pickup },
+      ]);
+    realtime.emitOfferNew = jest.fn();
+    await service.dispatchNext('request-1');
+    expect(maps.drivingEtas).toHaveBeenCalledWith([{ lat: 9.06, lng: 7.47 }, { lat: 9.09, lng: 7.49 }], { lat: 9.07, lng: 7.48 });
+    expect(tx.dispatchOffer.create).toHaveBeenCalledWith({ data: expect.objectContaining({ providerId: 'farther-but-on-the-road', etaSecondsAtOffer: 300 }) });
+  });
+
+  it('falls back to the straight-line ETA for providers Google Routes cannot answer', async () => {
+    (service.dispatchNext as jest.Mock).mockRestore();
+    const maps = { drivingEtas: jest.fn().mockResolvedValue([null]) };
+    service = new DispatchService(prisma, realtime, {} as any, notifications, maps as any);
+    tx.dispatchOffer.create = jest.fn(({ data }) => Promise.resolve({ id: 'offer-10', ...data }));
+    tx.providerProfile.updateMany.mockResolvedValue({ count: 1 });
+    tx.$queryRaw
+      .mockResolvedValueOnce([{ id: 'request-1', status: RequestStatus.SEARCHING, service_type: 'FUEL', offers_made_count: 0, search_started_at: new Date(), dispatch_round: 1 }])
+      .mockResolvedValueOnce([{ user_id: 'provider-1', dist_m: 4150, completed_jobs: 0, lat: 9.06, lng: 7.47, pickup_lat: 9.07, pickup_lng: 7.48 }]);
+    await service.dispatchNext('request-1');
+    expect(tx.dispatchOffer.create).toHaveBeenCalledWith({ data: expect.objectContaining({ providerId: 'provider-1', etaSecondsAtOffer: 500 }) });
+  });
+
+  it('includes the pickup coordinates on pending offers', async () => {
+    prisma.dispatchOffer.findMany.mockResolvedValue([{ id: 'offer-1', requestId: 'request-1', request: { serviceType: 'FUEL', priceKobo: 1_000_000n, priceBreakdown: {}, commissionBps: 1500 } }]);
+    prisma.$queryRaw
+      .mockResolvedValueOnce([{ now: new Date('2026-11-20T12:00:00.000Z') }])
+      .mockResolvedValueOnce([{ id: 'request-1', pickup_lat: 9.07, pickup_lng: 7.48 }]);
+    const [offer] = await service.pendingOffers('provider-1');
+    expect(offer.request).toMatchObject({ pickupLat: 9.07, pickupLng: 7.48 });
+  });
+
   it('increments the dispatch round when an admin re-dispatches', async () => {
     tx.$queryRaw.mockResolvedValueOnce([{ status: RequestStatus.ESCALATED, dispatch_round: 1 }]);
     const result = await service.redispatch('request-1', 'admin-1');

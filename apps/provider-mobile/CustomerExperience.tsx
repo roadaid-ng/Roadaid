@@ -2,6 +2,8 @@ import React, { useEffect, useRef, useState } from "react";
 import {
   ActivityIndicator,
   Alert,
+  Animated,
+  Easing,
   AppState,
   BackHandler,
   Image,
@@ -975,7 +977,7 @@ function CustomerActiveMap({ request, position, ageSeconds, busy, error, payment
       <View style={s.mapShell}>
         <StatusBar barStyle="dark-content" />
         <MapView userInterfaceStyle="light" ref={mapRef} style={StyleSheet.absoluteFill} initialRegion={{ ...center, latitudeDelta: 0.04, longitudeDelta: 0.04 }} loadingEnabled loadingBackgroundColor="#E9ECE8" loadingIndicatorColor="#D38A1C" showsCompass={false} toolbarEnabled={false} onMapReady={() => setMapReady(true)}>
-          <Marker coordinate={pickup} title="Pickup" pinColor="#D38A1C" />
+          <Marker coordinate={pickup} title="Pickup" anchor={{ x: 0.5, y: 0.5 }}><View style={s.tripPickupMarker}><View style={s.tripPickupMarkerCore} /></View></Marker>
           {provider ? <Marker coordinate={provider} title={presentation.role} anchor={{ x: 0.5, y: 0.5 }}><View style={s.responderMarker}><Truck color="#F4AE3E" size={18} /></View></Marker> : null}
           {route.length > 1 ? <Polyline coordinates={route} strokeColor="#D38A1C" strokeWidth={5} /> : null}
         </MapView>
@@ -999,6 +1001,8 @@ function CustomerActiveMap({ request, position, ageSeconds, busy, error, payment
             <View style={s.sheetHandle} />
             <ScrollView style={s.sheetScroller} contentContainerStyle={s.sheetScrollContent} showsVerticalScrollIndicator={false}>
             <View style={s.activeHeading}><View style={s.activeCopy}><Text style={s.sheetTitle}>{headline}</Text><Text style={s.sheetIntro}>{request.pickupAddress}</Text></View>{request.etaSeconds && provider && !stale && ["ASSIGNED", "EN_ROUTE"].includes(request.status) ? <View style={s.etaBadge}><Text style={s.etaValue}>{Math.max(1, Math.ceil(request.etaSeconds / 60))}</Text><Text style={s.etaUnit}>MIN</Text></View> : null}</View>
+            {responderAssigned ? <TripProgress status={request.status} /> : null}
+            {["REQUESTED", "SEARCHING"].includes(request.status) && !waitingForSchedule ? <SearchingBar /> : null}
             {responderAssigned ? <View style={[s.liveStrip, (stale || disconnected) && s.liveStripWarning]}><View style={[s.liveDot, (stale || disconnected) && s.liveDotWarning]} /><Text style={s.liveText}>{disconnected ? "Location connection lost" : stale ? "Location update delayed" : provider ? "Responder location is live" : "Waiting for responder location"}</Text></View> : null}
             {provider && ["ASSIGNED", "EN_ROUTE"].includes(request.status) ? <Pressable accessibilityRole="button" accessibilityLabel="Center map on responder and pickup" onPress={() => fitRoute(mapRef.current, route.length > 1 ? [...route, ...(provider ? [provider] : [])] : [provider, pickup], sheetHeight.current, windowHeight)} style={s.mapLink}><MapPin color="#83520F" size={18} /><Text style={s.mapLinkText}>View live route on map</Text></Pressable> : null}
             {dispatchMessage ? <Text accessibilityLiveRegion="polite" style={s.sheetIntro}>{dispatchMessage}</Text> : null}
@@ -1018,12 +1022,39 @@ function CustomerActiveMap({ request, position, ageSeconds, busy, error, payment
             {paymentChecking ? <Notice title="Confirming payment" body="We are checking Paystack. Do not pay again or close RoadAid." /> : null}
             {paymentDue && !paymentChecking ? <Button label={`Pay ${money(request.priceKobo)}`} onPress={onPay} busy={busy} /> : null}
             {detailsExpanded && responderAssigned && onShare ? <Pressable accessibilityRole="button" accessibilityLabel="Share live request status" onPress={onShare} style={s.shareButton}><Share2 color="#F4AE3E" size={21} /><Text style={s.shareButtonText}>Share live request status</Text></Pressable> : null}
-            {["REQUESTED", "SEARCHING", "ESCALATED"].includes(request.status) || (detailsExpanded && ["ASSIGNED", "EN_ROUTE"].includes(request.status)) ? <Link label="Cancel request" onPress={onCancel} /> : null}
+            {["REQUESTED", "SEARCHING", "ESCALATED", "ASSIGNED", "EN_ROUTE"].includes(request.status) ? <Link label="Cancel request" onPress={onCancel} /> : null}
             </ScrollView>
           </View>
         </View>
       </View>
     </SafeAreaProvider>
+  );
+}
+const TRIP_STEPS = [["ASSIGNED", "Assigned"], ["EN_ROUTE", "On the way"], ["ARRIVED", "Arrived"], ["IN_PROGRESS", "In service"]] as const;
+/** Four-segment status strip, like the trip progress bar in ride-hailing apps (SPEC §12.1). */
+function TripProgress({ status }: { status: string }) {
+  const current = TRIP_STEPS.findIndex(([value]) => value === status);
+  return (
+    <View accessible accessibilityLabel={`Trip progress: ${TRIP_STEPS[Math.max(0, current)][1]}`} style={s.tripProgress}>
+      <View style={s.tripProgressBars}>{TRIP_STEPS.map(([value], index) => <View key={value} style={[s.tripProgressBar, index <= current && s.tripProgressBarDone]} />)}</View>
+      <View style={s.tripProgressBars}>{TRIP_STEPS.map(([value, label], index) => <Text key={value} style={[s.tripProgressLabel, index === current && s.tripProgressLabelCurrent]} numberOfLines={1}>{label}</Text>)}</View>
+    </View>
+  );
+}
+/** Indeterminate bar shown while RoadAid looks for a responder. */
+function SearchingBar() {
+  const progress = useRef(new Animated.Value(0)).current;
+  const [width, setWidth] = useState(0);
+  useEffect(() => {
+    const loop = Animated.loop(Animated.timing(progress, { toValue: 1, duration: 1400, easing: Easing.inOut(Easing.quad), useNativeDriver: true }));
+    loop.start();
+    return () => loop.stop();
+  }, [progress]);
+  const translateX = progress.interpolate({ inputRange: [0, 1], outputRange: [-width * 0.4, width] });
+  return (
+    <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={s.searchingTrack} onLayout={(event) => setWidth(event.nativeEvent.layout.width)}>
+      <Animated.View style={[s.searchingFill, { width: width * 0.4, transform: [{ translateX }] }]} />
+    </View>
   );
 }
 const REQUEST_STEPS = [
@@ -1150,11 +1181,9 @@ function ActiveTracking({
           toolbarEnabled={false}
         >
           {validPickup && (
-            <Marker
-              coordinate={pickup}
-              title="Your pickup"
-              pinColor="#F4AE3E"
-            />
+            <Marker coordinate={pickup} title="Your pickup" anchor={{ x: 0.5, y: 0.5 }}>
+              <View style={s.tripPickupMarker}><View style={s.tripPickupMarkerCore} /></View>
+            </Marker>
           )}
           {provider && (
             <Marker coordinate={provider} title={presentation.role} anchor={{ x: 0.5, y: 0.5 }}>
@@ -1364,6 +1393,16 @@ const s = StyleSheet.create({
   etaBadge: { minWidth: 72, height: 58, borderRadius: 16, alignItems: "center", justifyContent: "center", backgroundColor: "#F4AE3E" },
   etaValue: { color: "#191D23", fontSize: 24, lineHeight: 25, fontWeight: "900", fontVariant: ["tabular-nums"] },
   etaUnit: { color: "#70460D", fontSize: 9, fontWeight: "900", letterSpacing: 1 },
+  tripPickupMarker: { width: 26, height: 26, borderRadius: 6, backgroundColor: "#FFFFFF", alignItems: "center", justifyContent: "center", shadowColor: "#000", shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.25, shadowRadius: 4, elevation: 6 },
+  tripPickupMarkerCore: { width: 12, height: 12, borderRadius: 2, backgroundColor: "#191D23" },
+  tripProgress: { marginTop: 14, gap: 6 },
+  tripProgressBars: { flexDirection: "row", gap: 6 },
+  tripProgressBar: { flex: 1, height: 4, borderRadius: 2, backgroundColor: "#E1E4DE" },
+  tripProgressBarDone: { backgroundColor: "#D38A1C" },
+  tripProgressLabel: { flex: 1, color: "#8A919C", fontSize: 11, fontWeight: "600" },
+  tripProgressLabelCurrent: { color: "#191D23", fontWeight: "800" },
+  searchingTrack: { height: 4, borderRadius: 2, backgroundColor: "#F1E4CF", overflow: "hidden", marginTop: 14 },
+  searchingFill: { height: 4, borderRadius: 2, backgroundColor: "#D38A1C" },
   liveStrip: { minHeight: 42, flexDirection: "row", alignItems: "center", gap: 9, paddingHorizontal: 12, borderRadius: 12, backgroundColor: "#E3F1E8", marginTop: 15 },
   liveStripWarning: { backgroundColor: "#FFF0CC" },
   liveDot: { width: 9, height: 9, borderRadius: 5, backgroundColor: "#218A52" },

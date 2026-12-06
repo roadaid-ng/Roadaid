@@ -26,6 +26,35 @@ describe('MapsService', () => {
     expect(route.points).toHaveLength(2);
   });
 
+  it('ranks with road travel times from the Routes matrix and caches them for a minute', async () => {
+    process.env.GOOGLE_MAPS_SERVER_KEY = 'test-key';
+    const fetchMock = jest.spyOn(global, 'fetch').mockResolvedValueOnce({
+      ok: true,
+      json: async () => [
+        { originIndex: 1, destinationIndex: 0, duration: '412s', condition: 'ROUTE_EXISTS' },
+        { originIndex: 0, destinationIndex: 0, condition: 'ROUTE_NOT_FOUND' },
+      ],
+    } as Response);
+    const service = new MapsService();
+    const pickup = { lat: 9.07, lng: 7.48 };
+    const origins = [{ lat: 9.06, lng: 7.47 }, { lat: 9.09, lng: 7.49 }];
+    await expect(service.drivingEtas(origins, pickup)).resolves.toEqual([null, 412]);
+    expect(fetchMock.mock.calls[0][0]).toBe('https://routes.googleapis.com/distanceMatrix/v2:computeRouteMatrix');
+    // The cached origin is not requested again; only the unanswered one is.
+    fetchMock.mockResolvedValueOnce({ ok: false, json: async () => ({}) } as Response);
+    await expect(service.drivingEtas(origins, pickup)).resolves.toEqual([null, 412]);
+    expect(JSON.parse(fetchMock.mock.calls[1][1]?.body as string).origins).toHaveLength(1);
+    fetchMock.mockRestore();
+  });
+
+  it('returns no road ETAs without a server key so dispatch uses the straight-line fallback', async () => {
+    delete process.env.GOOGLE_MAPS_SERVER_KEY;
+    const fetchMock = jest.spyOn(global, 'fetch');
+    await expect(new MapsService().drivingEtas([{ lat: 9.06, lng: 7.47 }], { lat: 9.07, lng: 7.48 })).resolves.toEqual([null]);
+    expect(fetchMock).not.toHaveBeenCalled();
+    fetchMock.mockRestore();
+  });
+
   it('sends a hard Abuja rectangle restriction to Places autocomplete', async () => {
     process.env.GOOGLE_MAPS_SERVER_KEY = 'test-key';
     const fetchMock = jest.spyOn(global, 'fetch').mockResolvedValueOnce({

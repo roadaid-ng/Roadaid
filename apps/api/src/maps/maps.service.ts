@@ -6,6 +6,56 @@ type Coordinate = { lat: number; lng: number };
 @Injectable()
 export class MapsService {
   private readonly key = process.env.GOOGLE_MAPS_SERVER_KEY;
+  private readonly etaCache = new Map<string, { seconds: number; at: number }>();
+
+  /**
+   * Road travel time in seconds from each origin to the destination (Routes API computeRouteMatrix, SPEC §7).
+   * Results are cached for 60 s by origin rounded to 3 decimals. An entry is null when Google has no answer,
+   * so the caller can fall back to the straight-line estimate for that origin only.
+   */
+  async drivingEtas(origins: Coordinate[], destination: Coordinate, timeoutMs = 2_500): Promise<Array<number | null>> {
+    const now = Date.now();
+    const keyFor = (origin: Coordinate) => `${origin.lat.toFixed(3)},${origin.lng.toFixed(3)}>${destination.lat.toFixed(5)},${destination.lng.toFixed(5)}`;
+    const result = origins.map((origin) => {
+      const cached = this.etaCache.get(keyFor(origin));
+      return cached && now - cached.at < 60_000 ? cached.seconds : null;
+    });
+    const missing = origins.map((origin, index) => ({ origin, index })).filter((item) => result[item.index] === null);
+    if (!missing.length || !this.key) return result;
+    try {
+      const response = await fetch('https://routes.googleapis.com/distanceMatrix/v2:computeRouteMatrix', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'X-Goog-Api-Key': this.key,
+          'X-Goog-FieldMask': 'originIndex,destinationIndex,duration,condition',
+        },
+        body: JSON.stringify({
+          origins: missing.map(({ origin }) => ({ waypoint: { location: { latLng: { latitude: origin.lat, longitude: origin.lng } } } })),
+          destinations: [{ waypoint: { location: { latLng: { latitude: destination.lat, longitude: destination.lng } } } }],
+          travelMode: 'DRIVE',
+          routingPreference: 'TRAFFIC_AWARE',
+        }),
+        signal: AbortSignal.timeout(timeoutMs),
+      });
+      if (!response.ok) return result;
+      const elements = await response.json() as Array<{ originIndex?: number; duration?: string; condition?: string }>;
+      for (const element of Array.isArray(elements) ? elements : []) {
+        const item = missing[element.originIndex ?? 0];
+        if (!item || element.condition !== 'ROUTE_EXISTS' || !element.duration) continue;
+        const seconds = Math.max(60, Math.round(Number.parseFloat(element.duration.replace('s', ''))));
+        if (!Number.isFinite(seconds)) continue;
+        result[item.index] = seconds;
+        this.etaCache.set(keyFor(item.origin), { seconds, at: now });
+      }
+      if (this.etaCache.size > 5_000) {
+        for (const [key, value] of this.etaCache) if (now - value.at >= 60_000) this.etaCache.delete(key);
+      }
+    } catch {
+      // Timeouts and network errors fall back to the straight-line estimate.
+    }
+    return result;
+  }
 
   async autocomplete(input: string, location?: Coordinate) {
     const query = input.trim();

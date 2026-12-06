@@ -1,4 +1,4 @@
-import { ConflictException, Injectable, Logger, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
+import { ConflictException, Injectable, Logger, OnModuleDestroy, OnModuleInit, Optional } from '@nestjs/common';
 import { OfferStatus, ProviderAvailability, RequestStatus, ServiceType } from '@prisma/client';
 import { Queue, Worker } from 'bullmq';
 import IORedis from 'ioredis';
@@ -9,9 +9,12 @@ import { NotificationsService } from '../notifications/notifications.service';
 import { lockedCommercialSplit } from '../pricing/commercial-split';
 import { WalletService } from '../wallet/wallet.service';
 import { verifyPickupPin } from '../requests/pickup-pin';
+import { MapsService } from '../maps/maps.service';
 
 type LockedRequest = { id: string; status: RequestStatus; service_type: ServiceType; offers_made_count: number; search_started_at: Date; dispatch_round: number };
-type Candidate = { user_id: string; dist_m: number; completed_jobs: number };
+type Candidate = { user_id: string; dist_m: number; completed_jobs: number; lat: number; lng: number; pickup_lat: number; pickup_lng: number };
+// Fallback when Google Routes has no answer: straight-line distance at about 30 km/h (SPEC §7).
+const straightLineEta = (distanceM: number) => Math.max(60, Math.round(Number(distanceM) / 8.3));
 
 @Injectable()
 export class DispatchService implements OnModuleInit, OnModuleDestroy {
@@ -21,7 +24,7 @@ export class DispatchService implements OnModuleInit, OnModuleDestroy {
   private expiryQueue?: Queue;
   private workers: Worker[] = [];
   private sweepTimer?: NodeJS.Timeout;
-  constructor(private readonly prisma: PrismaService, private readonly realtime: RealtimeGateway, private readonly states: RequestStateService, private readonly notifications: NotificationsService) {}
+  constructor(private readonly prisma: PrismaService, private readonly realtime: RealtimeGateway, private readonly states: RequestStateService, private readonly notifications: NotificationsService, @Optional() private readonly maps?: MapsService) {}
 
   onModuleInit() {
     if (process.env.NODE_ENV === 'test') return;
@@ -104,7 +107,9 @@ export class DispatchService implements OnModuleInit, OnModuleDestroy {
       if (await tx.dispatchOffer.count({ where: { requestId, status: OfferStatus.PENDING } })) return null;
       if (request.offers_made_count >= settings.maxOffers) return this.escalateTx(tx, requestId, 'MAX_OFFERS_REACHED');
       const candidates = await tx.$queryRaw<Candidate[]>`
-        SELECT pp.user_id, ST_Distance(pl.location, sr.pickup_location)::float AS dist_m, pp.completed_jobs
+        SELECT pp.user_id, ST_Distance(pl.location, sr.pickup_location)::float AS dist_m, pp.completed_jobs,
+          ST_Y(pl.location::geometry)::float AS lat, ST_X(pl.location::geometry)::float AS lng,
+          ST_Y(sr.pickup_location::geometry)::float AS pickup_lat, ST_X(sr.pickup_location::geometry)::float AS pickup_lng
         FROM service_requests sr
         JOIN provider_profiles pp ON true
         JOIN provider_services ps ON ps.provider_id=pp.user_id AND ps.service_type=sr.service_type AND ps.status='APPROVED'
@@ -133,7 +138,12 @@ export class DispatchService implements OnModuleInit, OnModuleDestroy {
         if (Number(visibleEligible[0]?.count || 0) > 0) return { kind: 'retry' as const, count: request.offers_made_count };
         return this.escalateTx(tx, requestId, 'NO_ELIGIBLE_PROVIDER');
       }
-      const best = candidates.map((candidate) => ({ ...candidate, eta: Math.max(60, Math.round(Number(candidate.dist_m) / 8.3)) })).sort((a, b) => a.eta - b.eta || Number(a.dist_m) - Number(b.dist_m) || a.completed_jobs - b.completed_jobs)[0];
+      // Rank the shortlist by road travel time (cached, 2.5 s budget); each provider without a route answer uses the fallback.
+      const pickupPoint = { lat: Number(candidates[0].pickup_lat), lng: Number(candidates[0].pickup_lng) };
+      const roadEtas = this.maps && Number.isFinite(pickupPoint.lat)
+        ? await this.maps.drivingEtas(candidates.map((candidate) => ({ lat: Number(candidate.lat), lng: Number(candidate.lng) })), pickupPoint)
+        : [];
+      const best = candidates.map((candidate, index) => ({ ...candidate, eta: roadEtas[index] ?? straightLineEta(candidate.dist_m) })).sort((a, b) => a.eta - b.eta || Number(a.dist_m) - Number(b.dist_m) || a.completed_jobs - b.completed_jobs)[0];
       const expiresAt = new Date(Date.now() + settings.offerTimeoutSeconds * 1000);
       const offer = await tx.dispatchOffer.create({ data: { requestId, providerId: best.user_id, sequenceNo: request.offers_made_count + 1, expiresAt, distanceMAtOffer: Number(best.dist_m), etaSecondsAtOffer: best.eta, round: request.dispatch_round } });
       const reserved = await tx.providerProfile.updateMany({ where: { userId: best.user_id, availability: ProviderAvailability.ONLINE, currentRequestId: null }, data: { availability: ProviderAvailability.RESERVED } });
@@ -208,6 +218,11 @@ export class DispatchService implements OnModuleInit, OnModuleDestroy {
       this.prisma.$queryRaw<Array<{ now: Date }>>`SELECT now() AS now`,
     ]);
     const serverNow = (serverClock[0]?.now ?? new Date()).toISOString();
+    // Pickup coordinates let the offer screen show where the job is before the provider accepts.
+    const pickups = offers.length ? await this.prisma.$queryRaw<Array<{ id: string; pickup_lat: number; pickup_lng: number }>>`
+      SELECT id, ST_Y(pickup_location::geometry)::float AS pickup_lat, ST_X(pickup_location::geometry)::float AS pickup_lng
+      FROM service_requests WHERE id = ANY(${offers.map((offer) => offer.requestId)}::uuid[])` : [];
+    const pickupById = new Map(pickups.map((row) => [row.id, row]));
     return offers.map((offer) => {
       const split = lockedCommercialSplit(offer.request.serviceType, offer.request.priceKobo, offer.request.priceBreakdown, offer.request.commissionBps);
       const commissionKobo = split.platformFeeKobo;
@@ -217,6 +232,8 @@ export class DispatchService implements OnModuleInit, OnModuleDestroy {
           ...offer.request,
           commissionKobo,
           providerNetKobo: split.providerPayoutKobo,
+          pickupLat: pickupById.get(offer.requestId)?.pickup_lat ?? null,
+          pickupLng: pickupById.get(offer.requestId)?.pickup_lng ?? null,
         },
         serverNow,
       };

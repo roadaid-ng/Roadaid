@@ -29,8 +29,8 @@ import * as TaskManager from "expo-task-manager";
 import { OnboardingStatus, Role, ServiceType } from "@roadaid/shared";
 import { io } from "socket.io-client";
 import MapView, { Marker, Polyline } from "react-native-maps";
-import { fitRoute } from "./mapFit";
-import { Check, ChevronRight, Clock3, Crosshair, FileCheck2, Navigation, Power, ShieldCheck, UploadCloud, UserRound } from "lucide-react-native";
+import { aspectLatitudeDelta, fitRoute } from "./mapFit";
+import { Check, ChevronRight, Clock3, Crosshair, FileCheck2, Navigation, Phone, Power, ShieldCheck, UploadCloud, UserRound } from "lucide-react-native";
 import CustomerExperience from "./CustomerExperience";
 import ServiceIcon from "./ServiceIcon";
 
@@ -92,6 +92,7 @@ type Offer = {
   serverNow?: string;
   localDeadlineMs?: number;
   etaSecondsAtOffer?: number;
+  distanceMAtOffer?: number | null;
   request: {
     code: string;
     serviceType: string;
@@ -102,6 +103,8 @@ type Offer = {
     providerNetKobo: number;
     paymentMode: string;
     distanceKm?: number | null;
+    pickupLat?: number | null;
+    pickupLng?: number | null;
     details: unknown;
   };
 };
@@ -608,11 +611,12 @@ export default function App() {
       setStep("otp");
     });
   }
-  async function verify() {
+  async function verify(entered = code) {
+    if (busy) return;
     await act(async () => {
       const auth = await request<AuthSession>("/auth/otp/verify", {
         method: "POST",
-        body: JSON.stringify({ phone, code }),
+        body: JSON.stringify({ phone, code: entered }),
       });
       await saveSession(auth);
       setToken(auth.accessToken);
@@ -962,6 +966,8 @@ export default function App() {
               keyboardType="phone-pad"
               maxLength={14}
               placeholder="+234 801 234 5678"
+              returnKeyType="send"
+              onSubmitEditing={() => { if (/^\+234\d{10}$/.test(phone) && !busy) void sendOtp(); }}
             />
             <Button label="Send secure code" onPress={sendOtp} busy={busy} disabled={!/^\+234\d{10}$/.test(phone)} />
             <Text style={s.legal}>
@@ -978,13 +984,23 @@ export default function App() {
             <Field
               label="Verification code"
               value={code}
-              onChangeText={setCode}
+              onChangeText={(value) => {
+                const digits = value.replace(/\D/g, "").slice(0, 6);
+                setCode(digits);
+                // Like ride-hailing apps: verify as soon as the sixth digit is entered.
+                if (digits.length === 6 && digits !== code) void verify(digits);
+              }}
               keyboardType="number-pad"
               maxLength={6}
+              autoFocus
+              textContentType="oneTimeCode"
+              autoComplete="sms-otp"
+              returnKeyType="done"
+              onSubmitEditing={() => { if (code.length === 6) void verify(); }}
             />
             <Button
               label="Verify and continue"
-              onPress={verify}
+              onPress={() => void verify()}
               busy={busy}
               disabled={code.length !== 6}
             />
@@ -1361,6 +1377,19 @@ function ProviderCommandCenter({ jobNotice, onDismissJobNotice, point, token, av
   const pickup = job && Number.isFinite(job.pickupLat) && Number.isFinite(job.pickupLng)
     ? { latitude: job.pickupLat as number, longitude: job.pickupLng as number }
     : undefined;
+  const offerPickup = !job && offer && Number.isFinite(offer.request.pickupLat) && Number.isFinite(offer.request.pickupLng)
+    ? { latitude: offer.request.pickupLat as number, longitude: offer.request.pickupLng as number }
+    : undefined;
+  const fittedOfferId = useRef<string | undefined>(undefined);
+  const offerPoints = offerPickup ? (point ? [point, offerPickup] : [offerPickup]) : [];
+  // Show the provider and the pickup together as soon as an offer arrives, like a ride-hailing request card.
+  useEffect(() => {
+    if (!mapReady || !offer || !offerPickup || fittedOfferId.current === offer.id) return;
+    fittedOfferId.current = offer.id;
+    // Wait for the offer card to lay out: fitting with the previous (shorter) sheet hides the pickup under the card.
+    const timer = setTimeout(() => fitRoute(mapRef.current, offerPoints, sheetHeight.current, windowHeight), 300);
+    return () => clearTimeout(timer);
+  }, [mapReady, offer?.id, Boolean(offerPickup)]);
   const routeOriginKey = point ? `${point.latitude.toFixed(3)}:${point.longitude.toFixed(3)}` : "waiting";
   useEffect(() => {
     hasFittedRoute.current = false;
@@ -1387,8 +1416,9 @@ function ProviderCommandCenter({ jobNotice, onDismissJobNotice, point, token, av
   const hasCenteredOnPoint = useRef(false);
   // When a job ends (completed, cancelled or returned), go back to following the provider.
   useEffect(() => {
-    if (!pickup) hasCenteredOnPoint.current = false;
-  }, [Boolean(pickup)]);
+    if (!pickup && !offerPickup) hasCenteredOnPoint.current = false;
+    if (!offerPickup) fittedOfferId.current = undefined;
+  }, [Boolean(pickup), Boolean(offerPickup)]);
   // Edge-to-edge Android does not resize the window for the keyboard, so lift the sheet ourselves (pickup PIN entry).
   const [keyboardHeight, setKeyboardHeight] = useState(0);
   useEffect(() => {
@@ -1397,13 +1427,15 @@ function ProviderCommandCenter({ jobNotice, onDismissJobNotice, point, token, av
     return () => { show.remove(); hide.remove(); };
   }, []);
   useEffect(() => {
-    if (!mapReady || !point || pickup || hasCenteredOnPoint.current) return;
+    if (!mapReady || !point || pickup || offerPickup || hasCenteredOnPoint.current) return;
     hasCenteredOnPoint.current = true;
     // Shift the camera south so the marker sits in the visible map above the sheet.
-    const latitudeDelta = 0.03;
+    const longitudeDelta = 0.03;
+    const latitudeDelta = aspectLatitudeDelta(longitudeDelta, windowHeight);
     const offset = latitudeDelta * (sheetHeight.current / 2) / windowHeight;
-    mapRef.current?.animateToRegion({ latitude: point.latitude - offset, longitude: point.longitude, latitudeDelta, longitudeDelta: latitudeDelta }, 450);
-  }, [mapReady, point?.latitude, point?.longitude, Boolean(pickup)]);
+    mapRef.current?.animateToRegion({ latitude: point.latitude - offset, longitude: point.longitude, latitudeDelta, longitudeDelta }, 450);
+  }, [mapReady, point?.latitude, point?.longitude, Boolean(pickup), Boolean(offerPickup)]);
+  const customerPhone = job ? job.beneficiaryPhone || job.customer?.phone || null : null;
   const locationAgeSeconds = point?.recordedAt ? Math.max(0, Math.floor((Date.now() - Date.parse(point.recordedAt)) / 1000)) : null;
   return (
     <SafeAreaProvider style={{ flex: 1 }}>
@@ -1411,7 +1443,8 @@ function ProviderCommandCenter({ jobNotice, onDismissJobNotice, point, token, av
         <StatusBar barStyle="dark-content" />
         <MapView userInterfaceStyle="light" ref={mapRef} style={StyleSheet.absoluteFill} initialRegion={{ ...center, latitudeDelta: 0.05, longitudeDelta: 0.05 }} loadingEnabled loadingBackgroundColor="#E9ECE8" loadingIndicatorColor="#D38A1C" showsUserLocation showsMyLocationButton={false} toolbarEnabled={false} onMapReady={() => setMapReady(true)}>
           {point ? <Marker coordinate={point} title="Your live position" anchor={{ x: 0.5, y: 0.5 }}><View style={s.responderMarker}><Navigation color="#F4AE3E" size={17} /></View></Marker> : null}
-          {pickup ? <Marker coordinate={pickup} title="Customer pickup" pinColor="#D38A1C" /> : null}
+          {pickup ?? offerPickup ? <Marker coordinate={(pickup ?? offerPickup)!} title="Customer pickup" anchor={{ x: 0.5, y: 0.5 }}><View style={s.pickupMarker}><View style={s.pickupMarkerCore} /></View></Marker> : null}
+          {offerPickup && point ? <Polyline coordinates={[point, offerPickup]} strokeColor="#191D23" strokeWidth={2} lineDashPattern={[6, 6]} /> : null}
           {route.length > 1 ? <Polyline coordinates={route} strokeColor="#D38A1C" strokeWidth={5} /> : null}
         </MapView>
         <SafeAreaView style={s.providerMapTop} edges={["top", "right", "left"]} pointerEvents="box-none">
@@ -1427,27 +1460,28 @@ function ProviderCommandCenter({ jobNotice, onDismissJobNotice, point, token, av
             sheetHeight.current = height;
             // Re-fit when the sheet changes size with the trip status, so it never covers the route.
             if (grew && hasFittedRoute.current && route.length > 1) fitRoute(mapRef.current, point ? [...route, point] : route, height, windowHeight);
+            else if (grew && offerPickup && fittedOfferId.current) fitRoute(mapRef.current, offerPoints, height, windowHeight);
           }}>
             <View style={s.providerSheetHandle} />
             <ScrollView style={s.providerSheetScroller} contentContainerStyle={s.providerSheetContent} showsVerticalScrollIndicator={false}>
             {error ? <Notice title="Action failed" body={error} warning /> : null}
-            {!job && jobNotice ? <Pressable accessibilityRole="button" accessibilityLabel={`${jobNotice} Dismiss`} accessibilityLiveRegion="assertive" onPress={onDismissJobNotice}><Notice title={jobNotice.includes("cancelled") ? "Job cancelled" : "Job finished"} body={jobNotice} warning={jobNotice.includes("cancelled")} /></Pressable> : null}
+            {!job && !offer && jobNotice ? <Pressable accessibilityRole="button" accessibilityLabel={`${jobNotice} Dismiss`} accessibilityLiveRegion="assertive" onPress={onDismissJobNotice}><Notice title={jobNotice.includes("cancelled") ? "Job cancelled" : "Job finished"} body={jobNotice} warning={jobNotice.includes("cancelled")} /></Pressable> : null}
             {job ? <>
               <View style={s.providerJobHeading}><View style={s.providerJobIcon}><Navigation color="#191D23" size={25} /></View><View style={s.providerJobCopy}><Text style={s.providerSheetTitle}>{SERVICE_NAMES[job.serviceType ?? ""] ?? "Roadside assistance"}</Text><Text style={s.providerSheetIntro}>{job.pickupAddress || "Pickup details are syncing"}</Text></View></View>
               <View style={s.jobStatusLine}><Text style={s.jobStatusText}>{(job.status || "SYNCING").replaceAll("_", " ")}</Text><Text style={s.jobPaymentText}>{job.paymentMode === "CASH" ? job.paymentStatus === "PAID" ? `Cash received · ${money(job.priceKobo ?? 0)}` : `Collect ${money(job.priceKobo ?? 0)} cash` : job.paymentStatus === "PAID" ? "Paid in RoadAid" : "Awaiting payment"}</Text></View>
+              {customerPhone ? <View style={s.contactRow}><View style={s.contactCopy}><Text style={s.contactLabel}>ROADSIDE CONTACT</Text><Text style={s.contactName} numberOfLines={1}>{job.beneficiaryName ?? job.customer?.fullName ?? "RoadAid customer"}</Text></View><Pressable accessibilityRole="button" accessibilityLabel="Call customer" onPress={() => void Linking.openURL(`tel:${customerPhone}`)} style={s.contactCall}><Phone color="#191D23" size={20} /></Pressable></View> : null}
               {pickup && ["ASSIGNED", "EN_ROUTE"].includes(job.status) ? <SecondaryButton label="Show pickup route on map" onPress={() => fitRoute(mapRef.current, route.length > 1 ? [...route, ...(point ? [point] : [])] : [point ?? pickup, pickup], sheetHeight.current, windowHeight)} /> : null}
               {job.status === "EN_ROUTE" ? <View style={s.pinField}><Field label="Customer pickup PIN" value={pickupPin} onChangeText={(value) => onPickupPinChange(value.replace(/\D/g, "").slice(0, 4))} keyboardType="number-pad" maxLength={4} placeholder="4 digits" /></View> : null}
               {job.paymentMode === "CASH" && job.status === "IN_PROGRESS" && job.paymentStatus !== "PAID" ? <Button label={`Service finished · confirm ${money(job.priceKobo ?? 0)} received`} onPress={() => Alert.alert(`Received ${money(job.priceKobo ?? 0)} in cash?`, "Confirm only after the customer has paid you the full amount. RoadAid records it on the receipt and your commission balance.", [{ text: "Not yet", style: "cancel" }, { text: "Yes, received", onPress: onCollectCash }])} busy={busy} /> : null}
               {nextAction && !(nextAction[1] === "COMPLETED" && job.paymentMode === "CASH" && job.paymentStatus !== "PAID") ? <Button label={nextAction[0]} onPress={() => onProgress(nextAction[1])} busy={busy} /> : null}
               <Pressable accessibilityRole="button" accessibilityLabel={jobDetailsExpanded ? "Hide job details" : "Show job details"} accessibilityState={{ expanded: jobDetailsExpanded }} onPress={() => setJobDetailsExpanded((value) => !value)} style={s.jobDetailsToggle}><Text style={s.jobDetailsToggleText}>{jobDetailsExpanded ? "Hide job details" : "Job details"}</Text><Text style={s.jobDetailsToggleText}>{jobDetailsExpanded ? "−" : "+"}</Text></Pressable>
-              {jobDetailsExpanded ? <><Summary label="Roadside contact" value={job.beneficiaryName ?? job.customer?.fullName ?? job.customer?.phone ?? "RoadAid customer"} />{job.beneficiaryPhone ? <Summary label="Contact phone" value={job.beneficiaryPhone} /> : null}<Link label="Cancel and return job to search" onPress={() => Alert.alert("Return this job?", "The customer will be notified and RoadAid will immediately look for another responder.", [{ text: "Keep job", style: "cancel" }, { text: "Return job", style: "destructive", onPress: onCancelJob }])} /></> : null}
+              {jobDetailsExpanded ? <>{customerPhone ? <Summary label="Contact phone" value={customerPhone} /> : null}<Link label="Cancel and return job to search" onPress={() => Alert.alert("Return this job?", "The customer will be notified and RoadAid will immediately look for another responder.", [{ text: "Keep job", style: "cancel" }, { text: "Return job", style: "destructive", onPress: onCancelJob }])} /></> : null}
             </> : offer ? <>
               <View style={s.offerHeading}><View style={s.offerHeadingCopy}><Text style={s.providerSheetTitle}>{SERVICE_NAMES[offer.request.serviceType] ?? "Roadside"} request</Text><Text style={s.providerSheetIntro}>{offer.request.pickupAddress}</Text></View><View style={s.offerTimer}><Clock3 color="#191D23" size={18} /><Text style={s.offerTimerText}>{secondsLeft}s</Text></View></View>
-              <Summary label="Estimated arrival" value={offer.etaSecondsAtOffer ? `${Math.max(1, Math.ceil(offer.etaSecondsAtOffer / 60))} min` : "Calculating"} />
+              <View style={s.offerEarnings}><Text style={s.offerEarningsValue}>{money(offer.request.providerNetKobo)}</Text><Text style={s.offerEarningsLabel}>your earnings · {offer.request.paymentMode === "CASH" ? "cash job" : "paid in app"}</Text></View>
+              <View style={s.offerTrip}><Text style={s.offerTripText}>{offer.etaSecondsAtOffer ? `${Math.max(1, Math.ceil(offer.etaSecondsAtOffer / 60))} min` : "–"} to pickup</Text>{offer.distanceMAtOffer != null ? <Text style={s.offerTripText}>{(offer.distanceMAtOffer / 1000).toFixed(1)} km away</Text> : null}</View>
               <Summary label="Customer price" value={money(offer.request.priceKobo)} />
               <Summary label="RoadAid commission" value={money(offer.request.commissionKobo)} />
-              <Summary label="You receive" value={money(offer.request.providerNetKobo)} />
-              <Summary label="Payment" value={offer.request.paymentMode === "CASH" ? "Cash from customer" : "Paid securely in RoadAid"} />
               {offer.request.distanceKm ? <Summary label="Service distance" value={`${offer.request.distanceKm.toFixed(1)} km`} /> : null}
               <View style={s.offerActions}><View style={s.providerFlex}><SecondaryButton label="Decline" onPress={() => onRespond(offer.id, false)} disabled={busy} /></View><View style={s.providerFlex}><Button label={secondsLeft > 0 ? "Accept job" : "Offer expired"} onPress={() => onRespond(offer.id, true)} busy={busy} disabled={secondsLeft <= 0} /></View></View>
             </> : <>
@@ -1636,6 +1670,18 @@ const s = StyleSheet.create({
   offerEyebrow: { color: "#83520F", fontSize: 10, fontWeight: "900", letterSpacing: 0.8, marginBottom: 5 },
   pinField: { marginTop: 10 },
   offerHeadingCopy: { flex: 1, minWidth: 0 },
+  offerEarnings: { marginTop: 4, marginBottom: 8 },
+  offerEarningsValue: { color: "#191D23", fontSize: 34, fontWeight: "800", letterSpacing: -0.5 },
+  offerEarningsLabel: { color: "#5B6472", fontSize: 14, fontWeight: "600" },
+  offerTrip: { flexDirection: "row", gap: 10, marginBottom: 6 },
+  offerTripText: { color: "#191D23", fontSize: 14, fontWeight: "700", backgroundColor: "#F1F3F0", borderRadius: 999, paddingHorizontal: 12, paddingVertical: 6, overflow: "hidden" },
+  pickupMarker: { width: 26, height: 26, borderRadius: 6, backgroundColor: "#FFFFFF", alignItems: "center", justifyContent: "center", shadowColor: "#000", shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.25, shadowRadius: 4, elevation: 6 },
+  pickupMarkerCore: { width: 12, height: 12, borderRadius: 2, backgroundColor: "#191D23" },
+  contactRow: { flexDirection: "row", alignItems: "center", gap: 12, marginTop: 10, padding: 12, borderRadius: 14, backgroundColor: "#F6F7F4" },
+  contactCopy: { flex: 1, minWidth: 0 },
+  contactLabel: { color: "#5B6472", fontSize: 11, fontWeight: "800", letterSpacing: 0.6 },
+  contactName: { color: "#191D23", fontSize: 16, fontWeight: "700", marginTop: 2 },
+  contactCall: { width: 44, height: 44, borderRadius: 22, backgroundColor: "#F4AE3E", alignItems: "center", justifyContent: "center" },
   offerTimer: { minWidth: 62, minHeight: 46, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 5, borderRadius: 14, backgroundColor: "#FFF0CC" },
   offerTimerText: { color: "#191D23", fontSize: 16, fontWeight: "900", fontVariant: ["tabular-nums"] },
   offerActions: { flexDirection: "row", alignItems: "center", gap: 10, marginTop: 9 },
