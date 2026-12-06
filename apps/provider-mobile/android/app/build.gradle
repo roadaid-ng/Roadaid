@@ -4,6 +4,22 @@ apply plugin: "com.facebook.react"
 
 def projectRoot = rootDir.getAbsoluteFile().getParentFile().getAbsolutePath()
 
+// Google Maps Android key: never hardcode it in the manifest. EAS Build provides it as an
+// environment variable (EAS environment for the build profile); local builds fall back to
+// the app's untracked .env file.
+def readGoogleMapsAndroidKey = {
+    def fromEnv = System.getenv('EXPO_PUBLIC_GOOGLE_MAPS_ANDROID_KEY')?.trim()
+    if (fromEnv) return fromEnv
+    def envFile = new File(projectRoot, '.env')
+    if (!envFile.exists()) return ''
+    def line = envFile.readLines().find { it.trim().startsWith('EXPO_PUBLIC_GOOGLE_MAPS_ANDROID_KEY=') }
+    return line ? line.substring(line.indexOf('=') + 1).trim().replaceAll(/^["']|["']$/, '') : ''
+}
+def googleMapsAndroidKey = readGoogleMapsAndroidKey()
+if (!googleMapsAndroidKey) {
+    logger.warn('EXPO_PUBLIC_GOOGLE_MAPS_ANDROID_KEY is not set: Google Maps will render blank in this build.')
+}
+
 /**
  * This is the configuration block to customize your React Native Android app.
  * By default you don't need to apply any configuration, just uncomment the lines you need.
@@ -105,6 +121,7 @@ android {
         targetSdkVersion rootProject.ext.targetSdkVersion
         versionCode 1
         versionName "1.0.0"
+        manifestPlaceholders = [googleMapsApiKey: googleMapsAndroidKey]
 
         externalNativeBuild {
             cmake {

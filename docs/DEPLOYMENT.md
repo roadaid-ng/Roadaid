@@ -167,8 +167,10 @@ The Google Play Developer account is not the Maps account. In the client-owned G
 3. Set a conservative billing budget and billing alerts. A budget alerts but does not automatically stop usage.
 4. Create separate restricted keys—never reuse one unrestricted key:
 
-   - **Android development key:** application restriction Android; package `co.roadaid.provider`; add the development signing SHA-1; API restriction Maps SDK for Android.
-   - **Android production key:** application restriction Android; package `co.roadaid.provider`; add the EAS production keystore SHA-1; API restriction Maps SDK for Android.
+   - **Android development key:** application restriction Android; package `co.roadaid.provider`; add the local debug SHA-1 (`android/app/debug.keystore`, used by `expo run:android`) **and** the EAS keystore SHA-1; API restriction Maps SDK for Android.
+   - **Android production key:** application restriction Android; package `co.roadaid.provider`; add the EAS keystore SHA-1; API restriction Maps SDK for Android.
+
+   EAS signs the `development`, `preview` and `production` profiles with the same remote keystore, so every EAS-built APK needs the EAS SHA-1 on its key. Read it with `pnpm dlx eas-cli@latest credentials --platform android` (Keystore → SHA1 fingerprint), or from a built APK with `keytool -printcert -jarfile app.apk`.
    - **iOS key:** application restriction iOS; bundle ID `co.roadaid.provider`; API restriction Maps SDK for iOS.
    - **Browser key:** website restriction with `https://roadaid.ng/*` and `https://www.roadaid.ng/*`; API restriction Maps JavaScript API. Put this in `NEXT_PUBLIC_GOOGLE_MAPS_BROWSER_KEY`.
    - **Server key:** IP restriction set to `SERVER_IP`; restrict it to Places API (New), Geocoding API and Routes API. Put this in `GOOGLE_MAPS_SERVER_KEY`.
@@ -263,7 +265,7 @@ pnpm dlx eas-cli@latest env:create --environment production --name EXPO_PUBLIC_G
 pnpm dlx eas-cli@latest build --platform android --profile production
 ```
 
-Use the development signing SHA-1 and development key for a development-client build. Use the EAS production keystore SHA-1 and production key for the production/closed-testing build. A key restricted to the wrong signing certificate makes the map appear blank even when the code is correct.
+Every EAS build (development, preview and production) is signed with the EAS keystore, so whichever key a profile uses must list the EAS keystore SHA-1. The local debug SHA-1 only covers `expo run:android` builds. A key restricted to the wrong signing certificate makes the map appear blank even when the code is correct.
 
 ## 13. Live-testing gate
 

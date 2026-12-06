@@ -72,6 +72,44 @@ pnpm --filter mobile start -- --dev-client --lan
 
 Install the EAS development APK before connecting to Metro. Expo Go is not valid evidence for background location or background push.
 
+#### Off-network demo (development build + tunnel)
+
+Use this when the phone is not on the same Wi-Fi as the laptop. Metro is reached through an Expo tunnel, and the app talks to a hosted API, so nothing depends on the LAN.
+
+1. **One-time EAS setup** (from `apps/provider-mobile`). The `development` profile reads the EAS `development` environment, and `app.config.ts` fails an EAS build if either Maps key is missing:
+
+   ```powershell
+   pnpm dlx eas-cli@latest login
+   pnpm dlx eas-cli@latest env:list --environment development
+   pnpm dlx eas-cli@latest env:create --environment development --name EXPO_PUBLIC_GOOGLE_MAPS_ANDROID_KEY --value YOUR_ANDROID_KEY --visibility sensitive
+   pnpm dlx eas-cli@latest env:create --environment development --name EXPO_PUBLIC_GOOGLE_MAPS_IOS_KEY --value YOUR_IOS_KEY --visibility sensitive
+   ```
+
+   Skip a `env:create` line if `env:list` already shows that variable. The Android key must allow the **EAS keystore SHA-1** (see `docs/DEPLOYMENT.md` §7), because EAS signs development, preview and production builds with the same keystore.
+
+2. **Build and install the development client** (once, or after native changes):
+
+   ```powershell
+   pnpm dlx eas-cli@latest build --platform android --profile development
+   ```
+
+   Open the build link or QR code EAS prints on the phone and install the APK.
+
+3. **Point the JavaScript at a hosted API.** A development build gets its JavaScript, including `EXPO_PUBLIC_*` values, from Metro on the laptop, so set the API in `apps/provider-mobile/.env` (never `localhost` or a LAN IP for an off-network demo):
+
+   ```dotenv
+   EXPO_PUBLIC_API_URL=https://api.roadaid.ng/v1
+   ```
+
+4. **Start Metro through a tunnel** (install the tunnel helper once):
+
+   ```powershell
+   npm install -g @expo/ngrok@^4.1.0
+   pnpm --filter mobile start:tunnel
+   ```
+
+   Scan the QR code with the phone camera, or open the development build and pick the server under "Development servers". Restart Metro with `--clear` after changing `.env`: `pnpm --filter mobile start:tunnel -- --clear`.
+
 ---
 
 ## Running Tests

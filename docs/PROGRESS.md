@@ -1006,3 +1006,13 @@ Ran the journey with real devices on both sides: the Infinix as provider (+23482
 - Android only reads a marker's rotation when it is created. A turn of 15° or more therefore rebuilds the marker at the point it is leaving, with the new rotation, and then glides it to the new point. Straight driving needs no rebuild.
 - GPS heading is used only above 1 m/s; otherwise the bearing between fixes is used. A parked vehicle keeps its last direction.
 - Verification: typecheck and lint PASS. Not yet checked on device: the phones disconnected before the run.
+
+### Blank map in the preview APK and off-network dev builds — 6 Dec 2026
+
+- **Cause of the blank map:** the Android Maps key's application restriction allows `co.roadaid.provider` with the local debug signing SHA-1 (`5E:8F:16:…:F6:25`) but not the EAS keystore SHA-1 (`B2:A1:1A:BA:E3:99:3D:A5:5B:D7:01:6A:89:EA:9F:20:2F:74:82:65`) that signs EAS preview builds. Evidence: Google accepted the key's application restriction for the debug certificate and rejected it for the EAS certificate ("This IP, site or mobile application is not authorized"). The key itself was present in the APK, so the map drew its empty background with no tiles. Fix in Google Cloud: add the EAS SHA-1 to the key. The installed preview APK should then load tiles without a rebuild.
+- `apps/provider-mobile/android/` is committed, so EAS does not run prebuild and ignores `android.config.googleMaps` from `app.config.ts`. The key was hardcoded in `AndroidManifest.xml`. It now comes from a `googleMapsApiKey` manifest placeholder that `android/app/build.gradle` fills from `EXPO_PUBLIC_GOOGLE_MAPS_ANDROID_KEY` (EAS environment), falling back to the app's untracked `.env` for local builds. Running `expo prebuild` again would write a literal key back into the manifest, so restore the placeholder if prebuild is ever rerun.
+- Removed the unused `app.config.js`; Expo resolves `app.config.ts` first, so it never ran.
+- Corrected `docs/DEPLOYMENT.md` §7/§12: every EAS profile is signed by the same EAS keystore, so EAS development builds also need the EAS SHA-1.
+- Added `pnpm --filter mobile start:tunnel` (`expo start --dev-client --tunnel`) and a README section for an off-network demo: EAS `development` environment variables, development build, hosted `EXPO_PUBLIC_API_URL`, and the tunnel.
+- Verification: see the Gradle manifest check in the session report. No EAS build was run, and the Google Cloud key change has not been made yet.
+- Known gaps: the Maps key value and the EAS upload keystore (`@leroicodes__roadaid-provider.jks`) are still in git history; consider rotating the key and removing the keystore from the repository.
