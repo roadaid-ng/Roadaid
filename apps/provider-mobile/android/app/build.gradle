@@ -84,9 +84,14 @@ def jscFlavor = 'io.github.react-native-community:jsc-android:2026004.+'
 android {
     ndkVersion rootProject.ext.ndkVersion
 
-    externalNativeBuild {
-        cmake {
-            buildStagingDirectory "C:/RoadAidCxx"
+    // Short CMake staging dir to stay under Windows' 260-char path limit with
+    // pnpm's long node_modules paths. Windows-only: on Linux (EAS) "C:/..." is
+    // not absolute and gets nested inside android/app, making paths longer.
+    if (System.getProperty("os.name").toLowerCase().contains("windows")) {
+        externalNativeBuild {
+            cmake {
+                buildStagingDirectory "C:/RoadAidCxx"
+            }
         }
     }
 
