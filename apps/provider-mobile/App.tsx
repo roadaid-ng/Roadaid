@@ -30,6 +30,7 @@ import { OnboardingStatus, Role, ServiceType } from "@roadaid/shared";
 import { io } from "socket.io-client";
 import MapView, { Marker, Polyline } from "react-native-maps";
 import { aspectLatitudeDelta, fitRoute } from "./mapFit";
+import ResponderMarker from "./ResponderMarker";
 import { Check, ChevronRight, Clock3, Crosshair, FileCheck2, Navigation, Phone, Power, ShieldCheck, UploadCloud, UserRound } from "lucide-react-native";
 import CustomerExperience from "./CustomerExperience";
 import ServiceIcon from "./ServiceIcon";
@@ -882,6 +883,7 @@ export default function App() {
         onDismissJobNotice={() => setJobNotice("")}
         point={providerPoint}
         token={token}
+        serviceType={job?.serviceType ?? offers[0]?.request.serviceType ?? profile.services?.[0]?.serviceType}
         availability={profile.availability ?? "OFFLINE"}
         trackingState={trackingState}
         commissionPolicy={wallet ? { dueKobo: wallet.cashCommissionDueKobo, limitKobo: wallet.cashCommissionLimitKobo, remainingKobo: wallet.cashCommissionRemainingKobo, blocked: wallet.commissionBlocked } : undefined}
@@ -1332,7 +1334,8 @@ export default function App() {
 const SERVICE_NAMES: Record<string, string> = { FUEL: "Fuel delivery", TOWING: "Vehicle towing", LOCKOUT: "Vehicle lockout" };
 const readable = (value: string) => value.charAt(0) + value.slice(1).toLowerCase().replaceAll("_", " ");
 
-function ProviderCommandCenter({ jobNotice, onDismissJobNotice, point, token, availability, trackingState, commissionPolicy, offers, job, busy, error, pickupPin, onPickupPinChange, onGoOnline, onGoOffline, onRespond, onProgress, onCollectCash, onCancelJob, onLocationSettings, onCustomerMode, onAccount }: {
+function ProviderCommandCenter({ serviceType, jobNotice, onDismissJobNotice, point, token, availability, trackingState, commissionPolicy, offers, job, busy, error, pickupPin, onPickupPinChange, onGoOnline, onGoOffline, onRespond, onProgress, onCollectCash, onCancelJob, onLocationSettings, onCustomerMode, onAccount }: {
+  serviceType?: string | null;
   jobNotice: string;
   onDismissJobNotice: () => void;
   point?: MapPoint;
@@ -1442,7 +1445,7 @@ function ProviderCommandCenter({ jobNotice, onDismissJobNotice, point, token, av
       <View style={s.providerMapShell}>
         <StatusBar barStyle="dark-content" />
         <MapView userInterfaceStyle="light" ref={mapRef} style={StyleSheet.absoluteFill} initialRegion={{ ...center, latitudeDelta: 0.05, longitudeDelta: 0.05 }} loadingEnabled loadingBackgroundColor="#E9ECE8" loadingIndicatorColor="#D38A1C" showsUserLocation showsMyLocationButton={false} toolbarEnabled={false} onMapReady={() => setMapReady(true)}>
-          {point ? <Marker coordinate={point} title="Your live position" anchor={{ x: 0.5, y: 0.5 }}><View style={s.responderMarker}><Navigation color="#F4AE3E" size={17} /></View></Marker> : null}
+          {point ? <ResponderMarker coordinate={point} serviceType={serviceType} title="Your live position" /> : null}
           {pickup ?? offerPickup ? <Marker coordinate={(pickup ?? offerPickup)!} title="Customer pickup" anchor={{ x: 0.5, y: 0.5 }}><View style={s.pickupMarker}><View style={s.pickupMarkerCore} /></View></Marker> : null}
           {offerPickup && point ? <Polyline coordinates={[point, offerPickup]} strokeColor="#191D23" strokeWidth={2} lineDashPattern={[6, 6]} /> : null}
           {route.length > 1 ? <Polyline coordinates={route} strokeColor="#D38A1C" strokeWidth={5} /> : null}

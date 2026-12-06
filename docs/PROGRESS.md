@@ -958,3 +958,42 @@ Ran the journey with real devices on both sides: the Infinix as provider (+23482
 
 - `apps/provider-mobile/.env` points `EXPO_PUBLIC_API_URL` at the hosted test API. Start Metro with `EXPO_PUBLIC_API_URL=http://localhost:3000/v1` to test local API changes.
 - Don't start Metro with `CI=1`: it turns off file watching, so edits never reach the phones.
+
+### Moving responder marker — 6 Dec 2026
+
+**Customer tracking maps (`ResponderMarker.tsx`)**
+
+- The responder marker glides from each position to the next over roughly the time between updates, capped at 0.8–6 s.
+  - Android uses the native `animateMarkerToCoordinate`.
+  - iOS, which has no native equivalent, uses a frame-by-frame JavaScript animation. iOS has not been tested on a device.
+- While moving, the marker shows an arrow that rotates to the direction of travel.
+  - The direction comes from the GPS heading, or from the bearing between the last two fixes when the heading is missing or 0.
+  - Below 1 m/s the marker shows the upright service truck instead.
+  - Android keeps the image a marker was first drawn with, so switching between truck and arrow rebuilds the marker at the latest point.
+- The pickup pin is hidden once the responder is within 30 m. Android draws markers in no fixed order, and `zIndex` had no effect, so the pin otherwise covered the vehicle.
+
+**Map fitting (`mapFit.ts`)**
+
+- Routes of every length are now fitted with a computed region. The `fitToCoordinates` path for routes over about 700 m was removed.
+- With a tall sheet, its padding zoomed in on the pickup and left the responder off-screen. This was first seen with a responder 700 m away; earlier device runs had the phones side by side.
+
+**Verification**
+
+- `pnpm test` PASS (API 121/121, shared 5/5), `pnpm typecheck` PASS, `pnpm lint` PASS.
+- Samsung customer, with a simulated drive posted through the provider location API (12 fixes 4 s apart, about 700 m toward the pickup):
+  - the marker moved between screenshots taken about 0.85 s apart
+  - the arrow pointed toward the pickup
+  - both points stayed in view above the sheet
+  - a stop at the pickup showed the upright truck
+- Not yet checked with a real vehicle drive.
+
+### Vehicle markers — 6 Dec 2026
+
+- `VehicleIcon.tsx` adds original top-down RoadAid vehicles, drawn nose-up so they can rotate to the direction of travel:
+  - dispatch bike with delivery box (fuel)
+  - tow truck with flatbed and boom (towing)
+  - service car (lockout)
+- They replace the dark circle markers on both customer tracking maps and on the provider's own position marker. The provider's marker uses its job, offer or approved specialty.
+- Android only reads a marker's rotation when it is created. A turn of 15° or more therefore rebuilds the marker at the point it is leaving, with the new rotation, and then glides it to the new point. Straight driving needs no rebuild.
+- GPS heading is used only above 1 m/s; otherwise the bearing between fixes is used. A parked vehicle keeps its last direction.
+- Verification: typecheck and lint PASS. Not yet checked on device: the phones disconnected before the run.

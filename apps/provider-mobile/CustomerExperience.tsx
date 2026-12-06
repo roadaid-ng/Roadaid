@@ -29,6 +29,10 @@ import { Bell, ChevronLeft, Crosshair, History, LogOut, MapPin, Phone, Share2, S
 import LocationPicker from "./LocationPicker";
 import ServiceIcon from "./ServiceIcon";
 import { fitRoute } from "./mapFit";
+import ResponderMarker, { distanceMeters } from "./ResponderMarker";
+// Within this distance the responder marker covers the pickup, so the pickup pin is hidden: Android draws
+// markers in no fixed order and the pin would otherwise sit on top of the vehicle.
+const PICKUP_REACHED_M = 30;
 import { resolveAddress } from "./address";
 
 declare const process: { env: { EXPO_PUBLIC_API_URL?: string } };
@@ -81,6 +85,7 @@ type ProviderPosition = {
   lat: number;
   lng: number;
   heading?: number;
+  speed?: number;
   receivedAt: string;
 };
 
@@ -977,8 +982,8 @@ function CustomerActiveMap({ request, position, ageSeconds, busy, error, payment
       <View style={s.mapShell}>
         <StatusBar barStyle="dark-content" />
         <MapView userInterfaceStyle="light" ref={mapRef} style={StyleSheet.absoluteFill} initialRegion={{ ...center, latitudeDelta: 0.04, longitudeDelta: 0.04 }} loadingEnabled loadingBackgroundColor="#E9ECE8" loadingIndicatorColor="#D38A1C" showsCompass={false} toolbarEnabled={false} onMapReady={() => setMapReady(true)}>
-          <Marker coordinate={pickup} title="Pickup" anchor={{ x: 0.5, y: 0.5 }}><View style={s.tripPickupMarker}><View style={s.tripPickupMarkerCore} /></View></Marker>
-          {provider ? <Marker coordinate={provider} title={presentation.role} anchor={{ x: 0.5, y: 0.5 }}><View style={s.responderMarker}><Truck color="#F4AE3E" size={18} /></View></Marker> : null}
+          {provider && distanceMeters(provider, pickup) < PICKUP_REACHED_M ? null : <Marker coordinate={pickup} title="Pickup" anchor={{ x: 0.5, y: 0.5 }}><View style={s.tripPickupMarker}><View style={s.tripPickupMarkerCore} /></View></Marker>}
+          {provider ? <ResponderMarker coordinate={provider} heading={position?.heading} speed={position?.speed} serviceType={request.serviceType} title={presentation.role} /> : null}
           {route.length > 1 ? <Polyline coordinates={route} strokeColor="#D38A1C" strokeWidth={5} /> : null}
         </MapView>
         <SafeAreaView style={s.mapChrome} edges={["top", "right", "left"]} pointerEvents="box-none">
@@ -1180,15 +1185,13 @@ function ActiveTracking({
           showsMyLocationButton={false}
           toolbarEnabled={false}
         >
-          {validPickup && (
+          {validPickup && !(provider && distanceMeters(provider, pickup) < PICKUP_REACHED_M) && (
             <Marker coordinate={pickup} title="Your pickup" anchor={{ x: 0.5, y: 0.5 }}>
               <View style={s.tripPickupMarker}><View style={s.tripPickupMarkerCore} /></View>
             </Marker>
           )}
           {provider && (
-            <Marker coordinate={provider} title={presentation.role} anchor={{ x: 0.5, y: 0.5 }}>
-              <View style={s.responderMarker}><Truck color="#F4AE3E" size={18} /></View>
-            </Marker>
+            <ResponderMarker coordinate={provider} heading={position?.heading} speed={position?.speed} serviceType={request.serviceType} title={presentation.role} />
           )}
           {validPickup && provider && (
             <Polyline
