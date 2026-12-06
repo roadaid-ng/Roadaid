@@ -122,7 +122,8 @@ OTP_TTL_SECONDS=600
 OTP_DEV_FIXED_CODE=123456          # honoured ONLY when NODE_ENV != production
 SMS_PROVIDER=console               # console | termii
 TERMII_API_KEY=
-TERMII_SENDER_ID=
+TERMII_SENDER_ID=                  # approved sender ID, 3-11 chars
+TERMII_BASE_URL=                   # per-account base URL from the Termii dashboard
 GOOGLE_MAPS_SERVER_KEY=            # Routes/Geocoding (server)
 PAYMENT_GATEWAY=paystack
 PAYSTACK_SECRET_KEY=

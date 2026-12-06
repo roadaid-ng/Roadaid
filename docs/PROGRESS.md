@@ -1,5 +1,14 @@
 # ROADAID — BUILD PROGRESS TRACKER
 
+## Termii Messaging API compliance — 6 Dec 2026
+
+- Audited the Termii provider against developers.termii.com (Messaging API, Token, Sender ID, Error pages).
+- OTPs now use the `dnd` channel. The `generic` route is promotional, is not delivered to DND numbers, is blocked on MTN between 8PM and 8AM WAT, and can get the sender ID blocked when used for OTPs.
+- The base URL is configurable through `TERMII_BASE_URL`, because Termii gives each account its own base URL on the dashboard. The default is `https://api.ng.termii.com`.
+- `to` is sent in international format without `+`. Success now requires `code: "ok"` in the response body, not only HTTP 200. Requests time out after 10 seconds, and the SMS copy takes its expiry from `OTP_TTL_SECONDS`.
+- `TERMII_SENDER_ID` is validated to 3–11 characters. The production env template now uses `OTP_TTL_SECONDS=600`, matching the validated default.
+- Verification: `test/termii-sms.spec.ts`, `env.spec.ts` and `auth.spec.ts` PASS (19/19); API typecheck PASS; lint PASS on the changed files. Not yet checked against the live Termii API, which needs the account's API key, base URL, an approved sender ID and an enabled DND route.
+
 ## Customer map-first UX reconstruction — 3 Dec 2026
 
 - Rebuilt the customer journey using evidence from complete RoadAid and inDrive device recordings rather than source-code inference alone.
