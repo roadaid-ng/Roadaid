@@ -126,7 +126,10 @@ export class DispatchService implements OnModuleInit, OnModuleDestroy {
           JOIN users u ON u.id=pp.user_id AND u.status='ACTIVE'
           WHERE sr.id=${requestId}::uuid AND pl.received_at > now() - make_interval(secs => ${settings.staleLocationSeconds}) AND pl.accuracy_m <= 200
           AND COALESCE((SELECT -SUM(le.amount_kobo) FROM ledger_entries le WHERE le.provider_id=pp.user_id AND (le.type='PLATFORM_COMMISSION' OR (le.type='ADJUSTMENT' AND le.description LIKE 'Cash commission settlement%'))), 0) < ${cashCommissionLimit}
-          AND ST_DWithin(pl.location, sr.pickup_location, ${settings.searchRadiusKm * 1000})`;
+          AND ST_DWithin(pl.location, sr.pickup_location, ${settings.searchRadiusKm * 1000})
+          AND NOT EXISTS (SELECT 1 FROM dispatch_offers o WHERE o.request_id=sr.id AND o.provider_id=pp.user_id AND o.round=${request.dispatch_round})`;
+        // Retry only for providers hidden by SKIP LOCKED. Providers who already had this round's
+        // offer (declined or let it expire) must not keep the request spinning until SEARCH_TIMEOUT.
         if (Number(visibleEligible[0]?.count || 0) > 0) return { kind: 'retry' as const, count: request.offers_made_count };
         return this.escalateTx(tx, requestId, 'NO_ELIGIBLE_PROVIDER');
       }

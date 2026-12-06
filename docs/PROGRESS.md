@@ -831,5 +831,76 @@ Phase 3 dispatch is now authorized.
 - Customer or admin cancellation now notifies the assigned provider (`job.cancelled` socket event to the provider's user room, plus inbox/push). The provider app explains why a job ended (cancelled by customer/Operations, or completed with amount). Provider job history now includes `cancelledBy` (additive field).
 - The customer map only shows a position from the currently assigned responder, so a previous responder's last point is never shown as live after a hand-back.
 - `pnpm e2e:journey` now drives the production default cash flow for fuel, towing and lockout (live location, wrong-PIN rejection, cash collection, exact kobo ledger), plus a 30-minute hand-back cascade, customer cancellation reaching the provider, and invalid socket token rejection. The hand-back check was confirmed to fail against the previous code.
-- Verification: `pnpm test` PASS (API 120/120, shared 5/5), `pnpm typecheck` PASS, `pnpm lint` PASS, `pnpm e2e:journey` PASS against PostgreSQL 16 + PostGIS, Redis 7 and the built API.
+- Verification: `pnpm test` PASS (API 115/115, shared 5/5), `pnpm typecheck` PASS, `pnpm lint` PASS, `pnpm e2e:journey` PASS against PostgreSQL 16 + PostGIS, Redis 7 and the built API.
 - No migration or new env vars.
+
+### Device UI pass in Abuja — 5 Dec 2026
+
+Ran a full customer fuel journey on the connected Samsung in Abuja against the local API: search → escalation → cancel → new request → offer → accept → en route with live responder movement → PIN arrival (wrong PIN rejected) → in progress → completion refused before cash → cash collected → completed receipt. The provider side was played through the API because the Infinix stayed locked.
+
+Fixed from what the phone showed:
+
+- **Theme**
+  - Maps are pinned to the light style to match the app's light theme. Before this, Google Maps followed the phone's dark mode, leaving status bar icons unreadable.
+  - Map screens use dark status bar icons.
+- **Layout**
+  - Trip sheets size from the real window height instead of percentages. Percentages didn't resolve inside the absolutely positioned sheet, which hid Contact Operations and Cancel below the fold.
+  - Sheets clear the transparent Android navigation bar.
+  - The home sheet sizes to its content, and the locate button follows it.
+- **Map**
+  - The route fit waits for the map to be ready and pads by the measured sheet height, so the responder and pickup are never hidden behind the sheet, including after a cold start.
+  - The responder is drawn as a branded marker, because Android ignored the dark pin colour and drew a generic blue pin.
+- **Quote screen**
+  - The total and the Request button are pinned to the bottom of the screen.
+  - The timing choice sits above the payment note.
+  - The button reads "Schedule assistance" for later bookings.
+- **Trip states**
+  - Escalation copy no longer mentions "another responder" when none was tried, and offers Contact Operations.
+  - The live chip shows only once a responder is assigned.
+  - After arrival the pickup PIN and route link are hidden, and the cash amount due is shown instead.
+- **Activity**
+  - Cancelled requests show "No charge" and no share button.
+  - Cash receipts read "Cash to responder" instead of the internal reference.
+  - Customer screens show readable service, status and payment labels instead of enum names.
+  - Provider offer, job, history, service, document and payout labels are readable too.
+- **Sign-in**
+  - Phone input is normalised to +234 and limited to 10 digits.
+  - The OTP step has Resend and Use a different number, and Android Back returns to the phone step instead of leaving the app.
+  - A failed network call shows a plain "can't be reached" message instead of the raw Java error.
+- **Addresses:** when the API has no maps key, the device geocoder supplies the address before falling back to the pinned-location label (`address.ts`).
+
+Verification:
+
+- `pnpm test` PASS (API 115/115, shared 5/5), `pnpm typecheck` PASS, `pnpm lint` PASS.
+
+### Two-phone live journey — 6 Dec 2026
+
+Ran the journey with real devices on both sides: the Infinix as provider (+2348200000001, local test account) and the Samsung as customer, both in Abuja, against the local API. Covered offer → accept → start driving → PIN arrival → start service → cash → complete → receipt, plus an expired offer and a customer cancellation of an en-route job.
+
+**Backend fix: requests stuck in SEARCHING**
+
+- If the only nearby provider had already been offered this round and declined or let it expire, the eligibility check still counted them.
+- Dispatch then retried every 250 ms for the full search window (10 min), so the customer saw "Finding the best responder" the whole time.
+- The check now applies the same this-round exclusion as candidate selection, so the request escalates to Operations immediately.
+- Retries still happen when eligible providers are only hidden by `SKIP LOCKED`.
+- New unit test in `dispatch.spec.ts`.
+
+**Provider UI fixes**
+
+- The map follows the provider's GPS fix instead of the default view, and re-centres when a job ends.
+- The offer countdown stays visible next to a long pickup address.
+- `mapFit.ts` sets a minimum zoom span when fitting a route, so very short routes no longer zoom to street level, where GPS jitter detached the marker from the route.
+- The map re-fits when the sheet changes size with the trip status.
+- The sheet lifts above the keyboard during pickup PIN entry; edge-to-edge Android doesn't resize the window for the keyboard. The PIN field now has spacing above it.
+- The pickup route button is hidden after arrival.
+- Confirming cash now needs a "Received ₦X in cash?" confirmation, and the header shows "Cash received" afterwards.
+
+**Customer UI fixes**
+
+- The sheet shows "Cash payment confirmed" once the provider records cash.
+- Activity has a "Request roadside help" button at the top instead of a link below the whole history.
+
+**Verification**
+
+- `pnpm test` PASS (API 116/116, shared 5/5), `pnpm typecheck` PASS, `pnpm lint` PASS.
+- `pnpm e2e:journey` PASS against the rebuilt API.

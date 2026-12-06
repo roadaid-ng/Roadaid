@@ -4,6 +4,7 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import MapView, { Region } from "react-native-maps";
 import { ArrowLeft, Crosshair, MapPin, Search } from "lucide-react-native";
 import * as Location from "expo-location";
+import { resolveAddress } from "./address";
 import { ABUJA_CENTER, ABUJA_SERVICE_AREA_ERROR, isWithinAbujaServiceArea } from "@roadaid/shared";
 
 type Point = { lat: number; lng: number; address: string; placeId?: string | null };
@@ -73,10 +74,8 @@ export default function LocationPicker({ title, initial, token, apiRequest, onCo
     setSuggestions([]); setSearchFocused(false); Keyboard.dismiss();
     setPoint({ ...next, address: "Finding this address…" });
     try {
-      const resolved = await apiRequest<Point>("/maps/reverse", { method: "POST", body: JSON.stringify(next) }, token);
-      if (sequence === reverseSequence.current) { const address = resolved.address === "Dropped pin" ? "Pinned roadside location" : resolved.address; setPoint({ ...resolved, address }); setQuery(address); }
-    } catch {
-      if (sequence === reverseSequence.current) { const address = "Pinned roadside location"; setPoint({ ...next, address }); setQuery(address); }
+      const resolved = await resolveAddress(next, () => apiRequest<Point>("/maps/reverse", { method: "POST", body: JSON.stringify(next) }, token));
+      if (sequence === reverseSequence.current) { setPoint(resolved); setQuery(resolved.address); }
     } finally {
       if (sequence === reverseSequence.current) setLoading(false);
     }
@@ -99,7 +98,7 @@ export default function LocationPicker({ title, initial, token, apiRequest, onCo
   return (
     <SafeAreaView style={styles.safe}>
       <StatusBar barStyle="light-content" />
-      <MapView
+      <MapView userInterfaceStyle="light"
         ref={map}
         style={StyleSheet.absoluteFill}
         initialRegion={region(point)}

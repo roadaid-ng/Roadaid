@@ -28,7 +28,7 @@ This PR also includes UI work that was already in progress: the map-first provid
 
 ## Test plan
 
-- [x] `pnpm test`: API 120/120, shared 5/5
+- [x] `pnpm test`: API 115/115, shared 5/5
 - [x] `pnpm typecheck`
 - [x] `pnpm lint`
 - [x] `pnpm e2e:journey` against PostgreSQL 16 + PostGIS, Redis 7 and the built API. The hand-back check fails on the old code.

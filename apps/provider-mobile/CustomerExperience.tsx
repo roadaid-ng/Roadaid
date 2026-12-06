@@ -18,7 +18,7 @@ import {
   useWindowDimensions,
   View,
 } from "react-native";
-import { SafeAreaProvider, SafeAreaView } from "react-native-safe-area-context";
+import { initialWindowMetrics, SafeAreaProvider, SafeAreaView } from "react-native-safe-area-context";
 import * as Location from "expo-location";
 import { ABUJA_SERVICE_AREA_ERROR, FuelType, isWithinAbujaServiceArea, LockType, ServiceType } from "@roadaid/shared";
 import { io } from "socket.io-client";
@@ -26,8 +26,13 @@ import MapView, { Marker, Polyline } from "react-native-maps";
 import { Bell, ChevronLeft, Crosshair, History, LogOut, MapPin, Phone, Share2, Star, Truck } from "lucide-react-native";
 import LocationPicker from "./LocationPicker";
 import ServiceIcon from "./ServiceIcon";
+import { fitRoute } from "./mapFit";
+import { resolveAddress } from "./address";
 
 declare const process: { env: { EXPO_PUBLIC_API_URL?: string } };
+// Android draws behind a transparent navigation bar whose height differs by device (3-button vs
+// gesture). Pad sheets by the real inset so their last actions are never hidden behind it.
+const BOTTOM_INSET = Math.max(initialWindowMetrics?.insets.bottom ?? 0, Platform.OS === "ios" ? 34 : 16);
 const rawApi = (
   process.env.EXPO_PUBLIC_API_URL ?? "http://10.0.2.2:3000"
 ).replace(/\/+$/, "");
@@ -88,6 +93,17 @@ function currentResponderPosition(request: RoadRequest, position?: ProviderPosit
   if (position.providerId && position.providerId !== request.providerId) return undefined;
   return position;
 }
+
+const SERVICE_LABELS: Record<string, string> = { FUEL: "Fuel delivery", TOWING: "Towing", LOCKOUT: "Lockout assistance" };
+const STATUS_LABELS: Record<string, string> = {
+  REQUESTED: "Scheduled", SEARCHING: "Finding a responder", ESCALATED: "With Operations", ASSIGNED: "Responder assigned",
+  EN_ROUTE: "Responder on the way", ARRIVED: "Responder arrived", IN_PROGRESS: "Service in progress", COMPLETED: "Completed", CANCELLED: "Cancelled",
+};
+const PAYMENT_LABELS: Record<string, string> = { NONE: "Not paid yet", PENDING: "Payment pending", PAID: "Paid", FAILED: "Payment failed", REFUNDED: "Refunded" };
+/** IN_1_HOUR → "In 1 hour", SOMEONE_ELSE → "Someone else". */
+const choiceLabel = (value: string) => { const words = value.replaceAll("_", " ").toLowerCase(); return words.charAt(0).toUpperCase() + words.slice(1); };
+const serviceLabel = (value: string) => SERVICE_LABELS[value] ?? value;
+const statusLabel = (value: string) => STATUS_LABELS[value] ?? value.replaceAll("_", " ");
 
 function confirmSignOut(onSignOut: () => void) {
   Alert.alert("Sign out of RoadAid?", "You’ll need a new secure code to sign in again.", [
@@ -301,8 +317,8 @@ export default function CustomerExperience({
       const point = recent ?? await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.High });
       const next = { lat: point.coords.latitude, lng: point.coords.longitude };
       if (!isWithinAbujaServiceArea(next)) throw new Error(ABUJA_SERVICE_AREA_ERROR);
-      const resolved = await request<{ lat: number; lng: number; address: string }>("/maps/reverse", { method: "POST", body: JSON.stringify(next) }, token).catch(() => ({ ...next, address: "Pinned roadside location" }));
-      setPickup((p) => ({ ...p, ...resolved, address: resolved.address === "Dropped pin" ? "Pinned roadside location" : resolved.address }));
+      const resolved = await resolveAddress(next, () => request<{ lat: number; lng: number; address: string }>("/maps/reverse", { method: "POST", body: JSON.stringify(next) }, token));
+      setPickup((p) => ({ ...p, ...resolved }));
       setPickupState("resolved");
     } catch (reason) {
       setPickupState("error");
@@ -649,37 +665,28 @@ export default function CustomerExperience({
             intro="This price is calculated by RoadAid and will be locked when you confirm."
             icon={<ServiceIcon service={service} size={30} />}
           >
-            <Summary label="Service" value={service} />
+            <Summary label="Service" value={service === ServiceType.FUEL ? `${serviceLabel(service)} · ${fuel.litres} L ${fuel.fuelType.toLowerCase()}` : serviceLabel(service)} />
             <Summary label="Pickup" value={pickup.address} />
             {bookingForOther ? <Summary label="Helping" value={`${beneficiary.name} · ${beneficiary.phone}`} /> : null}
             <Summary label="Payment" value="Pay the responder directly" />
             <Summary label={service === ServiceType.FUEL ? "Delivery fee" : service === ServiceType.TOWING ? "Tow call-out (first 5 km)" : "Basic vehicle entry"} value={money(quote.breakdown.baseKobo)} />
             <Summary
-              label={service === ServiceType.FUEL ? "Fuel cost" : service === ServiceType.TOWING ? "Additional distance" : "Additional charge"}
+              label={service === ServiceType.FUEL ? `Fuel (${fuel.litres} L)` : service === ServiceType.TOWING ? "Additional distance" : "Additional charge"}
               value={money(quote.breakdown.variableKobo)}
             />
-            <View style={s.total}>
-              <Text style={s.totalLabel}>Total</Text>
-              <Text style={s.totalValue}>{money(quote.priceKobo)}</Text>
-            </View>
-            <Notice title="Direct payment" body="Pay the exact locked total directly to your verified responder after arrival. RoadAid calculates the fare and records confirmation, but does not collect the customer payment online." />
             <Text style={s.label}>When do you need help?</Text>
             <Choices values={["NOW", "IN_1_HOUR", "TOMORROW"]} value={scheduleChoice} onChange={(value) => setScheduleChoice(value as typeof scheduleChoice)} />
             {scheduleChoice !== "NOW" ? <Text style={s.muted}>RoadAid will begin matching responders at {new Date(Date.now() + (scheduleChoice === "IN_1_HOUR" ? 60 * 60_000 : 24 * 60 * 60_000)).toLocaleString("en-NG")}.</Text> : null}
-            <Button
-              label="Request assistance"
-              busy={busy}
-              onPress={() => void create()}
-              disabled={bookingForOther && (beneficiary.name.trim().length < 2 || !/^\+234\d{10}$/.test(beneficiary.phone))}
-            />
+            <Notice title="Pay on arrival" body="Pay this exact total to your verified responder once they arrive. RoadAid does not charge you online." />
             <Link label="Change details" onPress={() => setScreen("details")} />
           </Section>
         )}
         {screen === "history" && (
           <Section
             title="Your requests"
-            intro="Live status and payment confirmation refresh every five seconds."
+            intro="Your current and past roadside requests."
           >
+            <Button label="Request roadside help" onPress={() => setScreen("home")} />
             {history.length === 0 ? (
               <Notice
                 title="No requests yet"
@@ -702,14 +709,14 @@ export default function CustomerExperience({
                 return (
                   <View key={item.id} style={s.history}>
                     <View style={s.between}>
-                      <View style={s.historyIdentity}><View style={s.historyIcon}><ServiceIcon service={item.serviceType as ServiceType} size={22} /></View><View><Text style={s.historyCode}>{item.code}</Text><Text style={s.historyService}>{item.serviceType} · {money(item.priceKobo)}</Text></View></View>
-                      <Text style={s.status}>{item.status}</Text>
+                      <View style={s.historyIdentity}><View style={s.historyIcon}><ServiceIcon service={item.serviceType as ServiceType} size={22} /></View><View><Text style={s.historyCode}>{item.code}</Text><Text style={s.historyService}>{serviceLabel(item.serviceType)} · {money(item.priceKobo)}</Text></View></View>
+                      <Text style={s.status}>{statusLabel(item.status)}</Text>
                     </View>
                     <Text style={s.muted}>{item.pickupAddress}</Text>
-                    <Text style={s.muted}>Payment: {item.paymentStatus}</Text>
+                    <Text style={s.muted}>Payment: {item.status === "CANCELLED" && item.paymentStatus === "NONE" ? "No charge" : PAYMENT_LABELS[item.paymentStatus] ?? item.paymentStatus}</Text>
                     {item.scheduledFor ? <Text style={s.muted}>Scheduled: {new Date(item.scheduledFor).toLocaleString("en-NG")}</Text> : null}
                     {item.beneficiaryName ? <Text style={s.muted}>Roadside contact: {item.beneficiaryName} · {item.beneficiaryPhone}</Text> : null}
-                    {item.shareToken ? <SecondaryButton label="Share live request status" onPress={() => void shareRequest(item)} /> : null}
+                    {item.shareToken && !["COMPLETED", "CANCELLED"].includes(item.status) ? <SecondaryButton label="Share live request status" onPress={() => void shareRequest(item)} /> : null}
                     {item.provider && ["ASSIGNED", "EN_ROUTE", "ARRIVED", "IN_PROGRESS"].includes(item.status) && (
                       <ActiveTracking
                         request={item}
@@ -720,7 +727,7 @@ export default function CustomerExperience({
                     {item.status === "COMPLETED" && (
                       <View style={s.receipt}>
                         <Text style={s.receiptTitle}>RoadAid receipt</Text>
-                        <Summary label="Service" value={item.serviceType} />
+                        <Summary label="Service" value={serviceLabel(item.serviceType)} />
                         <Summary
                           label="Total paid"
                           value={money(item.priceKobo)}
@@ -729,8 +736,8 @@ export default function CustomerExperience({
                           label="Payment"
                           value={
                             paid
-                              ? `${paid.gateway} · ${paid.reference}`
-                              : item.paymentStatus
+                              ? item.paymentMode === "CASH" || paid.gateway === "MANUAL" ? "Cash to responder" : `${paid.gateway} · ${paid.reference}`
+                              : PAYMENT_LABELS[item.paymentStatus] ?? item.paymentStatus
                           }
                         />
                         <Summary
@@ -784,7 +791,7 @@ export default function CustomerExperience({
                             multiline
                           />
                           <Button
-                            label="Rate provider"
+                            label="Rate your responder"
                             onPress={() => void rate(item.id)}
                             busy={busy}
                           />
@@ -800,13 +807,23 @@ export default function CustomerExperience({
                 );
               })
             )}
-            <Link
-              label="Request another service"
-              onPress={() => setScreen("home")}
-            />
           </Section>
         )}
       </ScrollView>
+      {screen === "quote" && quote && service ? (
+        <View style={s.quoteFooter}>
+          <View style={s.quoteFooterTotal}>
+            <Text style={s.totalLabel}>Total</Text>
+            <Text style={s.totalValue}>{money(quote.priceKobo)}</Text>
+          </View>
+          <Button
+            label={scheduleChoice === "NOW" ? "Request assistance" : "Schedule assistance"}
+            busy={busy}
+            onPress={() => void create()}
+            disabled={bookingForOther && (beneficiary.name.trim().length < 2 || !/^\+234\d{10}$/.test(beneficiary.phone))}
+          />
+        </View>
+      ) : null}
       </KeyboardAvoidingView>
       </SafeAreaView>
     </SafeAreaProvider>
@@ -828,15 +845,16 @@ function CustomerHomeMap({ pickup, pickupState, error, onPickup, onLocate, onSer
 }) {
   const mapRef = useRef<MapView>(null);
   const { height: windowHeight } = useWindowDimensions();
-  const homeSheetHeight = Math.min(390, Math.round(windowHeight * 0.47));
+  const homeSheetMax = Math.min(390, Math.round(windowHeight * 0.47)) + BOTTOM_INSET;
+  const [homeSheetHeight, setHomeSheetHeight] = useState(homeSheetMax);
   useEffect(() => {
     mapRef.current?.animateToRegion({ latitude: pickup.lat, longitude: pickup.lng, latitudeDelta: 0.025, longitudeDelta: 0.025 }, 450);
   }, [pickup.lat, pickup.lng]);
   return (
     <SafeAreaProvider style={{ flex: 1 }}>
       <View style={s.mapShell}>
-        <StatusBar barStyle="light-content" />
-        <MapView
+        <StatusBar barStyle="dark-content" />
+        <MapView userInterfaceStyle="light"
           ref={mapRef}
           style={StyleSheet.absoluteFill}
           initialRegion={{ latitude: pickup.lat, longitude: pickup.lng, latitudeDelta: 0.045, longitudeDelta: 0.045 }}
@@ -861,11 +879,11 @@ function CustomerHomeMap({ pickup, pickupState, error, onPickup, onLocate, onSer
             </View>
           </View>
         </SafeAreaView>
-        <Pressable accessibilityRole="button" accessibilityLabel="Use my current location" onPress={onLocate} disabled={pickupState === "locating"} style={[s.locateFab, { bottom: homeSheetHeight + 44 }]}>
+        <Pressable accessibilityRole="button" accessibilityLabel="Use my current location" onPress={onLocate} disabled={pickupState === "locating"} style={[s.locateFab, { bottom: homeSheetHeight + 16 }]}>
           {pickupState === "locating" ? <ActivityIndicator color="#191D23" /> : <Crosshair color="#191D23" size={23} />}
         </Pressable>
         <View style={[s.bottomSafe, s.mapBottomInset]} pointerEvents="box-none">
-          <View style={[s.rideSheet, s.homeSheet, { height: homeSheetHeight, maxHeight: homeSheetHeight }]}>
+          <View style={[s.rideSheet, s.homeSheet, { maxHeight: homeSheetMax }]} onLayout={(event) => setHomeSheetHeight(Math.round(event.nativeEvent.layout.height))}>
             <View style={s.sheetHandle} />
             <ScrollView style={s.homeSheetScroll} contentContainerStyle={s.sheetScrollContent} showsVerticalScrollIndicator={false}>
             <Text style={s.sheetTitle}>What service do you need?</Text>
@@ -904,7 +922,10 @@ function CustomerActiveMap({ request, position, ageSeconds, busy, error, payment
   onPay: () => void; onCancel: () => void; onHistory: () => void; onSupport: () => void; onShare?: () => void;
 }) {
   const mapRef = useRef<MapView>(null);
+  const { height: windowHeight } = useWindowDimensions();
+  const sheetHeight = useRef(Math.round(windowHeight * 0.5));
   const hasFittedRoute = useRef(false);
+  const [mapReady, setMapReady] = useState(false);
   const [route, setRoute] = useState<Array<{ latitude: number; longitude: number }>>([]);
   const [detailsExpanded, setDetailsExpanded] = useState(false);
   const presentation = servicePresentation(request.serviceType);
@@ -916,17 +937,28 @@ function CustomerActiveMap({ request, position, ageSeconds, busy, error, payment
   const disconnected = ageSeconds !== null && ageSeconds > 120;
   const waitingForSchedule = request.status === "REQUESTED" && request.scheduledFor && Date.parse(request.scheduledFor) > Date.now();
   const responderAssigned = ["ASSIGNED", "EN_ROUTE", "ARRIVED", "IN_PROGRESS"].includes(request.status);
-  const headline = waitingForSchedule ? "Your assistance is scheduled" : request.status === "ARRIVED" ? "Your responder has arrived" : request.status === "IN_PROGRESS" ? "Service in progress" : ["ASSIGNED", "EN_ROUTE"].includes(request.status) ? "Your responder is on the way" : request.status === "ESCALATED" ? "Operations is finding another responder" : "Finding the best responder";
+  const headline = waitingForSchedule ? "Your assistance is scheduled" : request.status === "ARRIVED" ? "Your responder has arrived" : request.status === "IN_PROGRESS" ? "Service in progress" : ["ASSIGNED", "EN_ROUTE"].includes(request.status) ? "Your responder is on the way" : request.status === "ESCALATED" ? "No responder is free right now" : "Finding the best responder";
+  const responderWasTried = (request.events ?? []).some((event) => event.type === "OFFER_SENT");
   const latestDispatchEvent = [...(request.events ?? [])].reverse().find((event) => ["OFFER_SENT", "OFFER_DECLINED", "OFFER_EXPIRED", "ESCALATED", "CANCELLED"].includes(event.type));
   const dispatchMessage = waitingForSchedule ? `Matching begins ${new Date(request.scheduledFor!).toLocaleString("en-NG")}` : request.status === "SEARCHING"
     ? latestDispatchEvent?.type === "OFFER_SENT" ? "A nearby responder is reviewing your request"
       : latestDispatchEvent?.type === "OFFER_DECLINED" || latestDispatchEvent?.type === "OFFER_EXPIRED" ? "That responder was unavailable; trying the next nearby responder"
       : latestDispatchEvent?.type === "CANCELLED" ? "Your previous responder could not continue; finding another nearby responder"
       : "Checking nearby approved responders"
-    : request.status === "ESCALATED" ? "No responder accepted in time. Operations has been alerted and is monitoring your request." : undefined;
+    : request.status === "ESCALATED"
+      ? responderWasTried
+        ? "Nearby responders could not take this job. RoadAid Operations has been alerted and will assign a responder or call you."
+        : "No approved responder is online near you yet. RoadAid Operations has been alerted and will assign a responder or call you."
+      : undefined;
   useEffect(() => {
     hasFittedRoute.current = false;
   }, [request.id]);
+  // Fit only after the map is ready: Google Maps ignores camera moves made before that.
+  useEffect(() => {
+    if (!mapReady || hasFittedRoute.current || !provider || !pickup || route.length < 2) return;
+    hasFittedRoute.current = true;
+    fitRoute(mapRef.current, provider ? [...route, provider] : route, sheetHeight.current, windowHeight);
+  }, [mapReady, route]);
   useEffect(() => {
     if (!provider) { setRoute([]); return; }
     let active = true;
@@ -935,10 +967,6 @@ function CustomerActiveMap({ request, position, ageSeconds, busy, error, payment
         if (!active) return;
         const points = value.points.map((item) => ({ latitude: item.lat, longitude: item.lng }));
         setRoute(points);
-        if (!hasFittedRoute.current) {
-          hasFittedRoute.current = true;
-          requestAnimationFrame(() => mapRef.current?.fitToCoordinates(points.length > 1 ? points : [provider, pickup], { edgePadding: { top: 110, right: 50, bottom: 350, left: 50 }, animated: true }));
-        }
       }).catch(() => setRoute([provider, pickup]));
     return () => { active = false; };
   }, [routeOriginKey, request.id, token]);
@@ -946,40 +974,47 @@ function CustomerActiveMap({ request, position, ageSeconds, busy, error, payment
     <SafeAreaProvider style={{ flex: 1 }}>
       <View style={s.mapShell}>
         <StatusBar barStyle="dark-content" />
-        <MapView ref={mapRef} style={StyleSheet.absoluteFill} initialRegion={{ ...center, latitudeDelta: 0.04, longitudeDelta: 0.04 }} loadingEnabled loadingBackgroundColor="#E9ECE8" loadingIndicatorColor="#D38A1C" showsCompass={false} toolbarEnabled={false}>
+        <MapView userInterfaceStyle="light" ref={mapRef} style={StyleSheet.absoluteFill} initialRegion={{ ...center, latitudeDelta: 0.04, longitudeDelta: 0.04 }} loadingEnabled loadingBackgroundColor="#E9ECE8" loadingIndicatorColor="#D38A1C" showsCompass={false} toolbarEnabled={false} onMapReady={() => setMapReady(true)}>
           <Marker coordinate={pickup} title="Pickup" pinColor="#D38A1C" />
-          {provider ? <Marker coordinate={provider} title={presentation.role} pinColor="#191D23" /> : null}
+          {provider ? <Marker coordinate={provider} title={presentation.role} anchor={{ x: 0.5, y: 0.5 }}><View style={s.responderMarker}><Truck color="#F4AE3E" size={18} /></View></Marker> : null}
           {route.length > 1 ? <Polyline coordinates={route} strokeColor="#D38A1C" strokeWidth={5} /> : null}
         </MapView>
         <SafeAreaView style={s.mapChrome} edges={["top", "right", "left"]} pointerEvents="box-none">
           <View style={s.floatingBar}>
             <View style={s.activeBrandBar}>
               <Image source={require("./assets/roadaid-mark.png")} style={s.compactLogo} resizeMode="contain" />
-              <View style={s.activeBrandCopy}><Text style={s.compactBrandName}>RoadAid</Text><Text style={s.activeTripMeta}>{request.serviceType} · {request.code}</Text></View>
+              <View style={s.activeBrandCopy}><Text style={s.compactBrandName}>RoadAid</Text><Text style={s.activeTripMeta}>{serviceLabel(request.serviceType)} · {request.code}</Text></View>
             </View>
             <Pressable accessibilityRole="button" accessibilityLabel="Open request activity" onPress={onHistory} style={s.roundAction}><History color="#191D23" size={22} /></Pressable>
           </View>
         </SafeAreaView>
         <View style={[s.bottomSafe, s.mapBottomInset]} pointerEvents="box-none">
-          <View style={[s.rideSheet, !responderAssigned && s.searchingSheet]}>
+          <View style={[s.rideSheet, { maxHeight: Math.round(windowHeight * (responderAssigned ? 0.62 : 0.55)) + BOTTOM_INSET }]} onLayout={(event) => {
+            const height = Math.round(event.nativeEvent.layout.height);
+            const grew = Math.abs(height - sheetHeight.current) > 40;
+            sheetHeight.current = height;
+            // Re-fit when the sheet changes size with the trip status, so it never covers the route.
+            if (grew && hasFittedRoute.current && route.length > 1) fitRoute(mapRef.current, provider ? [...route, provider] : route, height, windowHeight);
+          }}>
             <View style={s.sheetHandle} />
             <ScrollView style={s.sheetScroller} contentContainerStyle={s.sheetScrollContent} showsVerticalScrollIndicator={false}>
             <View style={s.activeHeading}><View style={s.activeCopy}><Text style={s.sheetTitle}>{headline}</Text><Text style={s.sheetIntro}>{request.pickupAddress}</Text></View>{request.etaSeconds && provider && !stale && ["ASSIGNED", "EN_ROUTE"].includes(request.status) ? <View style={s.etaBadge}><Text style={s.etaValue}>{Math.max(1, Math.ceil(request.etaSeconds / 60))}</Text><Text style={s.etaUnit}>MIN</Text></View> : null}</View>
-            <View style={[s.liveStrip, (stale || disconnected) && s.liveStripWarning]}><View style={[s.liveDot, (stale || disconnected) && s.liveDotWarning]} /><Text style={s.liveText}>{disconnected ? "Location connection lost" : stale ? "Location update delayed" : provider ? "Responder location is live" : "Waiting for responder location"}</Text></View>
-            {provider && responderAssigned ? <Pressable accessibilityRole="button" accessibilityLabel="Center map on responder and pickup" onPress={() => mapRef.current?.fitToCoordinates([provider, pickup], { edgePadding: { top: 110, right: 50, bottom: 350, left: 50 }, animated: true })} style={s.mapLink}><MapPin color="#83520F" size={18} /><Text style={s.mapLinkText}>View live route on map</Text></Pressable> : null}
+            {responderAssigned ? <View style={[s.liveStrip, (stale || disconnected) && s.liveStripWarning]}><View style={[s.liveDot, (stale || disconnected) && s.liveDotWarning]} /><Text style={s.liveText}>{disconnected ? "Location connection lost" : stale ? "Location update delayed" : provider ? "Responder location is live" : "Waiting for responder location"}</Text></View> : null}
+            {provider && ["ASSIGNED", "EN_ROUTE"].includes(request.status) ? <Pressable accessibilityRole="button" accessibilityLabel="Center map on responder and pickup" onPress={() => fitRoute(mapRef.current, route.length > 1 ? [...route, ...(provider ? [provider] : [])] : [provider, pickup], sheetHeight.current, windowHeight)} style={s.mapLink}><MapPin color="#83520F" size={18} /><Text style={s.mapLinkText}>View live route on map</Text></Pressable> : null}
             {dispatchMessage ? <Text accessibilityLiveRegion="polite" style={s.sheetIntro}>{dispatchMessage}</Text> : null}
             {responderAssigned && request.provider ? <View style={s.responderCard}>
               {request.provider.avatarUrl ? <Image source={{ uri: request.provider.avatarUrl }} style={s.responderPhoto} /> : <View style={s.responderFallback}>{presentation.icon}</View>}
               <View style={s.responderCardCopy}><Text style={s.responderName} numberOfLines={1}>{request.provider.fullName ?? "Verified RoadAid responder"}</Text><Text style={s.responderRole}>{presentation.role}</Text>{request.provider.providerProfile?.completedJobs ? <View style={s.ratingRow}><Star color="#D38A1C" fill="#F4AE3E" size={15} /><Text style={s.ratingText}>{Number(request.provider.providerProfile.ratingAvg ?? 0).toFixed(1)} · {request.provider.providerProfile.completedJobs} verified jobs</Text></View> : null}</View>
               <Pressable accessibilityRole="button" accessibilityLabel="Call responder" onPress={() => void Linking.openURL(`tel:${request.provider?.phone}`)} style={s.callButton}><Phone color="#191D23" size={21} /></Pressable>
             </View> : null}
-            {request.pickupPin && ["ASSIGNED", "EN_ROUTE", "ARRIVED"].includes(request.status) ? <View style={s.pinRow}><Text style={s.pinLabel}>Pickup PIN</Text><Text style={s.pinValue}>{request.pickupPin}</Text></View> : null}
+            {request.pickupPin && ["ASSIGNED", "EN_ROUTE"].includes(request.status) ? <View style={s.pinRow}><Text style={s.pinLabel}>Pickup PIN</Text><Text style={s.pinValue}>{request.pickupPin}</Text></View> : null}
             {responderAssigned ? <Pressable accessibilityRole="button" accessibilityLabel={detailsExpanded ? "Hide trip details" : "Show trip details"} accessibilityState={{ expanded: detailsExpanded }} onPress={() => setDetailsExpanded((value) => !value)} style={s.detailsToggle}><Text style={s.detailsToggleText}>{detailsExpanded ? "Hide trip details" : "Trip details"}</Text><Text style={s.detailsToggleText}>{detailsExpanded ? "−" : "+"}</Text></Pressable> : null}
             {detailsExpanded && responderAssigned && request.provider?.providerProfile?.vehiclePlate ? <View style={s.vehicleRow}><View style={s.vehicleIcon}>{presentation.icon}</View><View style={s.vehicleCopy}><Text style={s.vehicleLabel}>SERVICE VEHICLE</Text><Text style={s.vehicleValue}>{`${request.provider.providerProfile.vehicleMake ?? ""} ${request.provider.providerProfile.vehicleModel ?? ""}`.trim() || presentation.role}</Text><Text style={s.vehiclePlate}>{request.provider.providerProfile.vehiclePlate}</Text></View></View> : null}
             {detailsExpanded && request.pickupPin && ["ASSIGNED", "EN_ROUTE", "ARRIVED"].includes(request.status) ? <Text style={s.pinHelp}>Check the responder’s identity and service vehicle before sharing your PIN.</Text> : null}
-            {request.status === "ARRIVED" ? <SecondaryButton label="Contact Operations" onPress={onSupport} /> : null}
+            {request.status === "ARRIVED" || request.status === "ESCALATED" ? <SecondaryButton label="Contact Operations" onPress={onSupport} /> : null}
             {error ? <Notice title="Update failed" body={error} warning /> : null}
-            {request.paymentMode === "CASH" && request.paymentStatus !== "PAID" ? responderAssigned ? detailsExpanded ? <Notice title={`Pay ${money(request.priceKobo)} after service`} body="Pay the verified responder directly after the work is completed and ask them to confirm receipt in RoadAid." /> : null : <View style={s.searchingPrice}><Text style={s.searchingPriceLabel}>Locked service total</Text><Text style={s.searchingPriceValue}>{money(request.priceKobo)}</Text></View> : null}
+            {request.paymentMode === "CASH" && request.paymentStatus === "PAID" ? <View style={s.searchingPrice}><Text style={s.searchingPriceLabel}>Cash payment confirmed</Text><Text style={s.searchingPriceValue}>{money(request.priceKobo)}</Text></View> : null}
+            {request.paymentMode === "CASH" && request.paymentStatus !== "PAID" ? ["ARRIVED", "IN_PROGRESS"].includes(request.status) ? <View style={s.searchingPrice}><Text style={s.searchingPriceLabel}>Pay in cash after the job</Text><Text style={s.searchingPriceValue}>{money(request.priceKobo)}</Text></View> : responderAssigned ? detailsExpanded ? <Notice title={`Pay ${money(request.priceKobo)} after service`} body="Pay the verified responder directly after the work is completed and ask them to confirm receipt in RoadAid." /> : null : <View style={s.searchingPrice}><Text style={s.searchingPriceLabel}>Locked service total</Text><Text style={s.searchingPriceValue}>{money(request.priceKobo)}</Text></View> : null}
             {paymentChecking ? <Notice title="Confirming payment" body="We are checking Paystack. Do not pay again or close RoadAid." /> : null}
             {paymentDue && !paymentChecking ? <Button label={`Pay ${money(request.priceKobo)}`} onPress={onPay} busy={busy} /> : null}
             {detailsExpanded && responderAssigned && onShare ? <Pressable accessibilityRole="button" accessibilityLabel="Share live request status" onPress={onShare} style={s.shareButton}><Share2 color="#F4AE3E" size={21} /><Text style={s.shareButtonText}>Share live request status</Text></Pressable> : null}
@@ -1104,7 +1139,7 @@ function ActiveTracking({
         </Pressable>
       </View>
       <View style={s.mapFrame}>
-        <MapView
+        <MapView userInterfaceStyle="light"
           style={s.map}
           loadingEnabled
           loadingBackgroundColor="#E9ECE8"
@@ -1122,11 +1157,9 @@ function ActiveTracking({
             />
           )}
           {provider && (
-            <Marker
-              coordinate={provider}
-              title={presentation.role}
-              pinColor="#191D23"
-            />
+            <Marker coordinate={provider} title={presentation.role} anchor={{ x: 0.5, y: 0.5 }}>
+              <View style={s.responderMarker}><Truck color="#F4AE3E" size={18} /></View>
+            </Marker>
           )}
           {validPickup && provider && (
             <Polyline
@@ -1246,13 +1279,13 @@ function Choices({
         <Pressable
           key={item}
           accessibilityRole="radio"
-          accessibilityLabel={item.replaceAll("_", " ")}
+          accessibilityLabel={choiceLabel(item)}
           accessibilityState={{ selected: item === value }}
           onPress={() => onChange(item)}
           style={[s.choice, item === value && s.choiceActive]}
         >
           <Text style={[s.choiceText, item === value && s.choiceTextActive]}>
-            {item.replaceAll("_", " ")}
+            {choiceLabel(item)}
           </Text>
         </Pressable>
       ))}
@@ -1296,13 +1329,13 @@ const s = StyleSheet.create({
   activeTripMeta: { color: "#F4AE3E", fontSize: 10, lineHeight: 14, fontWeight: "900", letterSpacing: 0.45 },
   roundAction: { width: 44, height: 44, borderRadius: 14, alignItems: "center", justifyContent: "center", backgroundColor: "#FFFFFF", shadowColor: "#000", shadowOffset: { width: 0, height: 4 }, shadowOpacity: 0.16, shadowRadius: 10, elevation: 5 },
   locateFab: { position: "absolute", right: 18, bottom: 330, width: 48, height: 48, borderRadius: 14, alignItems: "center", justifyContent: "center", backgroundColor: "#FFFFFF", shadowColor: "#000", shadowOffset: { width: 0, height: 4 }, shadowOpacity: 0.17, shadowRadius: 10, elevation: 5 },
+  responderMarker: { width: 38, height: 38, borderRadius: 19, backgroundColor: "#191D23", borderWidth: 3, borderColor: "#FFFFFF", alignItems: "center", justifyContent: "center", shadowColor: "#000", shadowOffset: { width: 0, height: 3 }, shadowOpacity: 0.25, shadowRadius: 6, elevation: 8 },
   pickupMarker: { width: 48, height: 48, borderRadius: 24, backgroundColor: "#F4AE3E", borderWidth: 3, borderColor: "#FFFFFF", alignItems: "center", justifyContent: "center", shadowColor: "#000", shadowOffset: { width: 0, height: 5 }, shadowOpacity: 0.22, shadowRadius: 8, elevation: 8 },
   bottomSafe: { position: "absolute", left: 0, right: 0, bottom: 0, justifyContent: "flex-end" },
-  mapBottomInset: { paddingBottom: Platform.OS === "ios" ? 34 : 24 },
-  rideSheet: { maxHeight: "72%", backgroundColor: "#F9FAF8", borderTopLeftRadius: 24, borderTopRightRadius: 24, paddingHorizontal: 20, paddingTop: 10, paddingBottom: 12, shadowColor: "#000", shadowOffset: { width: 0, height: -5 }, shadowOpacity: 0.14, shadowRadius: 18, elevation: 16 },
-  homeSheet: { paddingBottom: 14 },
-  homeSheetScroll: { flex: 1 },
-  searchingSheet: { maxHeight: "58%" },
+  mapBottomInset: {},
+  rideSheet: { backgroundColor: "#F9FAF8", borderTopLeftRadius: 24, borderTopRightRadius: 24, paddingHorizontal: 20, paddingTop: 10, paddingBottom: 12 + BOTTOM_INSET, shadowColor: "#000", shadowOffset: { width: 0, height: -5 }, shadowOpacity: 0.14, shadowRadius: 18, elevation: 16 },
+  homeSheet: { paddingBottom: 14 + BOTTOM_INSET },
+  homeSheetScroll: { flexGrow: 0 },
   keyboardArea: { flex: 1 },
   sheetScroller: { flexGrow: 0 },
   sheetScrollContent: { paddingBottom: 4 },
@@ -1487,6 +1520,8 @@ const s = StyleSheet.create({
     flex: 1,
     textAlign: "right",
   },
+  quoteFooter: { paddingHorizontal: 20, paddingTop: 12, paddingBottom: 12, gap: 10, backgroundColor: "#FFFFFF", borderTopWidth: 1, borderTopColor: "#E4E7E2" },
+  quoteFooterTotal: { flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
   total: {
     paddingVertical: 22,
     flexDirection: "row",

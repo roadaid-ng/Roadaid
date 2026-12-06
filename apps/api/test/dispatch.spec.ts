@@ -126,6 +126,24 @@ describe('DispatchService offer responses', () => {
     expect(notifications.send).toHaveBeenCalledWith('customer-1', expect.objectContaining({ title: 'Finding another responder' }));
   });
 
+  it('escalates instead of retrying when the only nearby provider already had this round\'s offer', async () => {
+    (service.dispatchNext as jest.Mock).mockRestore();
+    const enqueue = jest.spyOn(service as any, 'enqueueNext').mockResolvedValue(undefined);
+    realtime.emitAdminAlert = jest.fn();
+    tx.dispatchSettings = { findUnique: jest.fn().mockResolvedValue({ maxSearchDurationSeconds: 600, maxOffers: 5, staleLocationSeconds: 90, searchRadiusKm: 15, candidateShortlistSize: 5, offerTimeoutSeconds: 30 }) };
+    tx.dispatchOffer.count = jest.fn().mockResolvedValue(0);
+    tx.$queryRaw
+      .mockResolvedValueOnce([{ id: 'request-1', status: RequestStatus.SEARCHING, service_type: 'FUEL', offers_made_count: 1, search_started_at: new Date(), dispatch_round: 1 }])
+      .mockResolvedValueOnce([]) // candidates: the provider who let the offer expire is excluded for this round
+      .mockResolvedValueOnce([{ count: 0n }]); // eligibility check applies the same exclusion
+    await service.dispatchNext('request-1');
+    const eligibilitySql = (tx.$queryRaw.mock.calls[2][0] as TemplateStringsArray).join('?');
+    expect(eligibilitySql).toContain('NOT EXISTS (SELECT 1 FROM dispatch_offers o WHERE o.request_id=sr.id AND o.provider_id=pp.user_id AND o.round=');
+    expect(tx.serviceRequest.update).toHaveBeenCalledWith(expect.objectContaining({ data: expect.objectContaining({ status: RequestStatus.ESCALATED }) }));
+    expect(tx.requestEvent.create).toHaveBeenCalledWith(expect.objectContaining({ data: expect.objectContaining({ type: 'ESCALATED', payload: { reason: 'NO_ELIGIBLE_PROVIDER' } }) }));
+    expect(enqueue).not.toHaveBeenCalled();
+  });
+
   it('increments the dispatch round when an admin re-dispatches', async () => {
     tx.$queryRaw.mockResolvedValueOnce([{ status: RequestStatus.ESCALATED, dispatch_round: 1 }]);
     const result = await service.redispatch('request-1', 'admin-1');
