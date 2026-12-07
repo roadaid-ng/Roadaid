@@ -1023,3 +1023,8 @@ Ran the journey with real devices on both sides: the Infinix as provider (+23482
 - Replaced: provider cash confirmation and "Return this job?"; customer "Cancel this request?", "Sign out of RoadAid?" and "Support request received".
 - Verification: typecheck and lint PASS. On two phones through the public dev tunnel (Samsung on 4G): sign-out sheet closes via Cancel, back and backdrop without signing out; provider "Return this job?" → Keep job leaves the job ASSIGNED; customer "Cancel this request?" → Cancel request cancels RA-20261206-A4B855, and the provider sees "Job cancelled" and returns to offers. The cash confirmation and support sheets use the same component but were not opened in this run.
 - Also this session: a full ride (RA-20261205-D05718: arrive with PIN → service → ₦12,750 cash → complete → customer receipt) passed on the debug development build through the tunnel, with the map loading on both phones.
+
+### Admin map key and preview map follow-up — 7 Dec 2026
+
+- Admin "Map key not configured": the admin image is built in GitHub Actions and receives `NEXT_PUBLIC_GOOGLE_MAPS_BROWSER_KEY` from the **repository variable** `vars.NEXT_PUBLIC_GOOGLE_MAPS_BROWSER_KEY`, not from the server's `.env.production`. No `AIza` key was found in the live admin's JavaScript. `docs/DEPLOYMENT.md` §7 step 6 said to set it in `.env.production`; corrected. CI now prints a warning when the variable is empty.
+- Preview map: an EAS-built APK (`co.roadaid.provider`) is signed with SHA-1 `B2:A1:1A:BA:E3:99:3D:A5:5B:D7:01:6A:89:EA:9F:20:2F:74:82:65` (read with `apksigner`). On 7 Dec Google still rejected that certificate for the Android key in `apps/provider-mobile/.env`, so the Google Cloud restriction change has not reached that key yet.

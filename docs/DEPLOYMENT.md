@@ -176,7 +176,7 @@ The Google Play Developer account is not the Maps account. In the client-owned G
    - **Server key:** IP restriction set to `SERVER_IP`; restrict it to Places API (New), Geocoding API and Routes API. Put this in `GOOGLE_MAPS_SERVER_KEY`.
 
 5. If Google offers separate quota controls for enabled APIs, set limits appropriate for live testing.
-6. After changing the browser key in `.env.production`, rebuild `admin`; it is compiled into the Next.js browser bundle.
+6. The browser key is compiled into the admin's Next.js bundle by GitHub Actions, so the value in the server's `.env.production` is **not** used by the deployed admin. Set it as a **repository** variable (GitHub → Settings → Secrets and variables → Actions → **Variables** tab → *Repository variables*, name `NEXT_PUBLIC_GOOGLE_MAPS_BROWSER_KEY`). The image-publishing job has no GitHub environment, so a secret or a `production` environment variable is not visible to it. After changing it, re-run the workflow on `master` (Actions → CI → Re-run all jobs) to rebuild and redeploy the admin image.
 
 ## 8. Configure document storage
 

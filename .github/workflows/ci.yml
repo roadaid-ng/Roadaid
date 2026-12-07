@@ -127,6 +127,14 @@ jobs:
           cache-from: type=gha,scope=api
           cache-to: type=gha,mode=max,scope=api
 
+      - name: Check admin map key variable
+        env:
+          BROWSER_KEY: ${{ vars.NEXT_PUBLIC_GOOGLE_MAPS_BROWSER_KEY }}
+        run: |
+          if [ -z "$BROWSER_KEY" ]; then
+            echo "::warning title=Admin map disabled::Repository variable NEXT_PUBLIC_GOOGLE_MAPS_BROWSER_KEY is empty, so the admin map will show 'Map key not configured'. Set it under Settings > Secrets and variables > Actions > Variables."
+          fi
+
       - name: Build and publish admin image
         uses: docker/build-push-action@v6
         with:
