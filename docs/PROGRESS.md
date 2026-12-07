@@ -1,5 +1,13 @@
 # ROADAID — BUILD PROGRESS TRACKER
 
+## Map route fallback and session-expiry fix — 7 Dec 2026
+
+- Cause of the straight pickup line: on the Render test API, Google's Routes API call fails, so `/maps/route` falls back to a straight line between the two points (`source: STRAIGHT_LINE`). Place search returning nothing and pins showing "Dropped pin" point the same way: the Routes and Geocoding APIs are not enabled or not allowed for the deployed `GOOGLE_MAPS_SERVER_KEY`. Code cannot draw roads without them.
+- API: the route response now says why it fell back (`fallbackReason`: `MAPS_KEY_MISSING`, `GOOGLE_<status>` or `GOOGLE_UNREACHABLE`), and Google's refusal for routes, ETAs and reverse geocoding is logged at most once per 10 minutes per API, without the key.
+- App (provider job map and customer tracking map): a straight-line fallback is drawn as a thin dotted "direct line" instead of a solid line that looks like a road. The app asks for a road route again every 45 s and switches to the solid road route as soon as one arrives.
+- App sign-in: a signed-in request refused with 401 now refreshes using the refresh token in secure storage even if the in-memory session is empty. When there is nothing to refresh with, it reports "Your session has expired", so the screen signs out instead of showing "JWT token verification failed or expired" (seen on the customer phone during the device test).
+- Verification: API maps tests PASS (9/9, one new) and lint PASS; mobile typecheck and lint PASS. On the phones against Render: quote and request after the fix, offer, accept, and the dotted line on the provider's active job. The road route itself is not verified: it needs the Google key fix and an API redeploy.
+
 ## PIN sign-in to cut SMS cost — 7 Dec 2026
 
 - Client decision: the SMS code is used to sign up, to sign in on a new phone and to reset a forgotten PIN. After that, a 6-digit PIN signs in on that phone.

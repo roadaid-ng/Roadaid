@@ -5,7 +5,7 @@ import MapView, { Marker, Polyline } from "react-native-maps";
 import { History, MapPin, Phone, Share2, Star } from "lucide-react-native";
 import { PickupPin } from "../PickupPin";
 import ResponderMarker, { distanceMeters } from "../ResponderMarker";
-import { fitRoute } from "../mapFit";
+import { fitRoute, ROUTE_RETRY_MS, type RouteResponse } from "../mapFit";
 import { Button, Link, Notice, SecondaryButton } from "../ui";
 import { BOTTOM_INSET, colors } from "../ui/theme";
 import { money, PICKUP_REACHED_M, serviceLabel, servicePresentation } from "./helpers";
@@ -40,6 +40,9 @@ export function CustomerActiveMap({ request, position, ageSeconds, busy, error, 
   const hasFittedRoute = useRef(false);
   const [mapReady, setMapReady] = useState(false);
   const [route, setRoute] = useState<Array<{ latitude: number; longitude: number }>>([]);
+  // False while the server could only give a straight line (no road route yet): drawn dashed and retried.
+  const [routeOnRoads, setRouteOnRoads] = useState(false);
+  const [routeAttempt, setRouteAttempt] = useState(0);
   const [detailsExpanded, setDetailsExpanded] = useState(false);
   const presentation = servicePresentation(request.serviceType);
   const pickup = { latitude: request.pickupLat || 9.0765, longitude: request.pickupLng || 7.3986 };
@@ -64,14 +67,23 @@ export function CustomerActiveMap({ request, position, ageSeconds, busy, error, 
   useEffect(() => {
     if (!provider) { setRoute([]); return; }
     let active = true;
-    void apiRequest<{ points: Array<{ lat: number; lng: number }> }>("/maps/route", { method: "POST", body: JSON.stringify({ origin: { lat: provider.latitude, lng: provider.longitude }, destination: { lat: pickup.latitude, lng: pickup.longitude } }) }, token)
+    let retry: ReturnType<typeof setTimeout> | undefined;
+    const straight = () => {
+      setRouteOnRoads(false);
+      retry = setTimeout(() => setRouteAttempt((value) => value + 1), ROUTE_RETRY_MS);
+    };
+    void apiRequest<RouteResponse>("/maps/route", { method: "POST", body: JSON.stringify({ origin: { lat: provider.latitude, lng: provider.longitude }, destination: { lat: pickup.latitude, lng: pickup.longitude } }) }, token)
       .then((value) => {
         if (!active) return;
-        const points = value.points.map((item) => ({ latitude: item.lat, longitude: item.lng }));
-        setRoute(points);
-      }).catch(() => setRoute([provider, pickup]));
-    return () => { active = false; };
-  }, [routeOriginKey, request.id, token]);
+        setRoute(value.points.map((item) => ({ latitude: item.lat, longitude: item.lng })));
+        if (value.source === "STRAIGHT_LINE") straight(); else setRouteOnRoads(true);
+      }).catch(() => {
+        if (!active) return;
+        setRoute([provider, pickup]);
+        straight();
+      });
+    return () => { active = false; if (retry) clearTimeout(retry); };
+  }, [routeOriginKey, request.id, token, routeAttempt]);
   const vehicle = request.provider?.providerProfile;
   return (
     <SafeAreaProvider style={{ flex: 1 }}>
@@ -80,7 +92,7 @@ export function CustomerActiveMap({ request, position, ageSeconds, busy, error, 
         <MapView userInterfaceStyle="light" ref={mapRef} style={StyleSheet.absoluteFill} initialRegion={{ ...center, latitudeDelta: 0.04, longitudeDelta: 0.04 }} loadingEnabled loadingBackgroundColor={colors.mapBackground} loadingIndicatorColor={colors.amberDeep} showsCompass={false} toolbarEnabled={false} onMapReady={() => setMapReady(true)}>
           {provider && distanceMeters(provider, pickup) < PICKUP_REACHED_M ? null : <Marker coordinate={pickup} title="Pickup" anchor={{ x: 0.5, y: 0.5 }}><PickupPin /></Marker>}
           {provider ? <ResponderMarker coordinate={provider} heading={position?.heading} speed={position?.speed} serviceType={request.serviceType} title={presentation.role} /> : null}
-          {route.length > 1 ? <Polyline coordinates={route} strokeColor={colors.ink} strokeWidth={5} /> : null}
+          {route.length > 1 ? <Polyline coordinates={route} strokeColor={colors.ink} strokeWidth={routeOnRoads ? 5 : 3} lineDashPattern={routeOnRoads ? undefined : [10, 8]} /> : null}
         </MapView>
         <SafeAreaView style={m.mapChrome} edges={["top", "right", "left"]} pointerEvents="box-none">
           <View style={m.floatingBar}>

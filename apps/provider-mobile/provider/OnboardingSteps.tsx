@@ -5,6 +5,7 @@ import { ServiceType } from "@roadaid/shared";
 import { Button, Field, Link, mutedText, Notice, Summary } from "../ui";
 import { colors } from "../ui/theme";
 import { Choice } from "./Choice";
+import { SERVICE_NAMES } from "./helpers";
 import { pageStyles as p, Screen } from "./PageShell";
 import type { Profile, ProfileForm, Step } from "./types";
 
@@ -90,11 +91,11 @@ export function ReviewStep({ profile, form, services, busy, onSubmit, onStep }: 
       intro="Confirm your application before submitting."
     >
       <Summary label="Response vehicle" value={`${form.vehicleMake} ${form.vehicleModel} · ${form.vehiclePlate}`} />
-      <Summary label="Services" value={services.join(", ")} />
+      <Summary label="Services" value={services.map((item) => SERVICE_NAMES[item] ?? item).join(", ")} />
       <Summary label="Documents" value={`${profile?.documents.length ?? 0} uploaded`} />
       <Notice
         title="What happens next"
-        body="Operations reviews each document and service separately. You cannot go online until your profile and at least one service are approved."
+        body="Operations checks your documents, equipment and location, and may call you. If a document needs a new upload we will send you a message. You can go online once you are approved."
       />
       <Button label="Submit for review" onPress={onSubmit} busy={busy} />
       <Link label="Check documents" onPress={() => onStep("documents")} />

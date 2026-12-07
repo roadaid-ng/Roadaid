@@ -26,6 +26,22 @@ describe('MapsService', () => {
     expect(route.points).toHaveLength(2);
   });
 
+  it('says why the route is a straight line when Google refuses, and logs it without the key', async () => {
+    process.env.GOOGLE_MAPS_SERVER_KEY = 'secret-test-key';
+    jest.spyOn(global, 'fetch').mockResolvedValueOnce({
+      ok: false,
+      status: 403,
+      json: async () => ({ error: { status: 'PERMISSION_DENIED', message: 'Routes API has not been used in project 123 or it is disabled.' } }),
+    } as Response);
+    const service = new MapsService();
+    const warn = jest.spyOn((service as unknown as { logger: { warn: (m: string) => void } }).logger, 'warn').mockImplementation(() => undefined);
+    const route = await service.route({ lat: 9.0765, lng: 7.3986 }, { lat: 9.0865, lng: 7.3986 });
+    expect(route).toMatchObject({ source: 'STRAIGHT_LINE', fallbackReason: 'GOOGLE_PERMISSION_DENIED' });
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining('Routes API has not been used'));
+    expect(warn.mock.calls[0][0]).not.toContain('secret-test-key');
+    jest.restoreAllMocks();
+  });
+
   it('ranks with road travel times from the Routes matrix and caches them for a minute', async () => {
     process.env.GOOGLE_MAPS_SERVER_KEY = 'test-key';
     const fetchMock = jest.spyOn(global, 'fetch').mockResolvedValueOnce({

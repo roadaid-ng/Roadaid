@@ -86,3 +86,42 @@ Record: date/time in `Africa/Lagos`, provider device model/Android or iOS versio
 ## Evidence
 
 Attach screenshots for offer 1, fallback offer 2, customer assignment, admin timeline and final completion. Save API event rows and the SQL uniqueness assertions with the test report.
+
+## PIN sign-in, redesign and 15 L limit — 7 Dec 2026 (Africa/Lagos)
+
+Build: existing EAS development client (co.roadaid.provider 1.0.0) with JS from commit 51402ad + local fixes, served by Metro over USB. API: Render test API (`roadaid-test-api.onrender.com`, fixed test OTP). Devices: Infinix X665B (Android 11) as customer +2348200000101; Samsung SM-A315F (Android 12) as new provider +2348200000103.
+
+| Check | Result |
+|---|---|
+| First sign-in: SMS code → "Create your PIN" | PASS |
+| Weak PIN (111111) refused with "Choose a PIN that is harder to guess" | PASS |
+| PIN saved, app opens customer home | PASS |
+| Sign out → "Welcome back" PIN screen with remembered number (no SMS) | PASS |
+| Wrong PIN → "Wrong PIN. 4 tries left.", box cleared | PASS |
+| Right PIN → customer home, no SMS | PASS |
+| Home redesign: Abuja map, pickup card, service rows with live prices (₦1,310/L + ₦2,800; ₦22,000 incl. 5 km then ₦700/km; ₦12,000) | PASS |
+| Fuel details: stepper, 5/10/15 shortcuts, + disabled at 15 L, live total (15 L = ₦22,450) | PASS |
+| New provider: SMS code → PIN → onboarding 1/4 → services → documents (new optional equipment photo) → submit | PASS |
+| Under-review screen shows "Being checked" document state | PASS |
+| OTP submitted twice on fast entry ("code already used" shown over the PIN screen) | FAIL → fixed (one sign-in request at a time), re-tested PASS |
+| Sign-out dialog said "You'll need a new secure code" | Fixed wording ("sign back in on this phone with your PIN") |
+| Provider review summary showed raw "FUEL" and old "reviewed separately" text | Fixed wording |
+| Admin "Ask for new upload" → provider push + re-upload card | Not tested (admin approved directly) |
+| Admin approval → app switches to approved provider map by itself; "You are approved" in app notifications | PASS (push delivery to the notification bar not confirmed) |
+| Go online: location permission, "ONLINE · Ready for offers", provider marker in Durumi, GPS ±19 m | PASS (first tap only asked for permission and stayed offline with no visible message; second tap went online) |
+| Server rejects 16 L (`We can deliver at most 15 litres per request.`) | PASS |
+| 10 L petrol request (API, test customer +2348200000104) priced ₦15,900 = 10 × ₦1,310 + ₦2,800 | PASS |
+| Redesigned offer card: countdown + bar, "10 L petrol", 2.5 km / ~6 min, Customer pays ₦15,900, RoadAid fee −₦560, You earn ₦15,340, cash note | PASS |
+| Accept → active job card (code, Collect ₦15,900 cash, call button, Start driving) | PASS (pickup line drawn straight, not along roads) |
+| Customer cancel → provider sees "Job cancelled", stays online | PASS |
+
+### Retest after the map and sign-in fixes — 7 Dec 2026, 18:36–18:46
+
+| Check | Result |
+|---|---|
+| Go online | PASS (one tap this time; "Fix background location" still offered) |
+| Customer "Calculate exact price" showed "JWT token verification failed or expired" | FAIL → fixed in the app's API client (refresh from stored token, else sign out), re-tested PASS after signing in by PIN |
+| Customer fuel request from the Infinix app (5 L petrol, ₦9,350) → offer on the Samsung (RoadAid fee −₦560, You earn ₦8,790) → accept | PASS (RA-20261207-C91325; customer sees "on the way", 1 MIN, live location, pickup PIN 4 digits) |
+| Cancel from the customer app | PASS |
+| Pickup 2.8 km away (API request RA-20261207-EB694C) → accept → active job map | Dotted "direct line" shown, as intended while Render's `/maps/route` returns `STRAIGHT_LINE`. Road route NOT verified: needs the Routes API enabled for the server key |
+

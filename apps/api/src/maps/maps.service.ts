@@ -1,4 +1,4 @@
-import { BadGatewayException, BadRequestException, Injectable, ServiceUnavailableException } from '@nestjs/common';
+import { BadGatewayException, BadRequestException, Injectable, Logger, ServiceUnavailableException } from '@nestjs/common';
 import { ABUJA_CENTER, ABUJA_SERVICE_AREA, ABUJA_SERVICE_AREA_ERROR, isWithinAbujaServiceArea } from '@roadaid/shared';
 
 type Coordinate = { lat: number; lng: number };
@@ -7,6 +7,8 @@ type Coordinate = { lat: number; lng: number };
 export class MapsService {
   private readonly key = process.env.GOOGLE_MAPS_SERVER_KEY;
   private readonly etaCache = new Map<string, { seconds: number; at: number }>();
+  private readonly logger = new Logger(MapsService.name);
+  private readonly lastFailureLog = new Map<string, number>();
 
   /**
    * Road travel time in seconds from each origin to the destination (Routes API computeRouteMatrix, SPEC §7).
@@ -38,7 +40,10 @@ export class MapsService {
         }),
         signal: AbortSignal.timeout(timeoutMs),
       });
-      if (!response.ok) return result;
+      if (!response.ok) {
+        await this.logGoogleFailure('Routes API (route matrix)', response);
+        return result;
+      }
       const elements = await response.json() as Array<{ originIndex?: number; duration?: string; condition?: string }>;
       for (const element of Array.isArray(elements) ? elements : []) {
         const item = missing[element.originIndex ?? 0];
@@ -51,8 +56,9 @@ export class MapsService {
       if (this.etaCache.size > 5_000) {
         for (const [key, value] of this.etaCache) if (now - value.at >= 60_000) this.etaCache.delete(key);
       }
-    } catch {
+    } catch (error) {
       // Timeouts and network errors fall back to the straight-line estimate.
+      this.logFailure('Routes API (route matrix)', (error as Error).message);
     }
     return result;
   }
@@ -128,7 +134,8 @@ export class MapsService {
     url.searchParams.set('key', key);
     url.searchParams.set('region', 'ng');
     const response = await fetch(url, { signal: AbortSignal.timeout(5_000) });
-    const json = await this.readJson(response) as { results?: Array<{ formatted_address?: string; place_id?: string }> };
+    const json = await this.readJson(response) as { status?: string; error_message?: string; results?: Array<{ formatted_address?: string; place_id?: string }> };
+    if (json.status && json.status !== 'OK' && json.status !== 'ZERO_RESULTS') this.logFailure('Geocoding API', `${json.status}: ${json.error_message ?? ''}`);
     const first = json.results?.[0];
     return { lat: location.lat, lng: location.lng, address: first?.formatted_address ?? 'Dropped pin', placeId: first?.place_id ?? null };
   }
@@ -136,8 +143,12 @@ export class MapsService {
   async route(origin: Coordinate, destination: Coordinate) {
     this.validateCoordinate(origin, 'origin');
     this.validateCoordinate(destination, 'destination');
-    const fallback = { distanceMeters: this.haversine(origin, destination), durationSeconds: null, points: [origin, destination], source: 'STRAIGHT_LINE' };
-    if (!this.key) return fallback;
+    const straight = (fallbackReason: string) => ({ distanceMeters: this.haversine(origin, destination), durationSeconds: null, points: [origin, destination], source: 'STRAIGHT_LINE', fallbackReason });
+    const fallback = straight('NO_ROUTE');
+    if (!this.key) {
+      this.logFailure('Routes API (directions)', 'GOOGLE_MAPS_SERVER_KEY is not set');
+      return straight('MAPS_KEY_MISSING');
+    }
     try {
       const response = await fetch('https://routes.googleapis.com/directions/v2:computeRoutes', {
         method: 'POST',
@@ -154,7 +165,10 @@ export class MapsService {
         }),
         signal: AbortSignal.timeout(6_000),
       });
-      if (!response.ok) return fallback;
+      if (!response.ok) {
+        const reason = await this.logGoogleFailure('Routes API (directions)', response);
+        return straight(reason);
+      }
       const json = await response.json() as { routes?: Array<{ distanceMeters?: number; duration?: string; polyline?: { encodedPolyline?: string } }> };
       const route = json.routes?.[0];
       if (!route) return fallback;
@@ -164,9 +178,30 @@ export class MapsService {
         points: route.polyline?.encodedPolyline ? this.decodePolyline(route.polyline.encodedPolyline) : fallback.points,
         source: 'GOOGLE_ROUTES',
       };
-    } catch {
-      return fallback;
+    } catch (error) {
+      this.logFailure('Routes API (directions)', (error as Error).message);
+      return straight('GOOGLE_UNREACHABLE');
     }
+  }
+
+  /** Reads Google's error body, logs why the call was refused, and returns a short reason code for the client. */
+  private async logGoogleFailure(api: string, response: Response) {
+    const body = await response.json().catch(() => ({})) as { error?: { status?: string; message?: string } };
+    const status = body.error?.status ?? `HTTP_${response.status}`;
+    this.logFailure(api, `${response.status} ${status}: ${body.error?.message ?? ''}`);
+    return `GOOGLE_${status}`;
+  }
+
+  /**
+   * Google failures fall back silently for the user (straight line, straight-line ETA), so the reason has to
+   * reach the server log, or nobody notices that an API is not enabled for the key. At most once per 10 minutes
+   * per API. Never logs the key.
+   */
+  private logFailure(api: string, detail: string) {
+    const now = Date.now();
+    if (now - (this.lastFailureLog.get(api) ?? 0) < 10 * 60_000) return;
+    this.lastFailureLog.set(api, now);
+    this.logger.warn(`${api} unavailable, using fallback: ${detail.slice(0, 300)}`);
   }
 
   private requireKey() {

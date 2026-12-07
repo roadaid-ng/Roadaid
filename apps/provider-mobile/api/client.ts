@@ -168,12 +168,18 @@ export async function request<T>(
   if (
     response.status === 401 &&
     canRefresh &&
-    currentSession?.refreshToken &&
-    path !== "/auth/refresh"
+    path !== "/auth/refresh" &&
+    // The in-memory session can be empty while the screens still hold a token (a reload of this module,
+    // or the background task): fall back to the refresh token in secure storage.
+    (currentSession?.refreshToken || (await SecureStore.getItemAsync(REFRESH_TOKEN_KEY)))
   ) {
     const refreshed = await refreshSession();
     return request<T>(path, options, refreshed.accessToken, false);
   }
+  // A signed-in call was refused and there is nothing to refresh with (the session was cleared elsewhere):
+  // say the session expired, so the screens sign out instead of showing the raw token error.
+  if (response.status === 401 && canRefresh && accessToken && path !== "/auth/refresh")
+    throw new ApiError("Your session has expired. Please sign in again.", "SESSION_EXPIRED");
   const data = await response.json().catch(() => ({}));
   if (!response.ok)
     throw new ApiError(

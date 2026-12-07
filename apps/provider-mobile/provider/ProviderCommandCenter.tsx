@@ -4,7 +4,7 @@ import { SafeAreaProvider, SafeAreaView } from "react-native-safe-area-context";
 import MapView, { Marker, Polyline } from "react-native-maps";
 import { Crosshair, UserRound } from "lucide-react-native";
 import { request } from "../api/client";
-import { aspectLatitudeDelta, fitRoute } from "../mapFit";
+import { aspectLatitudeDelta, fitRoute, ROUTE_RETRY_MS, type RouteResponse } from "../mapFit";
 import { PickupPin } from "../PickupPin";
 import ResponderMarker from "../ResponderMarker";
 import { Notice } from "../ui";
@@ -45,6 +45,9 @@ export function ProviderCommandCenter({ serviceType, jobNotice, onDismissJobNoti
   const hasFittedRoute = useRef(false);
   const [mapReady, setMapReady] = useState(false);
   const [route, setRoute] = useState<Array<{ latitude: number; longitude: number }>>([]);
+  // False while the server could only give a straight line (no road route yet): drawn dashed and retried.
+  const [routeOnRoads, setRouteOnRoads] = useState(false);
+  const [routeAttempt, setRouteAttempt] = useState(0);
   const [jobDetailsExpanded, setJobDetailsExpanded] = useState(false);
   const { height: windowHeight } = useWindowDimensions();
   const sheetHeight = useRef(Math.round(windowHeight * 0.5));
@@ -86,15 +89,24 @@ export function ProviderCommandCenter({ serviceType, jobNotice, onDismissJobNoti
   useEffect(() => {
     if (!point || !pickup) { setRoute([]); return; }
     let active = true;
-    void request<{ points: Array<{ lat: number; lng: number }> }>("/maps/route", { method: "POST", body: JSON.stringify({ origin: { lat: point.latitude, lng: point.longitude }, destination: { lat: pickup.latitude, lng: pickup.longitude } }) }, token)
+    let retry: ReturnType<typeof setTimeout> | undefined;
+    const straight = () => {
+      setRouteOnRoads(false);
+      retry = setTimeout(() => setRouteAttempt((value) => value + 1), ROUTE_RETRY_MS);
+    };
+    void request<RouteResponse>("/maps/route", { method: "POST", body: JSON.stringify({ origin: { lat: point.latitude, lng: point.longitude }, destination: { lat: pickup.latitude, lng: pickup.longitude } }) }, token)
       .then((value) => {
         if (!active) return;
-        const points = value.points.map((item) => ({ latitude: item.lat, longitude: item.lng }));
-        setRoute(points);
+        setRoute(value.points.map((item) => ({ latitude: item.lat, longitude: item.lng })));
+        if (value.source === "STRAIGHT_LINE") straight(); else setRouteOnRoads(true);
       })
-      .catch(() => setRoute([point, pickup]));
-    return () => { active = false; };
-  }, [job?.id, routeOriginKey, pickup?.latitude, pickup?.longitude, token]);
+      .catch(() => {
+        if (!active) return;
+        setRoute([point, pickup]);
+        straight();
+      });
+    return () => { active = false; if (retry) clearTimeout(retry); };
+  }, [job?.id, routeOriginKey, pickup?.latitude, pickup?.longitude, token, routeAttempt]);
   // Without a job there is no route to fit, so follow the provider's first GPS fix instead of the default view.
   const hasCenteredOnPoint = useRef(false);
   // When a job ends (completed, cancelled or returned), go back to following the provider.
@@ -126,7 +138,7 @@ export function ProviderCommandCenter({ serviceType, jobNotice, onDismissJobNoti
           {point ? <ResponderMarker coordinate={point} serviceType={serviceType} title="Your live position" /> : null}
           {pickup ?? offerPickup ? <Marker coordinate={(pickup ?? offerPickup)!} title="Customer pickup" anchor={{ x: 0.5, y: 0.5 }}><PickupPin /></Marker> : null}
           {offerPickup && point ? <Polyline coordinates={[point, offerPickup]} strokeColor={colors.ink} strokeWidth={2} lineDashPattern={[6, 6]} /> : null}
-          {route.length > 1 ? <Polyline coordinates={route} strokeColor={colors.ink} strokeWidth={5} /> : null}
+          {route.length > 1 ? <Polyline coordinates={route} strokeColor={colors.ink} strokeWidth={routeOnRoads ? 5 : 3} lineDashPattern={routeOnRoads ? undefined : [10, 8]} /> : null}
         </MapView>
         <SafeAreaView style={s.providerMapTop} edges={["top", "right", "left"]} pointerEvents="box-none">
           <View style={s.providerTopBar}>

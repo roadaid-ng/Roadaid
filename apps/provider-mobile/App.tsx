@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import { ActivityIndicator, AppState, BackHandler, Linking, Platform, StatusBar, View } from "react-native";
 import Constants from "expo-constants";
 import { File } from "expo-file-system";
@@ -62,6 +62,9 @@ function RoadAidApp({ onSessionRestored }: { onSessionRestored: () => void }) {
   const [trusted, setTrusted] = useState<TrustedDevice>();
   const [pendingAuth, setPendingAuth] = useState<AuthSession>();
   const [resettingPin, setResettingPin] = useState(false);
+  // One sign-in request at a time: auto-submit on the sixth digit can fire twice when digits arrive
+  // quickly (SMS autofill, paste), and a second OTP submit would fail with "code already used".
+  const signingIn = useRef(false);
   const approved = profile?.onboardingStatus === OnboardingStatus.APPROVED;
   const jobs = useProviderJobs({ token, approved, act, setError, onCashCollected: () => account.refreshWallet() });
   const account = useProviderAccount({ token, approved, isProvider: role === Role.PROVIDER, showAccount: showProviderAccount, jobStatus: jobs.job?.status, act, setError });
@@ -185,8 +188,9 @@ function RoadAidApp({ onSessionRestored }: { onSessionRestored: () => void }) {
     });
   }
   async function verify(entered = code) {
-    if (busy) return;
-    await act(async () => {
+    if (busy || signingIn.current) return;
+    signingIn.current = true;
+    try { await act(async () => {
       const auth = await request<AuthSession>("/auth/otp/verify", {
         method: "POST",
         body: JSON.stringify({ phone, code: entered }),
@@ -200,7 +204,7 @@ function RoadAidApp({ onSessionRestored }: { onSessionRestored: () => void }) {
       // First sign-in, or "Forgot PIN": choose a PIN before going in, so later sign-ins skip the SMS.
       setPendingAuth(auth);
       setStep("pinCreate");
-    });
+    }); } finally { signingIn.current = false; }
   }
   async function rememberDevice(auth: AuthSession) {
     if (!auth.deviceKey) return;
@@ -220,9 +224,10 @@ function RoadAidApp({ onSessionRestored }: { onSessionRestored: () => void }) {
     });
   }
   async function signInWithPin(pin: string) {
-    if (!trusted) return false;
+    if (!trusted || signingIn.current) return false;
+    signingIn.current = true;
     let signedIn = false;
-    await act(async () => {
+    try { await act(async () => {
       let auth: AuthSession;
       try {
         auth = await request<AuthSession>("/auth/pin/login", {
@@ -242,7 +247,7 @@ function RoadAidApp({ onSessionRestored }: { onSessionRestored: () => void }) {
       setIntent(chosen);
       await finishSignIn(auth, chosen);
       signedIn = true;
-    });
+    }); } finally { signingIn.current = false; }
     return signedIn;
   }
   function forgotPin() {

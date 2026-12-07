@@ -42,7 +42,7 @@ export const money = (kobo: number) =>
   `₦${Math.trunc(kobo / 100).toLocaleString("en-NG")}`;
 
 export function confirmSignOut(onSignOut: () => void) {
-  showDialog("Sign out of RoadAid?", "You’ll need a new secure code to sign in again.", [
+  showDialog("Sign out of RoadAid?", "You can sign back in on this phone with your PIN.", [
     { text: "Cancel", style: "cancel" },
     { text: "Sign out", style: "destructive", onPress: onSignOut },
   ]);

@@ -3,6 +3,11 @@ import type MapView from "react-native-maps";
 
 type Point = { latitude: number; longitude: number };
 
+/** What POST /maps/route returns. STRAIGHT_LINE means the server could not get a road route from Google. */
+export type RouteResponse = { points: Array<{ lat: number; lng: number }>; source?: "GOOGLE_ROUTES" | "STRAIGHT_LINE"; fallbackReason?: string };
+/** How often to ask again for a road route while only a straight line is available. */
+export const ROUTE_RETRY_MS = 45_000;
+
 // Never zoom closer than about 700 m across: at street level GPS jitter makes markers look detached from the route.
 const MIN_SPAN = 0.0065;
 // Height of the floating top bar (status bar plus trip or status card) that also covers the map.
