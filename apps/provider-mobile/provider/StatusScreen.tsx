@@ -2,7 +2,7 @@ import React from "react";
 import { Text, View } from "react-native";
 import { OnboardingStatus } from "@roadaid/shared";
 import { Button, Link, Notice, noticeStyles, Summary } from "../ui";
-import { DOCUMENT_NAMES, onboardingMessage, readable, SERVICE_NAMES } from "./helpers";
+import { DOCUMENT_NAMES, jobStatusLabel, onboardingMessage, readable, SERVICE_NAMES } from "./helpers";
 import { pageStyles as p, Screen } from "./PageShell";
 import type { Job, Offer, Profile, TrackingState } from "./types";
 
@@ -65,7 +65,7 @@ export function StatusScreen({ profile, account, earnings, trackingState, job, o
                 Roadside contact:{" "}
                 {job.beneficiaryName ?? job.customer?.fullName ?? job.customer?.phone ?? "RoadAid customer"}
               </Text>
-              <Summary label="Job status" value={job.status || "SYNCING"} />
+              <Summary label="Job status" value={jobStatusLabel(job.status)} />
               {job.status === "ASSIGNED" && <Button label="Start driving" onPress={() => onProgress("EN_ROUTE")} busy={busy} />}
               {job.status === "EN_ROUTE" && <Button label="Mark arrived" onPress={() => onProgress("ARRIVED")} busy={busy} />}
               {job.status === "ARRIVED" && <Button label="Start service" onPress={() => onProgress("IN_PROGRESS")} busy={busy} />}
@@ -122,7 +122,7 @@ export function StatusScreen({ profile, account, earnings, trackingState, job, o
       {profile?.documents.map((item) => (
         <Summary
           key={item.id}
-          label={DOCUMENT_NAMES[item.docType] ?? item.docType.replaceAll("_", " ")}
+          label={DOCUMENT_NAMES[item.docType] ?? readable(item.docType)}
           value={item.status === "REJECTED" ? "New upload needed" : item.status === "APPROVED" ? "Accepted" : "Being checked"}
         />
       ))}

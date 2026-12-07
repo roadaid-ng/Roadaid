@@ -5,6 +5,11 @@ export const SERVICE_NAMES: Record<string, string> = { FUEL: "Fuel delivery", TO
 export const readable = (value: string) => value.charAt(0) + value.slice(1).toLowerCase().replaceAll("_", " ");
 /** Whole naira from integer kobo, formatted as NGN currency. */
 export const money = (kobo: number) => new Intl.NumberFormat("en-NG", { style: "currency", currency: "NGN", maximumFractionDigits: 0 }).format(Math.trunc(kobo / 100));
+const JOB_STATUS_LABELS: Record<string, string> = {
+  ASSIGNED: "Accepted", EN_ROUTE: "Driving to pickup", ARRIVED: "At the pickup", IN_PROGRESS: "Service in progress", COMPLETED: "Completed", CANCELLED: "Cancelled",
+};
+/** The provider's view of a job status ("EN_ROUTE" → "Driving to pickup"). */
+export const jobStatusLabel = (value?: string) => (value ? JOB_STATUS_LABELS[value] ?? readable(value) : "Updating…");
 export const isOnline = (availability?: string) => ["ONLINE", "RESERVED", "BUSY"].includes(availability || "");
 
 export function normalizeJob(value: unknown): Job | null {

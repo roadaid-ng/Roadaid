@@ -3,6 +3,7 @@ import { AppState, Linking, Share } from "react-native";
 import { io } from "socket.io-client";
 import { API } from "../api/config";
 import { showDialog } from "../Dialog";
+import { statusLabel } from "./helpers";
 import type { ApiRequest, ProviderPosition, RoadRequest } from "./types";
 
 /**
@@ -112,7 +113,7 @@ export function useCustomerRequests({ token, request, connectRealtime, act, setE
     const statusUrl = item.shareToken ? `${API}/public/requests/${item.shareToken}` : undefined;
     await Share.share({
       title: `RoadAid ${item.code}`,
-      message: [`Track my RoadAid request ${item.code}.`, `Status: ${item.status.replaceAll("_", " ")}.`, item.pickupAddress, statusUrl].filter(Boolean).join("\n"),
+      message: [`Track my RoadAid request ${item.code}.`, `Status: ${statusLabel(item.status)}.`, item.pickupAddress, statusUrl].filter(Boolean).join("\n"),
       url: statusUrl,
     });
   }

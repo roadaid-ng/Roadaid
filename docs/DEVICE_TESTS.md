@@ -129,4 +129,5 @@ Build: existing EAS development client (co.roadaid.provider 1.0.0) with JS from 
 | Pickup 2.8 km away (RA-20261207-38EF7F) → accept → solid road route along Nnamdi Azikiwe Expy into Garki on the provider map | PASS (customer map for that job not checked: request made from the API test account) |
 | Provider "Job cancelled" note (RA-20261207-D69140): spaced from the go-online card, gone by itself after 15 s | PASS |
 | No provider online → customer sees "No responder accepted your request" with Search again and Cancel request (RA-20261207-4A7EC3); Cancel request works | PASS ("Search again" not tried: endpoint not yet on Render) |
+| Provider job panel shows "Accepted", then "Driving to pickup" after Start driving, instead of ASSIGNED / EN_ROUTE (RA-20261207-62F809); road route drawn from Durumi to Jabi | PASS |
 

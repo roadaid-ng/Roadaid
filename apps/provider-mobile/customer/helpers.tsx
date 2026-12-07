@@ -35,7 +35,7 @@ const STATUS_LABELS: Record<string, string> = {
 };
 export const PAYMENT_LABELS: Record<string, string> = { NONE: "Not paid yet", PENDING: "Payment pending", PAID: "Paid", FAILED: "Payment failed", REFUNDED: "Refunded" };
 export const serviceLabel = (value: string) => SERVICE_LABELS[value] ?? value;
-export const statusLabel = (value: string) => STATUS_LABELS[value] ?? value.replaceAll("_", " ");
+export const statusLabel = (value: string) => STATUS_LABELS[value] ?? value.charAt(0) + value.slice(1).toLowerCase().replaceAll("_", " ");
 
 /** Whole naira from integer kobo. */
 export const money = (kobo: number) =>

@@ -4,7 +4,7 @@ import { Clock3, MapPin, Navigation, Phone, Power } from "lucide-react-native";
 import { showDialog } from "../Dialog";
 import { Button, Field, Link, Notice, SecondaryButton, Summary } from "../ui";
 import { colors } from "../ui/theme";
-import { isOnline, money, SERVICE_NAMES } from "./helpers";
+import { isOnline, jobStatusLabel, money, SERVICE_NAMES } from "./helpers";
 import type { Job, MapPoint, Offer, TrackingState } from "./types";
 
 export type JobStatusAction = "EN_ROUTE" | "ARRIVED" | "IN_PROGRESS" | "COMPLETED";
@@ -27,7 +27,7 @@ export function JobPanel({ job, busy, detailsExpanded: jobDetailsExpanded, onTog
   const customerPhone = job.beneficiaryPhone || job.customer?.phone || null;
   return <>
     <View style={s.providerJobHeading}><View style={s.providerJobIcon}><Navigation color={colors.amber} size={24} /></View><View style={s.providerJobCopy}><Text style={sheetText.providerSheetTitle}>{SERVICE_NAMES[job.serviceType ?? ""] ?? "Roadside assistance"}</Text><Text style={sheetText.providerSheetIntro}>{job.pickupAddress || "Pickup details are syncing"}</Text></View></View>
-    <View style={s.jobStatusLine}><Text style={s.jobStatusText}>{(job.status || "SYNCING").replaceAll("_", " ")}</Text><Text style={s.jobPaymentText}>{job.paymentMode === "CASH" ? job.paymentStatus === "PAID" ? `Cash received · ${money(job.priceKobo ?? 0)}` : `Collect ${money(job.priceKobo ?? 0)} cash` : job.paymentStatus === "PAID" ? "Paid in RoadAid" : "Awaiting payment"}</Text></View>
+    <View style={s.jobStatusLine}><Text style={s.jobStatusText}>{jobStatusLabel(job.status)}</Text><Text style={s.jobPaymentText}>{job.paymentMode === "CASH" ? job.paymentStatus === "PAID" ? `Cash received · ${money(job.priceKobo ?? 0)}` : `Collect ${money(job.priceKobo ?? 0)} cash` : job.paymentStatus === "PAID" ? "Paid in RoadAid" : "Awaiting payment"}</Text></View>
     {customerPhone ? <View style={s.contactRow}><View style={s.contactCopy}><Text style={s.contactLabel}>Roadside contact</Text><Text style={s.contactName} numberOfLines={1}>{job.beneficiaryName ?? job.customer?.fullName ?? "RoadAid customer"}</Text></View><Pressable accessibilityRole="button" accessibilityLabel="Call customer" onPress={() => void Linking.openURL(`tel:${customerPhone}`)} style={s.contactCall}><Phone color={colors.white} size={20} /></Pressable></View> : null}
     {onShowRoute && ["ASSIGNED", "EN_ROUTE"].includes(job.status) ? <SecondaryButton label="Show pickup route on map" onPress={onShowRoute} /> : null}
     {job.status === "EN_ROUTE" ? <View style={s.pinField}><Field label="Customer pickup PIN" value={pickupPin} onChangeText={(value) => onPickupPinChange(value.replace(/\D/g, "").slice(0, 4))} keyboardType="number-pad" maxLength={4} placeholder="4 digits" /></View> : null}

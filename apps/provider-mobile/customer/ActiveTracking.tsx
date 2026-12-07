@@ -5,7 +5,7 @@ import { Phone } from "lucide-react-native";
 import { PickupPin } from "../PickupPin";
 import ResponderMarker, { distanceMeters } from "../ResponderMarker";
 import { colors } from "../ui/theme";
-import { PICKUP_REACHED_M, servicePresentation } from "./helpers";
+import { PICKUP_REACHED_M, servicePresentation, statusLabel } from "./helpers";
 import { responderStyles as r } from "./styles";
 import type { ProviderPosition, RoadRequest } from "./types";
 
@@ -73,7 +73,7 @@ export function ActiveTracking({
       </View>
       <View
         style={s.progressSegments}
-        accessibilityLabel={`Request progress: ${request.status.replaceAll("_", " ")}`}
+        accessibilityLabel={`Request progress: ${statusLabel(request.status)}`}
       >
         {REQUEST_STEPS.map((status, index) => (
           <View
@@ -85,7 +85,7 @@ export function ActiveTracking({
           />
         ))}
       </View>
-      <Text style={s.progressLabel}>{request.status.replaceAll("_", " ")}</Text>
+      <Text style={s.progressLabel}>{statusLabel(request.status)}</Text>
       <View style={s.responderRow}>
         <View style={s.responderIdentity}>
           <View style={s.responderAvatar}>{presentation.icon}</View>

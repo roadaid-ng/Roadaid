@@ -1,5 +1,12 @@
 # ROADAID — BUILD PROGRESS TRACKER
 
+## Readable status names on screen — 7 Dec 2026
+
+- The API and database keep their codes (`EN_ROUTE`, `IN_PROGRESS`, …); screens now show words.
+- Provider app: the job panel and status screen show "Accepted", "Driving to pickup", "At the pickup", "Service in progress" (`jobStatusLabel`). Customer app: the request progress label and the shared status message use the existing customer labels.
+- Admin portal: one `label()` helper (`app/admin/labels.ts`) for status pills, the live map, active requests, the request timeline (event and actor), service names, roles and the settings prompts. Payout "Requested" keeps its own wording.
+- Verification: mobile and admin-web typecheck and lint PASS. On the Samsung against Render: the job panel showed "Accepted", then "Driving to pickup" after Start driving (RA-20261207-62F809, cancelled afterwards). The admin portal wording was not checked in a browser.
+
 ## "No responder accepted" with search again — 7 Dec 2026
 
 - Client decision: when nobody accepts, the customer is told so and chooses to search again or cancel, like Uber and Bolt. The request still becomes `ESCALATED` and Operations still gets the admin alert, so an admin can still assign someone.
