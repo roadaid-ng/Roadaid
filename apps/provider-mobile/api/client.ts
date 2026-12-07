@@ -1,0 +1,155 @@
+import { fetch as expoFetch } from "expo/fetch";
+import * as SecureStore from "expo-secure-store";
+import { Role } from "@roadaid/shared";
+import { io } from "socket.io-client";
+import { API } from "./config";
+
+export type Session = { accessToken: string; refreshToken: string };
+
+export const ACCESS_TOKEN_KEY = "provider-access-token";
+export const REFRESH_TOKEN_KEY = "provider-refresh-token";
+const REQUEST_TIMEOUT_MS = 15000;
+
+let currentSession: Session | undefined;
+let refreshInFlight: Promise<Session> | undefined;
+
+/** Adopt a session restored from secure storage without writing it back. */
+export function setCurrentSession(session: Session | undefined) {
+  currentSession = session;
+}
+
+export function roleFromToken(token: string): Role | undefined {
+  try {
+    const encoded = token.split(".")[1].replace(/-/g, "+").replace(/_/g, "/");
+    return JSON.parse(atob(encoded.padEnd(Math.ceil(encoded.length / 4) * 4, "="))).role as Role;
+  } catch {
+    return undefined;
+  }
+}
+
+export async function saveSession(session: Session) {
+  currentSession = session;
+  await Promise.all([
+    SecureStore.setItemAsync(ACCESS_TOKEN_KEY, session.accessToken),
+    SecureStore.setItemAsync(REFRESH_TOKEN_KEY, session.refreshToken),
+  ]);
+}
+
+export async function clearSession() {
+  currentSession = undefined;
+  await Promise.all([
+    SecureStore.deleteItemAsync(ACCESS_TOKEN_KEY),
+    SecureStore.deleteItemAsync(REFRESH_TOKEN_KEY),
+  ]);
+}
+
+async function fetchWithTimeout(url: string, options: RequestInit) {
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
+  try {
+    return await expoFetch(url, { ...options, signal: controller.signal });
+  } catch (error) {
+    if (error instanceof Error && error.name === "AbortError") {
+      throw new Error(
+        "The request timed out. Check your connection and try again.",
+      );
+    }
+    // Never show raw transport errors (e.g. java.net.ConnectException) to users.
+    throw new Error("RoadAid can't be reached right now. Check your internet connection and try again.");
+  } finally {
+    clearTimeout(timeout);
+  }
+}
+
+export async function refreshSession(): Promise<Session> {
+  // The background location task can run without the React tree having restored the session,
+  // and the foreground may already have rotated the refresh token: always use the stored pair.
+  const [storedAccess, storedRefresh] = await Promise.all([
+    SecureStore.getItemAsync(ACCESS_TOKEN_KEY),
+    SecureStore.getItemAsync(REFRESH_TOKEN_KEY),
+  ]);
+  if (storedRefresh && storedRefresh !== currentSession?.refreshToken)
+    currentSession = { accessToken: storedAccess ?? "", refreshToken: storedRefresh };
+  if (!currentSession?.refreshToken)
+    throw new Error("Your session has expired. Please sign in again.");
+  if (!refreshInFlight) {
+    refreshInFlight = (async () => {
+      const response = await fetchWithTimeout(`${API}/auth/refresh`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ refreshToken: currentSession?.refreshToken }),
+      });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok || !data.accessToken || !data.refreshToken) {
+        await clearSession();
+        throw new Error("Your session has expired. Please sign in again.");
+      }
+      const session = data as Session;
+      await saveSession(session);
+      return session;
+    })().finally(() => {
+      refreshInFlight = undefined;
+    });
+  }
+  return refreshInFlight;
+}
+
+/**
+ * Realtime connection whose credentials are read on every (re)connect, so a socket that drops after
+ * the 15-minute access token expires comes back authenticated instead of silently anonymous.
+ */
+export function connectRealtime(fallbackToken: string) {
+  const socket = io(API.replace(/\/v1$/, ""), {
+    auth: (callback) => callback({ token: currentSession?.accessToken || fallbackToken }),
+    transports: ["websocket", "polling"],
+  });
+  socket.on("disconnect", (reason) => {
+    if (reason !== "io server disconnect") return;
+    // The API drops sockets with an expired token; refresh once, then reconnect after a short pause.
+    void refreshSession()
+      .then(() => setTimeout(() => socket.connect(), 1000))
+      .catch(() => undefined);
+  });
+  return socket;
+}
+
+/** An error response from the RoadAid API, keeping its machine-readable code for screens that react to it. */
+export class ApiError extends Error {
+  constructor(message: string, readonly code?: string, readonly details?: unknown) {
+    super(message);
+  }
+}
+
+export async function request<T>(
+  path: string,
+  options: RequestInit = {},
+  token?: string,
+  canRefresh = true,
+): Promise<T> {
+  const headers = new Headers(options.headers);
+  if (!(options.body instanceof FormData))
+    headers.set("Content-Type", "application/json");
+  const accessToken = token ?? currentSession?.accessToken;
+  if (accessToken) headers.set("Authorization", `Bearer ${accessToken}`);
+  const response = await fetchWithTimeout(`${API}${path}`, {
+    ...options,
+    headers,
+  });
+  if (
+    response.status === 401 &&
+    canRefresh &&
+    currentSession?.refreshToken &&
+    path !== "/auth/refresh"
+  ) {
+    const refreshed = await refreshSession();
+    return request<T>(path, options, refreshed.accessToken, false);
+  }
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok)
+    throw new ApiError(
+      data.message ?? "Please check your connection and try again.",
+      typeof data.code === "string" ? data.code : undefined,
+      data.details,
+    );
+  return data as T;
+}
