@@ -1,6 +1,5 @@
 import React, { useEffect, useRef, useState } from "react";
 import {
-  Alert,
   ActivityIndicator,
   Image,
   Keyboard,
@@ -18,6 +17,7 @@ import {
   BackHandler,
   useWindowDimensions,
 } from "react-native";
+import { DialogHost, showDialog } from "./Dialog";
 import { initialWindowMetrics, SafeAreaProvider, SafeAreaView } from "react-native-safe-area-context";
 import Constants from "expo-constants";
 import { fetch as expoFetch } from "expo/fetch";
@@ -349,6 +349,15 @@ async function request<T>(
 }
 
 export default function App() {
+  return (
+    <>
+      <RoadAidApp />
+      <DialogHost />
+    </>
+  );
+}
+
+function RoadAidApp() {
   const [step, setStep] = useState<Step>("phone");
   const [phone, setPhone] = useState("+234");
   const [code, setCode] = useState("");
@@ -1475,10 +1484,10 @@ function ProviderCommandCenter({ serviceType, jobNotice, onDismissJobNotice, poi
               {customerPhone ? <View style={s.contactRow}><View style={s.contactCopy}><Text style={s.contactLabel}>ROADSIDE CONTACT</Text><Text style={s.contactName} numberOfLines={1}>{job.beneficiaryName ?? job.customer?.fullName ?? "RoadAid customer"}</Text></View><Pressable accessibilityRole="button" accessibilityLabel="Call customer" onPress={() => void Linking.openURL(`tel:${customerPhone}`)} style={s.contactCall}><Phone color="#191D23" size={20} /></Pressable></View> : null}
               {pickup && ["ASSIGNED", "EN_ROUTE"].includes(job.status) ? <SecondaryButton label="Show pickup route on map" onPress={() => fitRoute(mapRef.current, route.length > 1 ? [...route, ...(point ? [point] : [])] : [point ?? pickup, pickup], sheetHeight.current, windowHeight)} /> : null}
               {job.status === "EN_ROUTE" ? <View style={s.pinField}><Field label="Customer pickup PIN" value={pickupPin} onChangeText={(value) => onPickupPinChange(value.replace(/\D/g, "").slice(0, 4))} keyboardType="number-pad" maxLength={4} placeholder="4 digits" /></View> : null}
-              {job.paymentMode === "CASH" && job.status === "IN_PROGRESS" && job.paymentStatus !== "PAID" ? <Button label={`Service finished · confirm ${money(job.priceKobo ?? 0)} received`} onPress={() => Alert.alert(`Received ${money(job.priceKobo ?? 0)} in cash?`, "Confirm only after the customer has paid you the full amount. RoadAid records it on the receipt and your commission balance.", [{ text: "Not yet", style: "cancel" }, { text: "Yes, received", onPress: onCollectCash }])} busy={busy} /> : null}
+              {job.paymentMode === "CASH" && job.status === "IN_PROGRESS" && job.paymentStatus !== "PAID" ? <Button label={`Service finished · confirm ${money(job.priceKobo ?? 0)} received`} onPress={() => showDialog(`Received ${money(job.priceKobo ?? 0)} in cash?`, "Confirm only after the customer has paid you the full amount. RoadAid records it on the receipt and your commission balance.", [{ text: "Not yet", style: "cancel" }, { text: "Yes, received", onPress: onCollectCash }])} busy={busy} /> : null}
               {nextAction && !(nextAction[1] === "COMPLETED" && job.paymentMode === "CASH" && job.paymentStatus !== "PAID") ? <Button label={nextAction[0]} onPress={() => onProgress(nextAction[1])} busy={busy} /> : null}
               <Pressable accessibilityRole="button" accessibilityLabel={jobDetailsExpanded ? "Hide job details" : "Show job details"} accessibilityState={{ expanded: jobDetailsExpanded }} onPress={() => setJobDetailsExpanded((value) => !value)} style={s.jobDetailsToggle}><Text style={s.jobDetailsToggleText}>{jobDetailsExpanded ? "Hide job details" : "Job details"}</Text><Text style={s.jobDetailsToggleText}>{jobDetailsExpanded ? "−" : "+"}</Text></Pressable>
-              {jobDetailsExpanded ? <>{customerPhone ? <Summary label="Contact phone" value={customerPhone} /> : null}<Link label="Cancel and return job to search" onPress={() => Alert.alert("Return this job?", "The customer will be notified and RoadAid will immediately look for another responder.", [{ text: "Keep job", style: "cancel" }, { text: "Return job", style: "destructive", onPress: onCancelJob }])} /></> : null}
+              {jobDetailsExpanded ? <>{customerPhone ? <Summary label="Contact phone" value={customerPhone} /> : null}<Link label="Cancel and return job to search" onPress={() => showDialog("Return this job?", "The customer will be notified and RoadAid will immediately look for another responder.", [{ text: "Keep job", style: "cancel" }, { text: "Return job", style: "destructive", onPress: onCancelJob }])} /></> : null}
             </> : offer ? <>
               <View style={s.offerHeading}><View style={s.offerHeadingCopy}><Text style={s.providerSheetTitle}>{SERVICE_NAMES[offer.request.serviceType] ?? "Roadside"} request</Text><Text style={s.providerSheetIntro}>{offer.request.pickupAddress}</Text></View><View style={s.offerTimer}><Clock3 color="#191D23" size={18} /><Text style={s.offerTimerText}>{secondsLeft}s</Text></View></View>
               <View style={s.offerEarnings}><Text style={s.offerEarningsValue}>{money(offer.request.providerNetKobo)}</Text><Text style={s.offerEarningsLabel}>your earnings · {offer.request.paymentMode === "CASH" ? "cash job" : "paid in app"}</Text></View>

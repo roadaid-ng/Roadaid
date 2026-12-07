@@ -1016,3 +1016,10 @@ Ran the journey with real devices on both sides: the Infinix as provider (+23482
 - Added `pnpm --filter mobile start:tunnel` (`expo start --dev-client --tunnel`) and a README section for an off-network demo: EAS `development` environment variables, development build, hosted `EXPO_PUBLIC_API_URL`, and the tunnel.
 - Verification: see the Gradle manifest check in the session report. No EAS build was run, and the Google Cloud key change has not been made yet.
 - Known gaps: the Maps key value and the EAS upload keystore (`@leroicodes__roadaid-provider.jks`) are still in git history; consider rotating the key and removing the keystore from the repository.
+
+### Branded confirmation sheets — 6 Dec 2026
+
+- The five `Alert.alert` system dialogs looked different on every Android skin (grey box, upper-case buttons) and did not match the app. `apps/provider-mobile/Dialog.tsx` adds `showDialog(title, message, buttons)`, the same call shape as `Alert.alert`, rendered by a `DialogHost` mounted once at the app root as a bottom sheet in RoadAid colours: amber primary action, red destructive action, grey cancel underneath. Android back and a tap outside close it as Cancel.
+- Replaced: provider cash confirmation and "Return this job?"; customer "Cancel this request?", "Sign out of RoadAid?" and "Support request received".
+- Verification: typecheck and lint PASS. On two phones through the public dev tunnel (Samsung on 4G): sign-out sheet closes via Cancel, back and backdrop without signing out; provider "Return this job?" → Keep job leaves the job ASSIGNED; customer "Cancel this request?" → Cancel request cancels RA-20261206-A4B855, and the provider sees "Job cancelled" and returns to offers. The cash confirmation and support sheets use the same component but were not opened in this run.
+- Also this session: a full ride (RA-20261205-D05718: arrive with PIN → service → ₦12,750 cash → complete → customer receipt) passed on the debug development build through the tunnel, with the map loading on both phones.

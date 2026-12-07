@@ -1,7 +1,6 @@
 import React, { useEffect, useRef, useState } from "react";
 import {
   ActivityIndicator,
-  Alert,
   Animated,
   Easing,
   AppState,
@@ -20,6 +19,7 @@ import {
   useWindowDimensions,
   View,
 } from "react-native";
+import { showDialog } from "./Dialog";
 import { initialWindowMetrics, SafeAreaProvider, SafeAreaView } from "react-native-safe-area-context";
 import * as Location from "expo-location";
 import { ABUJA_SERVICE_AREA_ERROR, FuelType, isWithinAbujaServiceArea, LockType, ServiceType } from "@roadaid/shared";
@@ -113,7 +113,7 @@ const serviceLabel = (value: string) => SERVICE_LABELS[value] ?? value;
 const statusLabel = (value: string) => STATUS_LABELS[value] ?? value.replaceAll("_", " ");
 
 function confirmSignOut(onSignOut: () => void) {
-  Alert.alert("Sign out of RoadAid?", "You’ll need a new secure code to sign in again.", [
+  showDialog("Sign out of RoadAid?", "You’ll need a new secure code to sign in again.", [
     { text: "Cancel", style: "cancel" },
     { text: "Sign out", style: "destructive", onPress: onSignOut },
   ]);
@@ -407,11 +407,11 @@ export default function CustomerExperience({
       await request("/support/cases", { method: "POST", body: JSON.stringify(support) }, token);
       setSupport({ subject: "", message: "" });
       setScreen("home");
-      Alert.alert("Support request received", "RoadAid Operations can now review your message.");
+      showDialog("Support request received", "RoadAid Operations can now review your message.");
     });
   }
   async function cancel(id: string) {
-    Alert.alert("Cancel this request?", "RoadAid will stop matching or release the assigned responder.", [
+    showDialog("Cancel this request?", "RoadAid will stop matching or release the assigned responder.", [
       { text: "Keep request", style: "cancel" },
       { text: "Cancel request", style: "destructive", onPress: () => void act(async () => {
       await request(
