@@ -20,6 +20,7 @@ import {
   View,
 } from "react-native";
 import { showDialog } from "./Dialog";
+import { PickupPin } from "./PickupPin";
 import { initialWindowMetrics, SafeAreaProvider, SafeAreaView } from "react-native-safe-area-context";
 import * as Location from "expo-location";
 import { ABUJA_SERVICE_AREA_ERROR, FuelType, isWithinAbujaServiceArea, LockType, ServiceType } from "@roadaid/shared";
@@ -47,8 +48,9 @@ type Screen = "home" | "details" | "location" | "quote" | "history" | "notificat
 type InboxNotification = { id: string; title: string; body: string; readAt?: string | null; createdAt: string; data?: { requestId?: string; type?: string } | null };
 type Quote = {
   priceKobo: number;
-  breakdown: { baseKobo: number; variableKobo: number };
+  breakdown: { baseKobo: number; variableKobo: number; perLitreKobo?: number };
 };
+type Rate = { serviceType: string; baseKobo: number; perLitreKobo: number; perKmKobo: number; towingFreeKm: number };
 type RoadRequest = {
   id: string;
   code: string;
@@ -95,6 +97,10 @@ const ASSIGNED_STATUSES = ["ASSIGNED", "EN_ROUTE", "ARRIVED", "IN_PROGRESS"];
  * point came from that responder. After a provider returns a job, their last point must not be
  * presented as the new responder's live location.
  */
+/** Statuses of a request the customer is still waiting on. The server allows only one at a time. */
+const ACTIVE_STATUSES = ["REQUESTED", "SEARCHING", "ASSIGNED", "EN_ROUTE", "ARRIVED", "IN_PROGRESS", "ESCALATED"];
+const newRequestKey = () => `request-${Date.now()}-${Math.random().toString(36).slice(2, 12)}`;
+
 function currentResponderPosition(request: RoadRequest, position?: ProviderPosition) {
   if (!position || !ASSIGNED_STATUSES.includes(request.status) || !request.providerId) return undefined;
   if (position.providerId && position.providerId !== request.providerId) return undefined;
@@ -148,6 +154,8 @@ export default function CustomerExperience({
   const [error, setError] = useState(notice ?? "");
   const [quote, setQuote] = useState<Quote>();
   const [history, setHistory] = useState<RoadRequest[]>([]);
+  const [historyLoaded, setHistoryLoaded] = useState(false);
+  const [rates, setRates] = useState<Rate[]>([]);
   const [notifications, setNotifications] = useState<InboxNotification[]>([]);
   const [pickup, setPickup] = useState({
     lat: 9.0765,
@@ -165,12 +173,9 @@ export default function CustomerExperience({
   });
   const [lockType, setLockType] = useState<LockType>(LockType.KEYS_INSIDE);
   const [notes, setNotes] = useState("");
-  const [rating, setRating] = useState("5");
-  const [feedback, setFeedback] = useState("");
   const [paymentMethod] = useState<"CASH">("CASH");
   const [bookingForOther, setBookingForOther] = useState(false);
   const [beneficiary, setBeneficiary] = useState({ name: "", phone: "+234" });
-  const [scheduleChoice, setScheduleChoice] = useState<"NOW" | "IN_1_HOUR" | "TOMORROW">("NOW");
   const [support, setSupport] = useState({ subject: "", message: "" });
   const [locationTarget, setLocationTarget] = useState<"PICKUP" | "DESTINATION">("PICKUP");
   const [locationReturn, setLocationReturn] = useState<"home" | "details">("details");
@@ -184,7 +189,7 @@ export default function CustomerExperience({
   const initialLocationRequested = useRef(false);
   const previousActiveId = useRef<string | undefined>(undefined);
   const requestSocket = useRef<ReturnType<typeof io> | null>(null);
-  const createKey = useRef(`request-${Date.now()}-${Math.random().toString(36).slice(2, 12)}`);
+  const createKey = useRef(newRequestKey());
   useEffect(() => {
     if (initialLocationRequested.current) return;
     initialLocationRequested.current = true;
@@ -200,10 +205,15 @@ export default function CustomerExperience({
   }, [screen]);
   useEffect(() => {
     if (!token) return;
+    request<Rate[]>("/pricing/rates", {}, token).then(setRates).catch(() => undefined);
+  }, [token, request]);
+  useEffect(() => {
+    if (!token) return;
     const refresh = () =>
       request<RoadRequest[]>("/requests", {}, token)
         .then(setHistory)
-        .catch(() => undefined);
+        .catch(() => undefined)
+        .finally(() => setHistoryLoaded(true));
     void refresh();
     const timer = setInterval(refresh, 5000);
     return () => clearInterval(timer);
@@ -372,27 +382,42 @@ export default function CustomerExperience({
   }
   async function create() {
     if (!service) return;
-    await act(async () => {
-      await request(
+    setBusy(true);
+    setError("");
+    try {
+      const created = await request<RoadRequest>(
         "/requests",
         {
           method: "POST",
           headers: { "Idempotency-Key": createKey.current },
-          body: JSON.stringify({
-            serviceType: service,
-            paymentMethod,
-            pickup,
-            details: details(),
-            beneficiary: bookingForOther ? beneficiary : undefined,
-            scheduledFor: scheduleChoice === "NOW" ? undefined : new Date(Date.now() + (scheduleChoice === "IN_1_HOUR" ? 60 * 60_000 : 24 * 60 * 60_000)).toISOString(),
-          }),
+          body: JSON.stringify({ serviceType: service, paymentMethod, pickup, details: details(), beneficiary: bookingForOther ? beneficiary : undefined }),
         },
         token,
       );
-      createKey.current = `request-${Date.now()}-${Math.random().toString(36).slice(2, 12)}`;
-      setHistory(await request<RoadRequest[]>("/requests", {}, token));
+      // The request now exists. Leave the review screen before anything else can fail: if the list
+      // refresh below errors on a weak connection, staying here invites a second tap.
+      createKey.current = newRequestKey();
+      setHistory((items) => [created, ...items.filter((item) => item.id !== created.id)]);
       setScreen("home");
-    });
+      void request<RoadRequest[]>("/requests", {}, token).then(setHistory).catch(() => undefined);
+    } catch (e) {
+      // A timeout can hide a request that did reach RoadAid, and the server refuses a second unfinished
+      // request. Either way, look for an open request and take the customer back to it.
+      const latest = await request<RoadRequest[]>("/requests", {}, token).catch(() => undefined);
+      if (latest) setHistory(latest);
+      const open = latest?.find((item) => ACTIVE_STATUSES.includes(item.status));
+      if (open) {
+        createKey.current = newRequestKey();
+        setScreen("home");
+        if ((e as { code?: string }).code === "ACTIVE_REQUEST_EXISTS") showDialog("You already have a request in progress", `${open.code} is still open, so we've taken you back to it. Cancel it first if you need a different service.`);
+        return;
+      }
+      const message = e instanceof Error ? e.message : "Unexpected error";
+      setError(message);
+      if (message.includes("session has expired")) onSessionExpired();
+    } finally {
+      setBusy(false);
+    }
   }
   async function shareRequest(item: RoadRequest) {
     const statusUrl = item.shareToken ? `${API}/public/requests/${item.shareToken}` : undefined;
@@ -439,36 +464,21 @@ export default function CustomerExperience({
       await Linking.openURL(initialized.authorizationUrl);
     });
   }
-  async function rate(id: string) {
+  async function rate(id: string, rating: number, review: string) {
     await act(async () => {
-      await request(
-        `/requests/${id}/rating`,
-        {
-          method: "POST",
-          body: JSON.stringify({ rating: Number(rating), review: feedback }),
-        },
-        token,
-      );
+      await request(`/requests/${id}/rating`, { method: "POST", body: JSON.stringify({ rating, review }) }, token);
       setHistory(await request<RoadRequest[]>("/requests", {}, token));
-      setFeedback("");
     });
   }
-  async function dispute(id: string) {
-    if (!feedback.trim())
-      return setError("Describe the problem before submitting it.");
+  async function dispute(id: string, reason: string) {
+    if (!reason.trim()) return setError("Describe the problem before submitting it.");
     await act(async () => {
-      await request(
-        `/requests/${id}/dispute`,
-        { method: "POST", body: JSON.stringify({ reason: feedback }) },
-        token,
-      );
+      await request(`/requests/${id}/dispute`, { method: "POST", body: JSON.stringify({ reason }) }, token);
       setHistory(await request<RoadRequest[]>("/requests", {}, token));
-      setFeedback("");
     });
   }
-  const activeRequest = history.find((item) =>
-    ["REQUESTED", "SEARCHING", "ASSIGNED", "EN_ROUTE", "ARRIVED", "IN_PROGRESS", "ESCALATED"].includes(item.status),
-  );
+  const fuelRate = rates.find((rate) => rate.serviceType === ServiceType.FUEL);
+  const activeRequest = history.find((item) => ACTIVE_STATUSES.includes(item.status));
   useEffect(() => {
     if (activeRequest) {
       previousActiveId.current = activeRequest.id;
@@ -491,6 +501,10 @@ export default function CustomerExperience({
       setError("");
       setScreen(locationReturn);
     }} />;
+  }
+  if (screen === "home" && !historyLoaded) {
+    // Wait for the request list so an unfinished request opens straight away instead of the service picker.
+    return <View style={s.loadingScreen}><ActivityIndicator size="large" color="#D38A1C" /><Text style={s.muted}>Checking your requests…</Text></View>;
   }
   if (screen === "home" && activeRequest) {
     const position = currentResponderPosition(activeRequest, positions[activeRequest.id]);
@@ -582,6 +596,15 @@ export default function CustomerExperience({
                   onChangeText={(litres) => setFuel({ ...fuel, litres })}
                   keyboardType="number-pad"
                 />
+                {fuelRate ? (
+                  <View style={s.rateCard}>
+                    <Text style={s.rateValue}>{money(fuelRate.perLitreKobo)} per litre</Text>
+                    <Text style={s.muted}>
+                      {Number(fuel.litres) > 0 ? `${fuel.litres} L = ${money(fuelRate.perLitreKobo * Number(fuel.litres))} fuel + ${money(fuelRate.baseKobo)} delivery. ` : `Plus ${money(fuelRate.baseKobo)} delivery. `}
+                      The exact total is confirmed on the next screen.
+                    </Text>
+                  </View>
+                ) : null}
               </>
             )}
             {service === ServiceType.TOWING && (
@@ -678,12 +701,9 @@ export default function CustomerExperience({
             <Summary label="Payment" value="Pay the responder directly" />
             <Summary label={service === ServiceType.FUEL ? "Delivery fee" : service === ServiceType.TOWING ? "Tow call-out (first 5 km)" : "Basic vehicle entry"} value={money(quote.breakdown.baseKobo)} />
             <Summary
-              label={service === ServiceType.FUEL ? `Fuel (${fuel.litres} L)` : service === ServiceType.TOWING ? "Additional distance" : "Additional charge"}
+              label={service === ServiceType.FUEL ? `Fuel (${fuel.litres} L × ${money(quote.breakdown.perLitreKobo ?? Math.round(quote.breakdown.variableKobo / Math.max(1, Number(fuel.litres))))})` : service === ServiceType.TOWING ? "Additional distance" : "Additional charge"}
               value={money(quote.breakdown.variableKobo)}
             />
-            <Text style={s.label}>When do you need help?</Text>
-            <Choices values={["NOW", "IN_1_HOUR", "TOMORROW"]} value={scheduleChoice} onChange={(value) => setScheduleChoice(value as typeof scheduleChoice)} />
-            {scheduleChoice !== "NOW" ? <Text style={s.muted}>RoadAid will begin matching responders at {new Date(Date.now() + (scheduleChoice === "IN_1_HOUR" ? 60 * 60_000 : 24 * 60 * 60_000)).toLocaleString("en-NG")}.</Text> : null}
             <Notice title="Pay on arrival" body="Pay this exact total to your verified responder once they arrive. RoadAid does not charge you online." />
             <Link label="Change details" onPress={() => setScreen("details")} />
           </Section>
@@ -717,7 +737,7 @@ export default function CustomerExperience({
                   <View key={item.id} style={s.history}>
                     <View style={s.between}>
                       <View style={s.historyIdentity}><View style={s.historyIcon}><ServiceIcon service={item.serviceType as ServiceType} size={22} /></View><View><Text style={s.historyCode}>{item.code}</Text><Text style={s.historyService}>{serviceLabel(item.serviceType)} · {money(item.priceKobo)}</Text></View></View>
-                      <Text style={s.status}>{statusLabel(item.status)}</Text>
+                      <Text style={[s.status, item.status === "COMPLETED" ? s.statusDone : item.status === "CANCELLED" ? s.statusClosed : null]}>{statusLabel(item.status)}</Text>
                     </View>
                     <Text style={s.muted}>{item.pickupAddress}</Text>
                     <Text style={s.muted}>Payment: {item.status === "CANCELLED" && item.paymentStatus === "NONE" ? "No charge" : PAYMENT_LABELS[item.paymentStatus] ?? item.paymentStatus}</Text>
@@ -785,31 +805,9 @@ export default function CustomerExperience({
                         onPress={() => void cancel(item.id)}
                       />
                     )}
-                    {item.status === "COMPLETED" &&
-                      !item.ratingCustomerToProvider && (
-                        <>
-                          <View accessibilityRole="radiogroup" style={s.starPicker}>
-                            {[1, 2, 3, 4, 5].map((value) => <Pressable key={value} accessibilityRole="radio" accessibilityState={{ checked: Number(rating) === value }} accessibilityLabel={`${value} star${value === 1 ? "" : "s"}`} onPress={() => setRating(String(value))} style={s.starButton}><Star size={30} color="#D38A1C" fill={value <= Number(rating) ? "#F4AE3E" : "transparent"} /></Pressable>)}
-                          </View>
-                          <Field
-                            label="Review or problem details"
-                            value={feedback}
-                            onChangeText={setFeedback}
-                            multiline
-                          />
-                          <Button
-                            label="Rate your responder"
-                            onPress={() => void rate(item.id)}
-                            busy={busy}
-                          />
-                          {!item.disputeFlag && (
-                            <Link
-                              label="Report a problem"
-                              onPress={() => void dispute(item.id)}
-                            />
-                          )}
-                        </>
-                      )}
+                    {item.status === "COMPLETED" && !item.ratingCustomerToProvider ? (
+                      <RatingForm busy={busy} canReport={!item.disputeFlag} onRate={(value, review) => rate(item.id, value, review)} onReport={(reason) => dispute(item.id, reason)} />
+                    ) : null}
                   </View>
                 );
               })
@@ -824,7 +822,7 @@ export default function CustomerExperience({
             <Text style={s.totalValue}>{money(quote.priceKobo)}</Text>
           </View>
           <Button
-            label={scheduleChoice === "NOW" ? "Request assistance" : "Schedule assistance"}
+            label="Request assistance"
             busy={busy}
             onPress={() => void create()}
             disabled={bookingForOther && (beneficiary.name.trim().length < 2 || !/^\+234\d{10}$/.test(beneficiary.phone))}
@@ -872,7 +870,7 @@ function CustomerHomeMap({ pickup, pickupState, error, onPickup, onLocate, onSer
           showsMyLocationButton={false}
           toolbarEnabled={false}
         >
-          {pickupState === "resolved" ? <Marker coordinate={{ latitude: pickup.lat, longitude: pickup.lng }} title="Your pickup"><View style={s.pickupMarker}><MapPin color="#191D23" fill="#F4AE3E" size={25} /></View></Marker> : null}
+          {pickupState === "resolved" ? <Marker coordinate={{ latitude: pickup.lat, longitude: pickup.lng }} title="Your pickup" anchor={{ x: 0.5, y: 0.5 }}><PickupPin /></Marker> : null}
         </MapView>
         <SafeAreaView style={s.mapChrome} edges={["top", "right", "left"]} pointerEvents="box-none">
           <View style={s.floatingBar}>
@@ -982,7 +980,7 @@ function CustomerActiveMap({ request, position, ageSeconds, busy, error, payment
       <View style={s.mapShell}>
         <StatusBar barStyle="dark-content" />
         <MapView userInterfaceStyle="light" ref={mapRef} style={StyleSheet.absoluteFill} initialRegion={{ ...center, latitudeDelta: 0.04, longitudeDelta: 0.04 }} loadingEnabled loadingBackgroundColor="#E9ECE8" loadingIndicatorColor="#D38A1C" showsCompass={false} toolbarEnabled={false} onMapReady={() => setMapReady(true)}>
-          {provider && distanceMeters(provider, pickup) < PICKUP_REACHED_M ? null : <Marker coordinate={pickup} title="Pickup" anchor={{ x: 0.5, y: 0.5 }}><View style={s.tripPickupMarker}><View style={s.tripPickupMarkerCore} /></View></Marker>}
+          {provider && distanceMeters(provider, pickup) < PICKUP_REACHED_M ? null : <Marker coordinate={pickup} title="Pickup" anchor={{ x: 0.5, y: 0.5 }}><PickupPin /></Marker>}
           {provider ? <ResponderMarker coordinate={provider} heading={position?.heading} speed={position?.speed} serviceType={request.serviceType} title={presentation.role} /> : null}
           {route.length > 1 ? <Polyline coordinates={route} strokeColor="#D38A1C" strokeWidth={5} /> : null}
         </MapView>
@@ -1187,7 +1185,7 @@ function ActiveTracking({
         >
           {validPickup && !(provider && distanceMeters(provider, pickup) < PICKUP_REACHED_M) && (
             <Marker coordinate={pickup} title="Your pickup" anchor={{ x: 0.5, y: 0.5 }}>
-              <View style={s.tripPickupMarker}><View style={s.tripPickupMarkerCore} /></View>
+              <PickupPin />
             </Marker>
           )}
           {provider && (
@@ -1243,6 +1241,27 @@ function Section({
     </View>
   );
 }
+/** Star rating and review for one completed request. Each card keeps its own state, and no star is preselected. */
+function RatingForm({ busy, canReport, onRate, onReport }: { busy: boolean; canReport: boolean; onRate: (rating: number, review: string) => Promise<void>; onReport: (reason: string) => Promise<void> }) {
+  const [rating, setRating] = useState(0);
+  const [review, setReview] = useState("");
+  return (
+    <View style={s.ratingForm}>
+      <Text style={s.ratingTitle}>How was your responder?</Text>
+      <View accessibilityRole="radiogroup" style={s.starPicker}>
+        {[1, 2, 3, 4, 5].map((value) => (
+          <Pressable key={value} accessibilityRole="radio" accessibilityState={{ checked: rating === value }} accessibilityLabel={`${value} star${value === 1 ? "" : "s"}`} onPress={() => setRating(value)} style={s.starButton}>
+            <Star size={30} color="#D38A1C" fill={value <= rating ? "#F4AE3E" : "transparent"} />
+          </Pressable>
+        ))}
+      </View>
+      <Field label="Review or problem details (optional)" value={review} onChangeText={setReview} multiline />
+      <Button label={rating ? "Submit rating" : "Tap a star to rate"} onPress={() => void onRate(rating, review)} busy={busy} disabled={!rating} />
+      {canReport ? <Link label="Report a problem" onPress={() => void onReport(review)} /> : null}
+    </View>
+  );
+}
+
 function Field({
   label,
   ...props
@@ -1362,7 +1381,6 @@ const s = StyleSheet.create({
   roundAction: { width: 44, height: 44, borderRadius: 14, alignItems: "center", justifyContent: "center", backgroundColor: "#FFFFFF", shadowColor: "#000", shadowOffset: { width: 0, height: 4 }, shadowOpacity: 0.16, shadowRadius: 10, elevation: 5 },
   locateFab: { position: "absolute", right: 18, bottom: 330, width: 48, height: 48, borderRadius: 14, alignItems: "center", justifyContent: "center", backgroundColor: "#FFFFFF", shadowColor: "#000", shadowOffset: { width: 0, height: 4 }, shadowOpacity: 0.17, shadowRadius: 10, elevation: 5 },
   responderMarker: { width: 38, height: 38, borderRadius: 19, backgroundColor: "#191D23", borderWidth: 3, borderColor: "#FFFFFF", alignItems: "center", justifyContent: "center", shadowColor: "#000", shadowOffset: { width: 0, height: 3 }, shadowOpacity: 0.25, shadowRadius: 6, elevation: 8 },
-  pickupMarker: { width: 48, height: 48, borderRadius: 24, backgroundColor: "#F4AE3E", borderWidth: 3, borderColor: "#FFFFFF", alignItems: "center", justifyContent: "center", shadowColor: "#000", shadowOffset: { width: 0, height: 5 }, shadowOpacity: 0.22, shadowRadius: 8, elevation: 8 },
   bottomSafe: { position: "absolute", left: 0, right: 0, bottom: 0, justifyContent: "flex-end" },
   mapBottomInset: {},
   rideSheet: { backgroundColor: "#F9FAF8", borderTopLeftRadius: 24, borderTopRightRadius: 24, paddingHorizontal: 20, paddingTop: 10, paddingBottom: 12 + BOTTOM_INSET, shadowColor: "#000", shadowOffset: { width: 0, height: -5 }, shadowOpacity: 0.14, shadowRadius: 18, elevation: 16 },
@@ -1396,8 +1414,6 @@ const s = StyleSheet.create({
   etaBadge: { minWidth: 72, height: 58, borderRadius: 16, alignItems: "center", justifyContent: "center", backgroundColor: "#F4AE3E" },
   etaValue: { color: "#191D23", fontSize: 24, lineHeight: 25, fontWeight: "900", fontVariant: ["tabular-nums"] },
   etaUnit: { color: "#70460D", fontSize: 9, fontWeight: "900", letterSpacing: 1 },
-  tripPickupMarker: { width: 26, height: 26, borderRadius: 6, backgroundColor: "#FFFFFF", alignItems: "center", justifyContent: "center", shadowColor: "#000", shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.25, shadowRadius: 4, elevation: 6 },
-  tripPickupMarkerCore: { width: 12, height: 12, borderRadius: 2, backgroundColor: "#191D23" },
   tripProgress: { marginTop: 14, gap: 6 },
   tripProgressBars: { flexDirection: "row", gap: 6 },
   tripProgressBar: { flex: 1, height: 4, borderRadius: 2, backgroundColor: "#E1E4DE" },
@@ -1593,14 +1609,18 @@ const s = StyleSheet.create({
   historyIcon: { width: 44, height: 44, borderRadius: 13, alignItems: "center", justifyContent: "center", backgroundColor: "#FFF0CC" },
   historyCode: { color: "#191D23", fontWeight: "900" },
   status: {
+    alignSelf: "flex-start",
+    overflow: "hidden",
     color: "#70460D",
     backgroundColor: "#FCE8BC",
-    paddingHorizontal: 8,
-    paddingVertical: 4,
-    borderRadius: 10,
-    fontSize: 10,
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: 999,
+    fontSize: 12,
     fontWeight: "900",
   },
+  statusDone: { color: "#17603A", backgroundColor: "#DDF3E6" },
+  statusClosed: { color: "#4B535D", backgroundColor: "#E8EBE6" },
   historyService: {
     color: "#191D23",
     fontWeight: "800",
@@ -1718,6 +1738,11 @@ const s = StyleSheet.create({
     fontWeight: "900",
     marginBottom: 4,
   },
-  starPicker: { flexDirection: "row", gap: 8, paddingVertical: 6 },
+  rateCard: { gap: 4, padding: 14, borderRadius: 14, backgroundColor: "#FFF6E0", borderWidth: 1, borderColor: "#F2D9A2" },
+  rateValue: { color: "#191D23", fontSize: 18, fontWeight: "900" },
+  loadingScreen: { flex: 1, alignItems: "center", justifyContent: "center", gap: 12, backgroundColor: "#F9FAF8" },
+  ratingForm: { gap: 14, marginTop: 4 },
+  ratingTitle: { color: "#191D23", fontSize: 17, fontWeight: "900" },
+  starPicker: { flexDirection: "row", gap: 8, paddingVertical: 2 },
   starButton: { minWidth: 44, minHeight: 44, alignItems: "center", justifyContent: "center" },
 });

@@ -1028,3 +1028,41 @@ Ran the journey with real devices on both sides: the Infinix as provider (+23482
 
 - Admin "Map key not configured": the admin image is built in GitHub Actions and receives `NEXT_PUBLIC_GOOGLE_MAPS_BROWSER_KEY` from the **repository variable** `vars.NEXT_PUBLIC_GOOGLE_MAPS_BROWSER_KEY`, not from the server's `.env.production`. No `AIza` key was found in the live admin's JavaScript. `docs/DEPLOYMENT.md` §7 step 6 said to set it in `.env.production`; corrected. CI now prints a warning when the variable is empty.
 - Preview map: an EAS-built APK (`co.roadaid.provider`) is signed with SHA-1 `B2:A1:1A:BA:E3:99:3D:A5:5B:D7:01:6A:89:EA:9F:20:2F:74:82:65` (read with `apksigner`). On 7 Dec Google still rejected that certificate for the Android key in `apps/provider-mobile/.env`, so the Google Cloud restriction change has not reached that key yet.
+- Update, 7 Dec: after the key was updated in the EAS environment, the map loads on the preview build (reported by the user). The preview APK is being rebuilt to include the manifest placeholder change.
+
+### All-services run on the development build — 7 Dec 2026
+
+Two phones over USB (Metro via `adb reverse`), hosted test API `roadaid-test-api.onrender.com`. Customer on a Samsung; three separate provider accounts, one per service, signed in on one Infinix in turn.
+
+- **Lockout** — RA-20261207-5CA244, ₦12,000 cash: accepted → en route → arrived with pickup PIN → service → cash confirmed → complete → receipt → 5★ rating with review. Commission ₦2,000, provider net ₦10,000. PASS.
+- **Towing** — RA-20261207-294273, ₦27,500 call-out + ₦6,012 distance = ₦33,512 cash, destination picked on the map: PIN → arrived → service → cash → complete → customer receipt. Commission ₦8,702.40 (₦7,500 + 20% of the distance charge; the wallet shows ₦8,702 and ₦41,297 allowance). PASS.
+- **Fuel** — RA-20261207-1CB4F2, 5 L petrol ₦12,750 cash, full journey to COMPLETED / PAID. Commission ₦2,500. PASS. (An earlier fuel run, RA-20261205-D05718, also passed.)
+- Fixed: signing out kept the previous account's state, so a newly registered provider saw the last provider's onboarding form, services, wallet and job. `signOut()` now resets every per-account field; verified with a fresh number.
+- Fixed: duplicate request on a flaky connection. The towing request was created twice (RA-20261207-C409CC and RA-20261207-294273) after "RoadAid can't be reached" on the first tap. If the request was created but the follow-up history refresh failed, the app stayed on the review screen with the error, and the next tap used a new idempotency key. `CustomerExperience.create()` now leaves the review screen as soon as the request exists and refreshes the list in the background. Typecheck and lint PASS; not yet reproduced on a bad network.
+- **Found, not fixed: the hosted test API runs with `NODE_ENV=test`** (Swagger `/docs` is 404, and dev OTP works, so it isn't production). In that mode `DispatchService.onModuleInit` returns early: no BullMQ workers, no offer-expiry jobs and no 15 s sweep. An unanswered offer (RA-20261207-03B936, offer expired 12:35:10 UTC) was never expired: no fall-through to the next provider, no escalation, and the provider stayed `RESERVED` until it went offline. Push notifications and commission reminders are also off in test mode. Fix on Render: `NODE_ENV=development` plus a reachable `REDIS_URL`. Without Redis, BullMQ `queue.add` waits for a connection and dispatch stalls.
+- Not fixed, for review: provider "Sign out" has no confirmation and leaves the account `ONLINE` on the server; a provider registration abandoned before step 1 is saved leaves the number as a customer that can no longer become a provider; the account page says "Complete the location check to go online" while the provider is already online; towing destination search for "Wuse Market" showed no suggestions; the destination confirm button's accessibility label reads "Confirm confirm towing destination".
+
+### Client changes: pricing, request resume, launch screen, review UI — 7 Dec 2026
+
+- **New pricing (client-approved):** fuel ₦2,800 delivery + ₦1,310 per litre; towing ₦22,000 including 5 km, then ₦700/km; lockout ₦12,000. Migration `20261207120000_client_pricing_dec_2026` sets the rules and the commission for new quotes; existing requests keep their locked price and split. Seed, `DEFAULT_PRICING` and SPEC §8.1/§19 updated.
+- **Commission is now 20% and editable:** `commercialSplit` takes `commission_settings.commission_bps` (was fixed fees of ₦2,500 / ₦2,000 / ₦7,500 + 20% of distance). Fuel takes the percentage of the delivery fee only, since the fuel cost goes to the provider; towing and lockout take it of the whole price. Floored to the kobo and locked in the quote breakdown with `commissionBps` and `perLitreKobo`.
+- **Admin pricing editor:** Settings → Pricing control is now an inline form in naira per service (delivery or call-out price, price per litre or per extra km, included km, RoadAid commission %), converted to integer kobo. The browser prompts in kobo are gone, and the "dormant fallback" commission card is now "RoadAid commission".
+- **Price per litre for customers:** new `GET /v1/pricing/rates`; the fuel details screen shows today's price per litre with a running estimate, and the review line reads "Fuel (5 L × ₦1,310)".
+- **Scheduling removed from the customer app:** the "When do you need help?" choices are gone; every request is for now. The API keeps its scheduling support (SPEC §15 updated).
+- **One unfinished request per customer:** `RequestsService.create` locks the customer row and refuses a second open request with `409 ACTIVE_REQUEST_EXISTS`. When a create fails (timeout or 409), the app reloads the list and returns the customer to the open request. On launch it shows "Checking your requests…" until the list arrives, so a reopened app goes straight back to an unfinished request.
+- **Rating form:** each completed request has its own form (the shared state meant a review typed on one card showed on every card). No star is preselected, the button reads "Tap a star to rate" until one is chosen, and the review box is spaced from the button.
+- **Status pill:** compact rounded pill, green for Completed, grey for Cancelled, amber while in progress (it used to stretch to the card's height).
+- **Pickup marker:** the black square in a white box is replaced by a shared `PickupPin` (amber badge with a map pin) on the customer home map, the customer trip map and the provider job map.
+- **Launch screen:** the native splash was Expo's grey placeholder grid on white. It is now the RoadAid shield on #191D23 (`drawable/splashscreen.xml`, Android 12+ background in `values-v31`). It is followed by an animated intro (`LaunchIntro.tsx`): the shield springs in, bold "ROADAID" and "BUILT FOR CERTAINTY" rise in, and a road line draws, for at least 1.7 s and until the session is restored; with reduced motion it shows still. The native part needs a new build.
+- **Website copy:** lockout card reads "Locked your keys inside your vehicle? We’re here to help you get back in."; step 02 is "Get connected to a provider" / "RoadAid sends your request to eligible providers one at a time until a provider accepts."; the "Learn more" labels were removed because they linked nowhere, and the hover lift went with them.
+- Verification:
+  - API typecheck PASS and lint PASS; API tests 126/126 PASS.
+  - Local API against Postgres with the new migration:
+    - rates return the new values;
+    - a 5 L fuel quote is ₦9,350 with a ₦560 fee;
+    - lockout is ₦12,000 with a ₦2,400 fee;
+    - replaying an idempotency key returns the same request;
+    - a new key while a request is open → 409;
+    - four parallel creates with different keys → exactly one 201.
+  - Mobile typecheck and lint PASS. On the Samsung dev build (hosted API, old code): the intro plays; the history pill, empty stars and rating submit work (4★ "Fast and polite" saved on RA-20261207-1CB4F2); scheduling is gone from the review; the per-litre line shows.
+  - Not yet checked: the admin pricing form in a browser; the new native splash (needs a rebuild); the 409 path in the app against the hosted API (needs deployment).

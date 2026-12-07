@@ -5,12 +5,12 @@ import { ArrowRight, Check, ChevronDown, Fuel, KeyRound, MapPin, Menu, ShieldChe
 const services = [
   { name: "Fuel delivery", detail: "Emergency fuel delivered to your location so you can keep moving.", icon: Fuel, tone: "bg-[#fff0d0]" },
   { name: "Towing", detail: "A verified tow operator matched to your vehicle and destination.", icon: Truck, tone: "bg-[#dff5e9]" },
-  { name: "Vehicle lockout", detail: "Trusted roadside help when your keys cannot get you back inside.", icon: KeyRound, tone: "bg-[#eee8fa]" },
+  { name: "Vehicle lockout", detail: "Locked your keys inside your vehicle? We’re here to help you get back in.", icon: KeyRound, tone: "bg-[#eee8fa]" },
 ];
 
 const steps = [
   ["Tell us what happened", "Choose fuel delivery, towing or lockout help and confirm your location."],
-  ["Get a verified match", "RoadAid offers the request to one eligible provider at a time until help accepts."],
+  ["Get connected to a provider", "RoadAid sends your request to eligible providers one at a time until a provider accepts."],
   ["Follow help to you", "See who is coming, follow the arrival status and stay updated through completion."],
 ];
 
@@ -64,9 +64,9 @@ export default function PublicHomePage() {
         </div>
         <div className="mt-14 grid gap-5 md:grid-cols-3">
           {services.map(({ name, detail, icon: Icon, tone }) => (
-            <article key={name} className="group flex min-h-[330px] flex-col rounded-[24px] bg-white p-7 shadow-[0_1px_0_rgba(0,0,0,0.05)] transition-transform hover:-translate-y-1 sm:p-8">
+            <article key={name} className="flex min-h-[280px] flex-col rounded-[24px] bg-white p-7 shadow-[0_1px_0_rgba(0,0,0,0.05)] sm:p-8">
               <span className={`grid h-14 w-14 place-items-center rounded-2xl ${tone}`}><Icon size={26} aria-hidden="true" /></span>
-              <div className="mt-auto pt-16"><h3 className="text-2xl font-black tracking-[-0.035em]">{name}</h3><p className="mt-3 leading-7 text-[#686c6f]">{detail}</p><span className="mt-7 inline-flex items-center gap-2 text-sm font-black">Learn more <ArrowRight size={17} className="transition-transform group-hover:translate-x-1" /></span></div>
+              <div className="mt-auto pt-16"><h3 className="text-2xl font-black tracking-[-0.035em]">{name}</h3><p className="mt-3 leading-7 text-[#686c6f]">{detail}</p></div>
             </article>
           ))}
         </div>

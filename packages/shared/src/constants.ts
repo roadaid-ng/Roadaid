@@ -7,17 +7,17 @@ export const APP_TIMEZONE = 'Africa/Lagos';
 // Default Pricing in Kobo (NGN minor units: 100 kobo = ₦1)
 export const DEFAULT_PRICING = {
   [ServiceType.FUEL]: {
-    baseKobo: 600000, // ₦6,000 delivery
-    perLitreKobo: 135000, // initial pump-price placeholder: ₦1,350/litre
+    baseKobo: 280000, // ₦2,800 delivery
+    perLitreKobo: 131000, // pump price ₦1,310/litre (7 Dec 2026)
     perKmKobo: 0,
-    minKobo: 600000, // ₦6,000
+    minKobo: 280000, // ₦2,800
     towingFreeKm: 0,
   },
   [ServiceType.TOWING]: {
-    baseKobo: 2750000, // ₦27,500 including first 5 km
+    baseKobo: 2200000, // ₦22,000 including first 5 km
     perLitreKobo: 0,
-    perKmKobo: 150000, // ₦1,500/km thereafter
-    minKobo: 2750000,
+    perKmKobo: 70000, // ₦700/km thereafter
+    minKobo: 2200000,
     towingFreeKm: 5,
   },
   [ServiceType.LOCKOUT]: {

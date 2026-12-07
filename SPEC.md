@@ -381,7 +381,7 @@ TOWING:  price = base + per_km * max(0, distance_km - towing_free_km)        # d
 LOCKOUT: price = base
 price = max(price, min_kobo)
 ```
-Return `{priceKobo, breakdown[], distanceKm}`. The quote is recomputed and **locked** in `service_requests.price_kobo` at creation; the app only displays what the server returns. Admin edits pricing in the dashboard (`pricing_rules`). Client-approved defaults: FUEL ₦6,000 delivery plus configured pump price per litre; TOWING ₦27,500 including 5 km then ₦1,500/km; LOCKOUT ₦12,000 for basic non-destructive entry. The locked breakdown also snapshots RoadAid's fee and the provider payout in integer kobo.
+Return `{priceKobo, breakdown[], distanceKm}`. The quote is recomputed and **locked** in `service_requests.price_kobo` at creation; the app only displays what the server returns. Admin edits pricing in the dashboard (`pricing_rules`). Client-approved defaults (7 Dec 2026): FUEL ₦2,800 delivery plus the configured pump price per litre (₦1,310), shown to the customer per litre; TOWING ₦22,000 including 5 km then ₦700/km; LOCKOUT ₦12,000 for basic non-destructive entry. RoadAid's fee is `commission_settings.commission_bps` (default 2000 = 20%, editable in admin) of the service fee: the delivery fee for FUEL (the fuel cost passes to the provider) and the whole price for TOWING and LOCKOUT, floored to the kobo. The locked breakdown snapshots RoadAid's fee and the provider payout in integer kobo.
 
 ### 8.2 Payment flow
 Paystack code remains available, but customer online collection is disabled while `CUSTOMER_ONLINE_PAYMENTS_ENABLED=false`. The default live flow is direct payment to the assigned provider after the service is performed, recorded as `CASH`; provider confirmation is required before the job closes and triggers a customer receipt notification. If the client enables online collection later, `PAYMENT_MODE=ONLINE_AFTER_ACCEPT` applies:
@@ -399,7 +399,7 @@ Paystack code remains available, but customer online collection is disabled whil
 12. **Secure roadside handoff:** each request receives a cryptographically protected four-digit pickup PIN. Only the owning customer may retrieve the plaintext PIN. A provider must submit the correct PIN before moving an `EN_ROUTE` request to `ARRIVED`; provider, admin and realtime payloads must never expose the PIN verifier or encrypted value.
 13. **Persistent notification inbox:** customer and provider push messages are also stored in the in-app inbox. Inbox list and read operations are always scoped by the authenticated user, and push delivery remains best-effort rather than a source of dispatch truth.
 14. **Provider offer economics:** an offer shows the customer price, platform commission, provider net amount, payment mode, pickup distance and ETA before acceptance. Commission and net values are computed on the server with integer kobo arithmetic.
-15. **Planned and delegated assistance:** customers may request help for another named Nigerian phone contact and may schedule matching between 30 minutes and 30 days ahead. Scheduled activation must survive Redis loss through database recovery and must not bypass normal dispatch eligibility or the one-active-job-per-provider invariant.
+15. **Planned and delegated assistance:** customers may request help for another named Nigerian phone contact. Scheduling (matching 30 minutes to 30 days ahead) stays supported by the API, but the customer app no longer offers it: every app request is for now (client decision, 7 Dec 2026). Scheduled activation must survive Redis loss through database recovery and must not bypass normal dispatch eligibility or the one-active-job-per-provider invariant.
 16. **Private status sharing:** each request has an unguessable private share token. The public projection exposes only operational status, pickup description and responder identity needed for tracking; it never exposes customer identity, phone numbers, payment data, pickup PIN material or internal events.
 17. **Two-sided trust and support:** a provider may rate the customer once after a completed assigned job. Customer and provider help requests are persisted, ownership-scoped and handled by Operations through audited OPEN, IN_PROGRESS and RESOLVED states.
 
@@ -523,6 +523,7 @@ Screens: Splash → Welcome/Consent (location + privacy) → Phone entry → OTP
 - Customer-facing responder terminology and visuals are service-specific: FUEL = dispatch rider/motorcycle; TOWING = tow operator/tow truck; LOCKOUT = roadside technician/tools. The secure backend role remains `PROVIDER` for all three.
 - The assigned-request screen uses a status-progress strip, ETA, responder identity and call action, and a live map with customer pickup and responder markers. It must distinguish live, delayed and disconnected location states.
 - Handle: no provider found ("Our team has been alerted"), payment failed/retry, offline banner, location permission denied (manual address entry fallback), app killed/reopened (restore active request).
+- One unfinished request per customer: the API refuses a second create with `409 ACTIVE_REQUEST_EXISTS` (details carry the open request's id and code), serialised by locking the customer row. The app then reloads and returns the customer to the open request; on launch it waits for the request list before showing the service picker.
 - Push categories: provider assigned, provider arrived, job completed, payment needed, request escalated.
 
 ### 12.2 Provider mode (`apps/provider-mobile`)
@@ -651,7 +652,7 @@ Bug fixes only. Security review (IDOR, rate limits, secrets), performance pass, 
 1. Payment timing: customer choice of in-app payment after provider acceptance or cash to the provider after arrival; both must be confirmed before service starts.
 2. Cancellation fee: ₦0 until the client sets a policy.
 3. Placeholder prices (Section 8.1) until the client supplies real ones.
-4. Commission 15% (1500 bps) placeholder.
+4. Commission 20% (2000 bps) of the service fee, client-approved 7 Dec 2026; editable in admin.
 5. Supported devices: Android 10+, iOS 16+.
 6. Gateway: Paystack.
 7. Offer timers: Fuel 30 s, Towing 45 s, Lockout 30 s; radius 15 km; max 5 offers; stale location 90 s.

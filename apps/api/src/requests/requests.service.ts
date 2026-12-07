@@ -1,6 +1,7 @@
 import { randomInt, randomUUID } from "crypto";
 import {
   BadRequestException,
+  ConflictException,
   ForbiddenException,
   Injectable,
   NotFoundException,
@@ -96,6 +97,20 @@ export class RequestsService {
     const shareToken = randomUUID().replaceAll("-", "");
     const breakdown = quote.breakdown as Prisma.InputJsonValue;
     const inserted = await this.prisma.$transaction(async (tx) => {
+      // One unfinished request per customer. Locking the customer row serialises concurrent creates, so a
+      // retry with a fresh idempotency key (app restarted, flaky network) cannot open a second request.
+      await tx.$queryRaw`SELECT id FROM users WHERE id=${customerId}::uuid FOR UPDATE`;
+      const [active] = await tx.$queryRaw<Array<{ id: string; code: string }>>`
+        SELECT id, code FROM service_requests
+        WHERE customer_id=${customerId}::uuid
+          AND status IN ('REQUESTED', 'SEARCHING', 'ASSIGNED', 'EN_ROUTE', 'ARRIVED', 'IN_PROGRESS', 'ESCALATED')
+        ORDER BY created_at DESC LIMIT 1`;
+      if (active)
+        throw new ConflictException({
+          code: "ACTIVE_REQUEST_EXISTS",
+          message: `You already have a request in progress (${active.code}). Finish or cancel it before asking for more help.`,
+          details: { requestId: active.id, code: active.code },
+        });
       const rowCount = await tx.$executeRaw`
         INSERT INTO service_requests
           (id, code, customer_id, service_type, status, vehicle_id, vehicle_snapshot, details,

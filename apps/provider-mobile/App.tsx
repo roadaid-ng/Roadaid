@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import {
   ActivityIndicator,
   Image,
@@ -18,6 +18,8 @@ import {
   useWindowDimensions,
 } from "react-native";
 import { DialogHost, showDialog } from "./Dialog";
+import { PickupPin } from "./PickupPin";
+import { LaunchIntro } from "./LaunchIntro";
 import { initialWindowMetrics, SafeAreaProvider, SafeAreaView } from "react-native-safe-area-context";
 import Constants from "expo-constants";
 import { fetch as expoFetch } from "expo/fetch";
@@ -316,6 +318,13 @@ function connectRealtime(fallbackToken: string) {
   return socket;
 }
 
+/** An error response from the RoadAid API, keeping its machine-readable code for screens that react to it. */
+export class ApiError extends Error {
+  constructor(message: string, readonly code?: string, readonly details?: unknown) {
+    super(message);
+  }
+}
+
 async function request<T>(
   path: string,
   options: RequestInit = {},
@@ -342,22 +351,28 @@ async function request<T>(
   }
   const data = await response.json().catch(() => ({}));
   if (!response.ok)
-    throw new Error(
+    throw new ApiError(
       data.message ?? "Please check your connection and try again.",
+      typeof data.code === "string" ? data.code : undefined,
+      data.details,
     );
   return data as T;
 }
 
 export default function App() {
+  const [sessionReady, setSessionReady] = useState(false);
+  const [introDone, setIntroDone] = useState(false);
+  const finishIntro = useCallback(() => setIntroDone(true), []);
   return (
     <>
-      <RoadAidApp />
+      <RoadAidApp onSessionRestored={() => setSessionReady(true)} />
       <DialogHost />
+      {introDone ? null : <LaunchIntro ready={sessionReady} onDone={finishIntro} />}
     </>
   );
 }
 
-function RoadAidApp() {
+function RoadAidApp({ onSessionRestored }: { onSessionRestored: () => void }) {
   const [step, setStep] = useState<Step>("phone");
   const [phone, setPhone] = useState("+234");
   const [code, setCode] = useState("");
@@ -413,7 +428,10 @@ function RoadAidApp() {
       }
     }).catch(() => {
       setError("We couldn't restore your saved session. Please sign in again.");
-    }).finally(() => setSessionLoading(false));
+    }).finally(() => {
+      setSessionLoading(false);
+      onSessionRestored();
+    });
   }, []);
   useEffect(() => {
     if (!token || profile?.onboardingStatus !== OnboardingStatus.APPROVED)
@@ -875,6 +893,27 @@ function RoadAidApp() {
     setMode("CUSTOMER");
     setStep("phone");
     setError("");
+    // Clear everything tied to the signed-out account, so the next person on this phone never sees
+    // its onboarding details, services, wallet, bank details, jobs or notifications.
+    setPhone("+234");
+    setCode("");
+    setForm({ businessName: "", address: "", vehicleMake: "", vehicleModel: "", vehiclePlate: "" });
+    setServices([]);
+    setOffers([]);
+    setJob(null);
+    lastJobRef.current = null;
+    setJobNotice("");
+    setWallet(undefined);
+    setPayouts([]);
+    setBank({ bankName: "", accountNumber: "", accountName: "" });
+    setPayoutNaira("");
+    setIntent("CUSTOMER");
+    setNewProviderEnrollment(false);
+    setShowProviderAccount(false);
+    setPendingCommissionReference(undefined);
+    setPickupPin("");
+    setProviderJobs([]);
+    setProviderNotifications([]);
   }
 
   if (sessionLoading) {
@@ -1455,7 +1494,7 @@ function ProviderCommandCenter({ serviceType, jobNotice, onDismissJobNotice, poi
         <StatusBar barStyle="dark-content" />
         <MapView userInterfaceStyle="light" ref={mapRef} style={StyleSheet.absoluteFill} initialRegion={{ ...center, latitudeDelta: 0.05, longitudeDelta: 0.05 }} loadingEnabled loadingBackgroundColor="#E9ECE8" loadingIndicatorColor="#D38A1C" showsUserLocation showsMyLocationButton={false} toolbarEnabled={false} onMapReady={() => setMapReady(true)}>
           {point ? <ResponderMarker coordinate={point} serviceType={serviceType} title="Your live position" /> : null}
-          {pickup ?? offerPickup ? <Marker coordinate={(pickup ?? offerPickup)!} title="Customer pickup" anchor={{ x: 0.5, y: 0.5 }}><View style={s.pickupMarker}><View style={s.pickupMarkerCore} /></View></Marker> : null}
+          {pickup ?? offerPickup ? <Marker coordinate={(pickup ?? offerPickup)!} title="Customer pickup" anchor={{ x: 0.5, y: 0.5 }}><PickupPin /></Marker> : null}
           {offerPickup && point ? <Polyline coordinates={[point, offerPickup]} strokeColor="#191D23" strokeWidth={2} lineDashPattern={[6, 6]} /> : null}
           {route.length > 1 ? <Polyline coordinates={route} strokeColor="#D38A1C" strokeWidth={5} /> : null}
         </MapView>
@@ -1687,8 +1726,6 @@ const s = StyleSheet.create({
   offerEarningsLabel: { color: "#5B6472", fontSize: 14, fontWeight: "600" },
   offerTrip: { flexDirection: "row", gap: 10, marginBottom: 6 },
   offerTripText: { color: "#191D23", fontSize: 14, fontWeight: "700", backgroundColor: "#F1F3F0", borderRadius: 999, paddingHorizontal: 12, paddingVertical: 6, overflow: "hidden" },
-  pickupMarker: { width: 26, height: 26, borderRadius: 6, backgroundColor: "#FFFFFF", alignItems: "center", justifyContent: "center", shadowColor: "#000", shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.25, shadowRadius: 4, elevation: 6 },
-  pickupMarkerCore: { width: 12, height: 12, borderRadius: 2, backgroundColor: "#191D23" },
   contactRow: { flexDirection: "row", alignItems: "center", gap: 12, marginTop: 10, padding: 12, borderRadius: 14, backgroundColor: "#F6F7F4" },
   contactCopy: { flex: 1, minWidth: 0 },
   contactLabel: { color: "#5B6472", fontSize: 11, fontWeight: "800", letterSpacing: 0.6 },

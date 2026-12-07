@@ -6,36 +6,38 @@ import { MapsService } from '../src/maps/maps.service';
 
 describe('PricingService', () => {
   let service: PricingService;
-  const prisma = { pricingRule: { findUnique: jest.fn() } };
+  const prisma = { pricingRule: { findUnique: jest.fn() }, commissionSettings: { findUnique: jest.fn() } };
   const maps = { route: jest.fn() };
   beforeEach(async () => {
     jest.clearAllMocks();
+    prisma.commissionSettings.findUnique.mockResolvedValue({ commissionBps: 2000 });
     maps.route.mockResolvedValue({ distanceMeters: 1_112, durationSeconds: 180, points: [], source: 'GOOGLE_ROUTES' });
     service = (await Test.createTestingModule({ providers: [PricingService, { provide: PrismaService, useValue: prisma }, { provide: MapsService, useValue: maps }] }).compile()).get(PricingService);
   });
 
-  it('quotes fuel using integer kobo per litre', async () => {
-    prisma.pricingRule.findUnique.mockResolvedValue({ active: true, baseKobo: 600000n, perLitreKobo: 135000n, perKmKobo: 0n, minKobo: 600000n, towingFreeKm: 0 });
+  it('quotes fuel per litre and takes commission from the delivery fee only', async () => {
+    prisma.pricingRule.findUnique.mockResolvedValue({ active: true, baseKobo: 280000n, perLitreKobo: 131000n, perKmKobo: 0n, minKobo: 280000n, towingFreeKm: 0 });
     const quote = await service.quote({ serviceType: ServiceType.FUEL, pickup: { lat: 9, lng: 7.4 }, details: { fuelType: FuelType.PETROL, litres: 5 } });
-    expect(quote.priceKobo).toBe(1275000n);
-    expect(quote.breakdown.platformFeeKobo).toBe(250000);
-    expect(quote.breakdown.providerPayoutKobo).toBe(1025000);
+    expect(quote.priceKobo).toBe(935000n);
+    expect(quote.breakdown.perLitreKobo).toBe(131000);
+    expect(quote.breakdown.platformFeeKobo).toBe(56000);
+    expect(quote.breakdown.providerPayoutKobo).toBe(879000);
   });
 
   it('quotes lockout at the configured fixed price', async () => {
     prisma.pricingRule.findUnique.mockResolvedValue({ active: true, baseKobo: 1200000n, perLitreKobo: 0n, perKmKobo: 0n, minKobo: 1200000n, towingFreeKm: 0 });
     const quote = await service.quote({ serviceType: ServiceType.LOCKOUT, pickup: { lat: 9, lng: 7.4 }, details: { lockType: LockType.KEYS_INSIDE } });
     expect(quote.priceKobo).toBe(1200000n);
-    expect(quote.breakdown.platformFeeKobo).toBe(200000);
+    expect(quote.breakdown.platformFeeKobo).toBe(240000);
   });
 
   it('calculates towing variable price from integer metres', async () => {
     maps.route.mockResolvedValue({ distanceMeters: 7_000, durationSeconds: 900, points: [], source: 'GOOGLE_ROUTES' });
-    prisma.pricingRule.findUnique.mockResolvedValue({ active: true, baseKobo: 2750000n, perLitreKobo: 0n, perKmKobo: 150000n, minKobo: 2750000n, towingFreeKm: 5 });
+    prisma.pricingRule.findUnique.mockResolvedValue({ active: true, baseKobo: 2200000n, perLitreKobo: 0n, perKmKobo: 70000n, minKobo: 2200000n, towingFreeKm: 5 });
     const quote = await service.quote({ serviceType: ServiceType.TOWING, pickup: { lat: 9, lng: 7.4 }, details: { destination: { lat: 9.01, lng: 7.41, address: 'Destination' }, vehicleCondition: 'Won’t start' } });
-    expect(quote.priceKobo).toBe(3050000n);
-    expect(quote.breakdown.platformFeeKobo).toBe(810000);
-    expect(quote.breakdown.providerPayoutKobo).toBe(2240000);
+    expect(quote.priceKobo).toBe(2340000n);
+    expect(quote.breakdown.platformFeeKobo).toBe(468000);
+    expect(quote.breakdown.providerPayoutKobo).toBe(1872000);
   });
 
   it('rejects quotes outside Abuja before reading pricing or routing', async () => {

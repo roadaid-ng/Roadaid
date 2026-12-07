@@ -4,16 +4,17 @@ type Breakdown = { variableKobo?: number | string; platformFeeKobo?: number | st
 
 const toBigInt = (value: number | string | bigint | undefined) => BigInt(value ?? 0);
 
-export function commercialSplit(serviceType: ServiceType, priceKobo: bigint, breakdown: Breakdown = {}) {
+/**
+ * RoadAid's commission is a percentage (basis points, from commission_settings) of the service fee.
+ * For fuel the service fee is the delivery fee only: the fuel itself is passed through to the provider,
+ * who bought it. Towing and lockout take the percentage of the whole locked price. Integer kobo, floored.
+ */
+export function commercialSplit(serviceType: ServiceType, priceKobo: bigint, breakdown: Breakdown = {}, commissionBps = 0) {
   if (breakdown.platformFeeKobo != null && breakdown.providerPayoutKobo != null) {
     return { platformFeeKobo: toBigInt(breakdown.platformFeeKobo), providerPayoutKobo: toBigInt(breakdown.providerPayoutKobo) };
   }
-  const variableKobo = toBigInt(breakdown.variableKobo);
-  const platformFeeKobo = serviceType === ServiceType.FUEL
-    ? 250_000n
-    : serviceType === ServiceType.LOCKOUT
-      ? 200_000n
-      : 750_000n + variableKobo / 5n;
+  const serviceFeeKobo = serviceType === ServiceType.FUEL ? priceKobo - toBigInt(breakdown.variableKobo) : priceKobo;
+  const platformFeeKobo = (serviceFeeKobo * BigInt(commissionBps)) / 10_000n;
   return { platformFeeKobo, providerPayoutKobo: priceKobo - platformFeeKobo };
 }
 

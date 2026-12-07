@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import { PricingEditor, type CommissionSetting, type PriceRule, type PricingSave } from "./PricingEditor";
 import Image from "next/image";
 import {
   Check,
@@ -66,18 +67,7 @@ type Provider = {
   completedJobs?: number;
   operationalStats?: { completedJobs: number; providerCancellations: number; commissionDueKobo: number; commissionLimitKobo: number; commissionBlocked: boolean; walletBalanceKobo: number };
 };
-type PriceRule = {
-  id: string;
-  serviceType: string;
-  baseKobo: number;
-  perKmKobo: number;
-  perLitreKobo: number;
-  minKobo: number;
-  towingFreeKm: number;
-  active: boolean;
-};
 type DispatchSetting = { id: string; serviceType: string; offerTimeoutSeconds: number; searchRadiusKm: number; maxOffers: number; candidateShortlistSize: number; staleLocationSeconds: number; maxSearchDurationSeconds: number };
-type CommissionSetting = { id: string; serviceType: string; commissionBps: number };
 type RequestEvent = {
   id: string;
   type: string;
@@ -311,29 +301,10 @@ export default function AdminHomePage() {
     );
     if (reason) void mutate(path, { [field]: reason });
   }
-  async function editPrice(rule: PriceRule) {
-    const base = window.prompt(
-      `${rule.serviceType} base price in kobo`,
-      String(rule.baseKobo),
-    );
-    if (base === null) return;
-    const variable = window.prompt(
-      rule.serviceType === "FUEL"
-        ? "Price per litre in kobo"
-        : "Price per kilometre in kobo",
-      String(rule.serviceType === "FUEL" ? rule.perLitreKobo : rule.perKmKobo),
-    );
-    if (variable === null) return;
-    await mutate(`/admin/pricing/${rule.serviceType}`, {
-      baseKobo: Number(base),
-      perKmKobo:
-        rule.serviceType === "TOWING" ? Number(variable) : rule.perKmKobo,
-      perLitreKobo:
-        rule.serviceType === "FUEL" ? Number(variable) : rule.perLitreKobo,
-      minKobo: rule.minKobo,
-      towingFreeKm: rule.towingFreeKm,
-      active: rule.active,
-    });
+  async function savePricing(rule: PriceRule, change: PricingSave) {
+    if (change.rule) await call(`/admin/pricing/${rule.serviceType}`, token, { method: "POST", body: JSON.stringify(change.rule) });
+    if (change.commissionBps !== undefined) await call(`/admin/commission-settings/${rule.serviceType}`, token, { method: "POST", body: JSON.stringify({ commissionBps: change.commissionBps }) });
+    await load();
   }
   async function editDispatch(setting: DispatchSetting) {
     const timeout = window.prompt(`${setting.serviceType} offer timeout in seconds`, String(setting.offerTimeoutSeconds));
@@ -710,38 +681,18 @@ export default function AdminHomePage() {
               <div>
                 <h3 className="font-black">Pricing control</h3>
                 <p className="text-sm text-slate-500">
-                  All amounts are integer kobo and apply to new quotes.
+                  Amounts in naira. Changes apply to new requests only.
                 </p>
               </div>
             </div>
             <div className="divide-y divide-[#e4ded3]">
               {prices.map((rule) => (
-                <div
-                  key={rule.id}
-                  className="p-5 flex items-center justify-between gap-5"
-                >
-                  <div>
-                    <div className="flex items-center gap-2">
-                      <p className="font-black">{rule.serviceType}</p>
-                      <Status value={rule.active ? "ACTIVE" : "INACTIVE"} />
-                    </div>
-                    <p className="text-sm text-slate-600 mt-2 tabular-nums">
-                      Base {money(rule.baseKobo)} · Minimum{" "}
-                      {money(rule.minKobo)}
-                    </p>
-                    <p className="text-xs text-slate-500 mt-1">
-                      {rule.serviceType === "FUEL"
-                        ? `${money(rule.perLitreKobo)} per litre`
-                        : rule.serviceType === "TOWING"
-                          ? `${money(rule.perKmKobo)} per km`
-                          : "Fixed service price"}
-                    </p>
-                  </div>
-                  <Action
-                    label="Edit pricing"
-                    onClick={() => void editPrice(rule)}
-                  />
-                </div>
+                <PricingEditor
+                  key={`${rule.id}-${rule.baseKobo}-${rule.perKmKobo}-${rule.perLitreKobo}-${rule.towingFreeKm}-${commissionSettings.find((item) => item.serviceType === rule.serviceType)?.commissionBps ?? ""}`}
+                  rule={rule}
+                  commission={commissionSettings.find((item) => item.serviceType === rule.serviceType)}
+                  onSave={(change) => savePricing(rule, change)}
+                />
               ))}
             </div>
             <div className="px-5 py-4 border-y border-[#d8d2c5]"><h3 className="font-black">Dispatch controls</h3><p className="text-sm text-slate-500 mt-1">Sequential offer timing and provider search limits.</p></div>
@@ -828,7 +779,7 @@ export default function AdminHomePage() {
         )}
         {activeView === "finance" && adminRole !== "OPERATIONS" && (
           <section className="mt-8 grid xl:grid-cols-2 gap-6">
-            <div className="xl:col-span-2 bg-[#fffdf8] border border-[#d8d2c5] rounded-2xl overflow-hidden"><div className="p-5 border-b border-[#d8d2c5]"><h3 className="font-black">Dormant online-payment fallback</h3><p className="text-sm text-slate-500 mt-1">Customer Paystack collection is disabled. These percentages are retained only for legacy requests or a future re-enable; current direct-payment jobs use the fixed RoadAid fee locked in each quote.</p></div><div className="grid md:grid-cols-3 divide-y md:divide-y-0 md:divide-x divide-[#e4ded3]">{commissionSettings.map((setting) => <div key={setting.id} className="p-5"><p className="font-black">{setting.serviceType}</p><p className="text-3xl font-black mt-2 tabular-nums">{(setting.commissionBps / 100).toFixed(2)}%</p><Action label="Edit fallback" onClick={() => void editCommission(setting)} /></div>)}</div></div>
+            <div className="xl:col-span-2 bg-[#fffdf8] border border-[#d8d2c5] rounded-2xl overflow-hidden"><div className="p-5 border-b border-[#d8d2c5]"><h3 className="font-black">RoadAid commission</h3><p className="text-sm text-slate-500 mt-1">Percentage RoadAid takes from each new job: the delivery fee for fuel, the whole price for towing and lockout. Each request keeps the split locked when it was made.</p></div><div className="grid md:grid-cols-3 divide-y md:divide-y-0 md:divide-x divide-[#e4ded3]">{commissionSettings.map((setting) => <div key={setting.id} className="p-5"><p className="font-black">{setting.serviceType}</p><p className="text-3xl font-black mt-2 tabular-nums">{(setting.commissionBps / 100).toFixed(2)}%</p><Action label="Edit commission" onClick={() => void editCommission(setting)} /></div>)}</div></div>
             <div className="bg-[#fffdf8] border border-[#d8d2c5] rounded-2xl overflow-hidden">
               <div className="p-5 border-b border-[#d8d2c5] flex items-center justify-between gap-4"><div className="flex items-center gap-3"><Banknote size={19} className="text-amber-800" /><div><h3 className="font-black">Payments</h3><p className="text-sm text-slate-500">Latest customer collections and refunds.</p></div></div><Action label="Revenue CSV" onClick={() => void downloadReport("revenue")} /></div>
               <div className="divide-y divide-[#e4ded3] max-h-[520px] overflow-y-auto">{payments.length ? payments.map((payment) => {

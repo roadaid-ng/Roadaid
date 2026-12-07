@@ -30,32 +30,32 @@ async function main() {
   console.log(`Bootstrap admin ready: ${admin.email} (id: ${admin.id})`);
 
   // 2. Pricing Rules
-  // FUEL: ₦6,000 delivery + current configured pump price per litre.
+  // FUEL: ₦2,800 delivery + ₦1,310 per litre (pump price, 7 Dec 2026).
   await prisma.pricingRule.upsert({
     where: { serviceType: ServiceType.FUEL },
     update: {},
     create: {
       serviceType: ServiceType.FUEL,
-      baseKobo: BigInt(600000),
-      perLitreKobo: BigInt(135000),
+      baseKobo: BigInt(280000),
+      perLitreKobo: BigInt(131000),
       perKmKobo: BigInt(0),
-      minKobo: BigInt(600000),
+      minKobo: BigInt(280000),
       towingFreeKm: 0,
       active: true,
       updatedBy: admin.id,
     },
   });
 
-  // TOWING: ₦27,500 includes 5 km, then ₦1,500/km.
+  // TOWING: ₦22,000 includes 5 km, then ₦700/km.
   await prisma.pricingRule.upsert({
     where: { serviceType: ServiceType.TOWING },
     update: {},
     create: {
       serviceType: ServiceType.TOWING,
-      baseKobo: BigInt(2750000),
+      baseKobo: BigInt(2200000),
       perLitreKobo: BigInt(0),
-      perKmKobo: BigInt(150000),
-      minKobo: BigInt(2750000),
+      perKmKobo: BigInt(70000),
+      minKobo: BigInt(2200000),
       towingFreeKm: 5,
       active: true,
       updatedBy: admin.id,
@@ -129,14 +129,14 @@ async function main() {
   });
   console.log('Dispatch settings seeded.');
 
-  // 4. Commission Settings: 15% (1500 basis points)
+  // 4. Commission Settings: 20% (2000 basis points) of the service fee; fuel excludes the fuel cost.
   for (const service of [ServiceType.FUEL, ServiceType.TOWING, ServiceType.LOCKOUT]) {
     await prisma.commissionSettings.upsert({
       where: { serviceType: service },
       update: {},
       create: {
         serviceType: service,
-        commissionBps: 1500,
+        commissionBps: 2000,
         updatedBy: admin.id,
       },
     });
