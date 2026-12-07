@@ -379,7 +379,7 @@ Every 15 s (`@Cron`/BullMQ repeatable): find `dispatch_offers` with `status='PEN
 ### 8.1 Price calculation (`PricingService.quote(service, details, pickup)`)
 ```
 FUEL:    price = base + per_litre * litres
-TOWING:  price = base + per_km * max(0, distance_km - towing_free_km)        # distance pickup → destination via Routes API
+TOWING:  price = base + per_km * max(0, distance_km - towing_free_km)        # distance pickup → destination via Routes API: the shortest of Google's alternative routes, so traffic never raises a quote
 LOCKOUT: price = base
 price = max(price, min_kobo)
 ```
@@ -429,6 +429,7 @@ Paystack code remains available, but customer online collection is disabled whil
 - `POST /provider/location` and `/batch`: auth PROVIDER; reject if `accuracy > 200` m (store but flag) or `recordedAt` more than 5 min in the past/ 1 min in the future of server time (use `received_at` for freshness logic). Upsert `provider_locations`. If the provider has an active request, also insert `provider_location_history` and emit `provider.location` to room `request:{id}` with `{lat,lng,heading,recordedAt,receivedAt}`.
 - Rate-limit: max 1 req/s per provider.
 - ETA to customer: recompute every 30 s during `EN_ROUTE` via Routes API (cache); emit `request.eta`.
+- Route drawn on the provider and customer maps: the shortest of Google's alternative routes, unless it takes more than 20 minutes longer than the fastest, then the fastest (client decision 7 Dec 2026).
 
 ### 9.3 Customer app display
 - Marker moves smoothly between updates. If `now - receivedAt > 30 s` show "Last updated 1 min ago" chip and grey the marker; if > 120 s show "Provider connection lost — last seen at HH:MM" and keep showing the call button. **Never present stale coordinates as live.**

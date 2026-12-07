@@ -36,6 +36,7 @@ describe('PricingService', () => {
     prisma.pricingRule.findUnique.mockResolvedValue({ active: true, baseKobo: 2200000n, perLitreKobo: 0n, perKmKobo: 70000n, minKobo: 2200000n, towingFreeKm: 5 });
     const quote = await service.quote({ serviceType: ServiceType.TOWING, pickup: { lat: 9, lng: 7.4 }, details: { destination: { lat: 9.01, lng: 7.41, address: 'Destination' }, vehicleCondition: 'Won’t start' } });
     expect(quote.priceKobo).toBe(2340000n);
+    expect(maps.route).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ lat: 9.01 }), 'PRICE');
     expect(quote.breakdown.platformFeeKobo).toBe(468000);
     expect(quote.breakdown.providerPayoutKobo).toBe(1872000);
   });

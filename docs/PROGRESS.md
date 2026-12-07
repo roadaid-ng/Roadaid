@@ -1,5 +1,12 @@
 # ROADAID — BUILD PROGRESS TRACKER
 
+## Shortest route for towing prices and maps — 7 Dec 2026
+
+- Before: the route was Google's fastest in current traffic, which could detour (Durumi → Jabi came back as 17.8 km) and made towing quotes depend on traffic.
+- Client decision: towing prices use the shortest route; the map uses the shortest unless it is more than 20 minutes slower than the fastest.
+- API: `computeRoutes` now asks for alternative routes (up to three). `chooseRoute` picks the shortest by distance for `PRICE` and applies the 20-minute rule for `NAVIGATION` (the `/maps/route` default). Google has no "shortest" option, so this is the shortest of its alternatives. Dispatch ETAs (route matrix) are unchanged.
+- Verification: API tests PASS (161/161, five new); typecheck and lint PASS. One test failed once in an earlier full run and passed on every rerun (also seen in an earlier change today); not identified. Not checked on Render yet: needs this API deployed.
+
 ## Readable status names on screen — 7 Dec 2026
 
 - The API and database keep their codes (`EN_ROUTE`, `IN_PROGRESS`, …); screens now show words.

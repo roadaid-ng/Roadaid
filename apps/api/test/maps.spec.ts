@@ -1,5 +1,5 @@
 import { BadRequestException, ServiceUnavailableException } from '@nestjs/common';
-import { MapsService } from '../src/maps/maps.service';
+import { chooseRoute, MapsService } from '../src/maps/maps.service';
 
 describe('MapsService', () => {
   const previousKey = process.env.GOOGLE_MAPS_SERVER_KEY;
@@ -40,6 +40,34 @@ describe('MapsService', () => {
     expect(warn).toHaveBeenCalledWith(expect.stringContaining('Routes API has not been used'));
     expect(warn.mock.calls[0][0]).not.toContain('secret-test-key');
     jest.restoreAllMocks();
+  });
+
+  describe('choosing between Google route alternatives', () => {
+    const fast = { distanceMeters: 17_800, duration: '1500s' };
+    const shortTenMinSlower = { distanceMeters: 11_000, duration: '2100s' };
+    const shortHalfHourSlower = { distanceMeters: 10_000, duration: '3400s' };
+
+    it('prices with the shortest route even when it is much slower', () => {
+      expect(chooseRoute([fast, shortHalfHourSlower], 'PRICE')).toBe(shortHalfHourSlower);
+    });
+
+    it('navigates on the shortest route when it is up to 20 minutes slower', () => {
+      expect(chooseRoute([fast, shortTenMinSlower], 'NAVIGATION')).toBe(shortTenMinSlower);
+      expect(chooseRoute([fast, { distanceMeters: 11_000, duration: '2700s' }], 'NAVIGATION')).toMatchObject({ duration: '2700s' });
+    });
+
+    it('navigates on the fastest route when the shortest is more than 20 minutes slower', () => {
+      expect(chooseRoute([fast, shortHalfHourSlower], 'NAVIGATION')).toBe(fast);
+    });
+
+    it('asks Google for alternatives and returns the chosen route', async () => {
+      process.env.GOOGLE_MAPS_SERVER_KEY = 'test-key';
+      const fetchMock = jest.spyOn(global, 'fetch').mockResolvedValueOnce({ ok: true, json: async () => ({ routes: [fast, shortHalfHourSlower] }) } as Response);
+      const route = await new MapsService().route({ lat: 9.013, lng: 7.463 }, { lat: 9.087, lng: 7.425 }, 'PRICE');
+      expect(JSON.parse(String((fetchMock.mock.calls[0][1] as RequestInit).body))).toMatchObject({ computeAlternativeRoutes: true });
+      expect(route).toMatchObject({ distanceMeters: 10_000, durationSeconds: 3400, source: 'GOOGLE_ROUTES' });
+      jest.restoreAllMocks();
+    });
   });
 
   it('ranks with road travel times from the Routes matrix and caches them for a minute', async () => {

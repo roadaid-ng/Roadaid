@@ -38,7 +38,7 @@ export class PricingService {
       variableKobo = rule.perLitreKobo * BigInt((dto.details as FuelDetailsDto).litres);
     } else if (dto.serviceType === ServiceType.TOWING) {
       const destination = (dto.details as TowingDetailsDto).destination;
-      distanceMeters = (await this.maps.route(dto.pickup, destination)).distanceMeters;
+      distanceMeters = (await this.maps.route(dto.pickup, destination, 'PRICE')).distanceMeters;
       const freeMeters = Math.round(rule.towingFreeKm * 1000);
       const chargeableMeters = Math.max(0, distanceMeters - freeMeters);
       variableKobo = (rule.perKmKobo * BigInt(chargeableMeters) + 999n) / 1000n;

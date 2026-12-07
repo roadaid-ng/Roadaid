@@ -3,6 +3,23 @@ import { ABUJA_CENTER, ABUJA_SERVICE_AREA, ABUJA_SERVICE_AREA_ERROR, isWithinAbu
 
 type Coordinate = { lat: number; lng: number };
 
+export type RoutePurpose = 'PRICE' | 'NAVIGATION';
+/** While navigating, the shortest route is used unless it is this much slower than the fastest. */
+export const NAVIGATION_MAX_EXTRA_SECONDS = 20 * 60;
+
+type GoogleRoute = { distanceMeters?: number; duration?: string; polyline?: { encodedPolyline?: string } };
+const seconds = (route: GoogleRoute) => (route.duration ? Number.parseFloat(route.duration.replace('s', '')) : Number.POSITIVE_INFINITY);
+const meters = (route: GoogleRoute) => route.distanceMeters ?? Number.POSITIVE_INFINITY;
+
+/** Picks one of Google's alternatives for the purpose (see `MapsService.route`). */
+export function chooseRoute(routes: GoogleRoute[], purpose: RoutePurpose): GoogleRoute | undefined {
+  if (!routes.length) return undefined;
+  const shortest = routes.reduce((best, route) => (meters(route) < meters(best) ? route : best));
+  if (purpose === 'PRICE') return shortest;
+  const fastest = routes.reduce((best, route) => (seconds(route) < seconds(best) ? route : best));
+  return seconds(shortest) - seconds(fastest) > NAVIGATION_MAX_EXTRA_SECONDS ? fastest : shortest;
+}
+
 @Injectable()
 export class MapsService {
   private readonly key = process.env.GOOGLE_MAPS_SERVER_KEY;
@@ -140,7 +157,12 @@ export class MapsService {
     return { lat: location.lat, lng: location.lng, address: first?.formatted_address ?? 'Dropped pin', placeId: first?.place_id ?? null };
   }
 
-  async route(origin: Coordinate, destination: Coordinate) {
+  /**
+   * Road route between two points. Google returns up to three alternatives; which one is used depends on why:
+   * - `PRICE` (towing quotes): the shortest distance, so traffic never makes a quote dearer.
+   * - `NAVIGATION` (maps while driving): the shortest, unless it takes more than 20 minutes longer than the fastest.
+   */
+  async route(origin: Coordinate, destination: Coordinate, purpose: RoutePurpose = 'NAVIGATION') {
     this.validateCoordinate(origin, 'origin');
     this.validateCoordinate(destination, 'destination');
     const straight = (fallbackReason: string) => ({ distanceMeters: this.haversine(origin, destination), durationSeconds: null, points: [origin, destination], source: 'STRAIGHT_LINE', fallbackReason });
@@ -162,6 +184,7 @@ export class MapsService {
           destination: { location: { latLng: { latitude: destination.lat, longitude: destination.lng } } },
           travelMode: 'DRIVE',
           routingPreference: 'TRAFFIC_AWARE',
+          computeAlternativeRoutes: true,
         }),
         signal: AbortSignal.timeout(6_000),
       });
@@ -170,7 +193,7 @@ export class MapsService {
         return straight(reason);
       }
       const json = await response.json() as { routes?: Array<{ distanceMeters?: number; duration?: string; polyline?: { encodedPolyline?: string } }> };
-      const route = json.routes?.[0];
+      const route = chooseRoute(json.routes ?? [], purpose);
       if (!route) return fallback;
       return {
         distanceMeters: route.distanceMeters ?? fallback.distanceMeters,
