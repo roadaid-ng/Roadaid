@@ -136,7 +136,9 @@ describe('DispatchService offer responses', () => {
       .mockResolvedValueOnce([{ id: 'request-1', status: RequestStatus.SEARCHING, service_type: 'FUEL', offers_made_count: 1, search_started_at: new Date(), dispatch_round: 1 }])
       .mockResolvedValueOnce([]) // candidates: the provider who let the offer expire is excluded for this round
       .mockResolvedValueOnce([{ count: 0n }]); // eligibility check applies the same exclusion
+    tx.serviceRequest.update.mockResolvedValueOnce({ id: 'request-1', customerId: 'customer-1' });
     await service.dispatchNext('request-1');
+    expect(notifications.send).toHaveBeenCalledWith('customer-1', expect.objectContaining({ title: 'No responder accepted your request', data: expect.objectContaining({ type: 'REQUEST_NO_PROVIDER' }) }));
     const eligibilitySql = (tx.$queryRaw.mock.calls[2][0] as TemplateStringsArray).join('?');
     expect(eligibilitySql).toContain('NOT EXISTS (SELECT 1 FROM dispatch_offers o WHERE o.request_id=sr.id AND o.provider_id=pp.user_id AND o.round=');
     expect(tx.serviceRequest.update).toHaveBeenCalledWith(expect.objectContaining({ data: expect.objectContaining({ status: RequestStatus.ESCALATED }) }));
@@ -192,6 +194,23 @@ describe('DispatchService offer responses', () => {
     const result = await service.redispatch('request-1', 'admin-1');
     expect(result).toMatchObject({ status: RequestStatus.SEARCHING, dispatchRound: 2 });
     expect(tx.requestEvent.create).toHaveBeenCalledWith(expect.objectContaining({ data: expect.objectContaining({ type: 'ADMIN_ACTION', payload: { action: 'REDISPATCH', round: 2 } }) }));
+  });
+
+  it('lets the customer search again on their own escalated request', async () => {
+    tx.$queryRaw.mockResolvedValueOnce([{ status: RequestStatus.ESCALATED, dispatch_round: 1, customer_id: 'customer-1' }]);
+    const result = await service.redispatch('request-1', 'customer-1', 'CUSTOMER');
+    expect(result).toMatchObject({ status: RequestStatus.SEARCHING, dispatchRound: 2 });
+    expect(tx.requestEvent.create).toHaveBeenCalledWith(expect.objectContaining({ data: expect.objectContaining({ type: 'SEARCH_AGAIN', actorType: 'CUSTOMER', actorId: 'customer-1' }) }));
+  });
+
+  it("does not let a customer search again on someone else's request", async () => {
+    tx.$queryRaw.mockResolvedValueOnce([{ status: RequestStatus.ESCALATED, dispatch_round: 1, customer_id: 'customer-2' }]);
+    await expect(service.redispatch('request-1', 'customer-1', 'CUSTOMER')).rejects.toMatchObject({ response: expect.objectContaining({ code: 'REQUEST_NOT_FOUND' }) });
+  });
+
+  it('refuses search again once the request is no longer waiting', async () => {
+    tx.$queryRaw.mockResolvedValueOnce([{ status: RequestStatus.ASSIGNED, dispatch_round: 1, customer_id: 'customer-1' }]);
+    await expect(service.redispatch('request-1', 'customer-1', 'CUSTOMER')).rejects.toMatchObject({ response: expect.objectContaining({ code: 'REQUEST_NOT_ESCALATED' }) });
   });
 
   it('allows the assigned provider to rate a completed customer once', async () => {

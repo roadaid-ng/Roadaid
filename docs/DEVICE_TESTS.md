@@ -124,4 +124,9 @@ Build: existing EAS development client (co.roadaid.provider 1.0.0) with JS from 
 | Customer fuel request from the Infinix app (5 L petrol, ₦9,350) → offer on the Samsung (RoadAid fee −₦560, You earn ₦8,790) → accept | PASS (RA-20261207-C91325; customer sees "on the way", 1 MIN, live location, pickup PIN 4 digits) |
 | Cancel from the customer app | PASS |
 | Pickup 2.8 km away (API request RA-20261207-EB694C) → accept → active job map | Dotted "direct line" shown, as intended while Render's `/maps/route` returns `STRAIGHT_LINE`. Road route NOT verified: needs the Routes API enabled for the server key |
+| After the Google key fix and redeploy of a38c47d (19:00): `/maps/route` returns `GOOGLE_ROUTES` (82 points); place search and street names return Google results | PASS |
+| Provider session had expired while the app showed "online" → app now signs out to the PIN screen ("Your session has expired") instead of failing silently; a request made meanwhile escalated with no offer | Fix works; re-signed in by PIN |
+| Pickup 2.8 km away (RA-20261207-38EF7F) → accept → solid road route along Nnamdi Azikiwe Expy into Garki on the provider map | PASS (customer map for that job not checked: request made from the API test account) |
+| Provider "Job cancelled" note (RA-20261207-D69140): spaced from the go-online card, gone by itself after 15 s | PASS |
+| No provider online → customer sees "No responder accepted your request" with Search again and Cancel request (RA-20261207-4A7EC3); Cancel request works | PASS ("Search again" not tried: endpoint not yet on Render) |
 

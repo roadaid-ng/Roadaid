@@ -208,6 +208,11 @@ export class RequestsService {
       return { ...safe, pickupPin: pickupPinEncrypted ? revealPickupPin(pickupPinEncrypted) : null };
     });
   }
+  /** The customer starts a new search after nobody accepted (status ESCALATED). */
+  searchAgainOwned(customerId: string, id: string) {
+    return this.dispatch.redispatch(id, customerId, "CUSTOMER");
+  }
+
   cancelOwned(customerId: string, id: string, reason: string) {
     return this.states.cancel(id, { type: "CUSTOMER", id: customerId }, reason);
   }

@@ -160,7 +160,7 @@ ProviderAvailability (stored): OFFLINE | ONLINE | RESERVED | BUSY | UNAVAILABLE
    - RESERVED = has a PENDING offer (internal; UI shows as "Available")
    - Public states shown to humans: Available (ONLINE/RESERVED), Busy, Unavailable, Offline
 RequestStatus:      REQUESTED | SEARCHING | ASSIGNED | EN_ROUTE | ARRIVED | IN_PROGRESS | COMPLETED | CANCELLED | ESCALATED
-   (ESCALATED = no provider accepted; needs admin. Admin can re-dispatch/assign/cancel.)
+   (ESCALATED = no provider accepted. The customer can search again or cancel; admin can re-dispatch/assign/cancel.)
 OfferStatus:        PENDING | ACCEPTED | DECLINED | EXPIRED | CANCELLED
 PaymentStatus:      NONE | PENDING | PAID | FAILED | REFUNDED
 CancelledBy:        CUSTOMER | PROVIDER | ADMIN | SYSTEM
@@ -174,7 +174,7 @@ LedgerEntryType:    CUSTOMER_PAYMENT | PROVIDER_EARNING | PLATFORM_COMMISSION | 
 
 **otp_codes** — id, phone, code_hash, purpose (LOGIN), expires_at, attempts, consumed_at.
 
-**refresh_tokens** — id, user_id, token_hash, device_info, expires_at, revoked_at.
+**refresh_tokens** — id, user_id, token_hash, device_info, expires_at, revoked_at, rotated_at (set when a refresh replaced the token).
 
 **trusted_devices** — id, user_id, key_hash (sha256 of the device key, unique), device_info, last_used_at, revoked_at. A phone becomes trusted when it verifies an SMS code; PIN sign-in works only from a trusted phone.
 
@@ -253,7 +253,7 @@ These indexes are the last line of defence against double assignment; applicatio
 
 ```
 REQUESTED ──(dispatch starts)──▶ SEARCHING ──(offer accepted)──▶ ASSIGNED
-SEARCHING ──(exhausted / max duration)──▶ ESCALATED ──(admin re-dispatch)──▶ SEARCHING
+SEARCHING ──(exhausted / max duration)──▶ ESCALATED ──(customer "Search again" / admin re-dispatch)──▶ SEARCHING
 ESCALATED ──(admin assigns manually)──▶ ASSIGNED
 ASSIGNED ──▶ EN_ROUTE ──▶ ARRIVED ──▶ IN_PROGRESS ──▶ COMPLETED
 Any non-terminal ──▶ CANCELLED
@@ -368,7 +368,7 @@ Decline: set offer `DECLINED`, provider back to `ONLINE`, enqueue `dispatch:next
 Every 15 s (`@Cron`/BullMQ repeatable): find `dispatch_offers` with `status='PENDING' AND expires_at < now() - 3s` → run the expire logic. Also: find `SEARCHING` requests with no pending offer and no queued job older than 20 s → enqueue `dispatch:next`. Also: providers `RESERVED` with no pending offer → set `ONLINE`.
 
 ### 7.6 Escalation
-`escalate(req)`: transition to `ESCALATED`, event `ESCALATED`, emit `admin.alert` `{type:'NO_PROVIDER', requestId}`, notify customer ("We're still finding you help — our team has been alerted"), keep request visible at the top of admin list. Admin actions: **Re-dispatch** (reset search_started_at/offers, allow re-offering to previously declined providers by creating a new `dispatch_round` counter — implement by deleting the uniqueness conflict via `round` column on offers: unique `(request_id, provider_id, round)`), **Assign manually** (admin picks an eligible provider; creates an ACCEPTED offer on their behalf with an audit event, subject to the same one-active-job rule), **Cancel**.
+`escalate(req)`: transition to `ESCALATED`, event `ESCALATED`, emit `admin.alert` `{type:'NO_PROVIDER', requestId}`, notify customer ("No responder accepted your request" / "Open RoadAid to search again or cancel.") and show the customer "Search again" and "Cancel request" (client decision 7 Dec 2026, like ride-hailing apps), keep request visible at the top of admin list. Admin actions: **Re-dispatch** (reset search_started_at/offers, allow re-offering to previously declined providers by creating a new `dispatch_round` counter — implement by deleting the uniqueness conflict via `round` column on offers: unique `(request_id, provider_id, round)`), **Assign manually** (admin picks an eligible provider; creates an ACCEPTED offer on their behalf with an audit event, subject to the same one-active-job rule), **Cancel**.
 
 ### 7.7 Dispatch tests (mandatory — see Section 14)
 
@@ -440,7 +440,7 @@ Paystack code remains available, but customer online collection is disabled whil
 - **Customer & provider login:** phone number → `POST /auth/otp/request` (rate-limit 3/10 min per phone, 10/hour per IP) → `POST /auth/otp/verify` returns `{accessToken, refreshToken, user, isNewUser}`. OTP hashed (bcrypt/argon2), 6 digits, 5-minute TTL, max 5 attempts. If `isNewUser`, app collects `fullName` via `POST /auth/profile`.
 - **PIN sign-in (client decision 7 Dec 2026, to cut SMS cost):** the SMS code is needed only to sign up, to sign in on a new phone and to reset a forgotten PIN. `otp/verify` also returns a `deviceKey` (stored in secure storage; only its hash is kept) and `user.hasPin`. Without a PIN, the app asks for one (`POST /auth/pin`, 6 digits, not all the same digit or a straight run) before going in. Later sign-ins on that phone use `POST /auth/pin/login {phone, pin, deviceKey}`. After 5 wrong PINs the PIN stops working until the person signs in with an SMS code again ("Forgot PIN" then sets a new one). Sessions last 30 days from last use (rotating refresh token), so most sign-ins need neither. Admins keep email + password.
 - **Admin login:** email + password (argon2id) → JWT. Bootstrap the first SUPER_ADMIN from env on first boot. Optional TOTP is out of scope.
-- JWT access (15 min) + rotating refresh tokens (hashed in DB, revoke on reuse). Mobile stores tokens in `expo-secure-store`.
+- JWT access (15 min) + rotating refresh tokens (hashed in DB, revoke on reuse). A token replaced by a refresh in the last 2 minutes may be exchanged again (two parts of the app refreshing at once, or a response lost during a restart); later reuse, or reuse of a signed-out token, revokes all the user's sessions. The app signs out only when the API refuses the token, never because the API is restarting or unreachable. Mobile stores tokens in `expo-secure-store`.
 - RBAC via `@Roles()` + `@AdminRoles()` guards. **Every query on customer/provider-owned resources must filter by the authenticated user's id** (prevent IDOR). Write tests for this.
 - Documents: stored privately; admin views via short-lived signed URLs (5 min). Never public.
 - Validation: zod on every DTO; whitelist and reject unknown fields. Helmet, CORS allow-list, `@nestjs/throttler` global limits, request size limits (documents ≤ 8 MB; images/PDF only).
@@ -465,6 +465,7 @@ Paystack code remains available, but customer online collection is disabled whil
 - `POST /requests` `{serviceType, pickup:{lat,lng,address,note}, vehicleId?, details, quoteId?/priceKobo}` → request (server recalculates; rejects if client price ≠ server price by > 0)
 - `GET /requests` (history, paginated), `GET /requests/:id`
 - `GET /requests/active`
+- `POST /requests/:id/search-again` (owner only, request must be ESCALATED; same as the admin re-dispatch: new round, event `SEARCH_AGAIN`)
 - `POST /requests/:id/cancel` `{reason}`
 - `POST /requests/:id/rating` `{rating, review}`
 - `POST /requests/:id/dispute` `{reason}`

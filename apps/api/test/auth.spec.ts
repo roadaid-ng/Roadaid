@@ -206,6 +206,64 @@ describe('AuthService (Phase 1)', () => {
     });
   });
 
+  describe('Refresh rotation grace period', () => {
+    const live = (extra: object = {}) => ({
+      id: 'token-1',
+      userId: 'user-1',
+      revokedAt: null,
+      rotatedAt: null,
+      expiresAt: new Date(Date.now() + 100000),
+      user: { id: 'user-1', role: Role.PROVIDER, adminRole: null, status: 'ACTIVE' },
+      ...extra,
+    });
+
+    it('rotates a live token: revokes it with rotatedAt and returns a new pair', async () => {
+      prisma.refreshToken.findFirst.mockResolvedValue(live());
+      prisma.refreshToken.updateMany.mockResolvedValue({ count: 1 });
+      const result = await authService.refreshToken('live-token');
+      expect(result.refreshToken).toBeDefined();
+      expect(prisma.refreshToken.updateMany).toHaveBeenCalledWith({
+        where: { id: 'token-1', revokedAt: null },
+        data: { revokedAt: expect.any(Date), rotatedAt: expect.any(Date) },
+      });
+    });
+
+    it('gives a new pair, without revoking other sessions, for a token rotated moments ago (concurrent refresh)', async () => {
+      const at = new Date(Date.now() - 20_000);
+      prisma.refreshToken.findFirst.mockResolvedValue(live({ revokedAt: at, rotatedAt: at }));
+      const result = await authService.refreshToken('same-token-second-caller');
+      expect(result.accessToken).toBeDefined();
+      expect(prisma.refreshToken.updateMany).not.toHaveBeenCalledWith(expect.objectContaining({ where: { userId: 'user-1' } }));
+    });
+
+    it('lets the caller that loses the rotation race in when the winner rotated it just now', async () => {
+      const at = new Date();
+      prisma.refreshToken.findFirst
+        .mockResolvedValueOnce(live())
+        .mockResolvedValueOnce(live({ revokedAt: at, rotatedAt: at }));
+      prisma.refreshToken.updateMany.mockResolvedValue({ count: 0 });
+      await expect(authService.refreshToken('raced-token')).resolves.toHaveProperty('accessToken');
+    });
+
+    it('still treats reuse after the grace period as theft and revokes all sessions', async () => {
+      const at = new Date(Date.now() - 10 * 60_000);
+      prisma.refreshToken.findFirst.mockResolvedValue(live({ revokedAt: at, rotatedAt: at }));
+      await expect(authService.refreshToken('old-token')).rejects.toThrow(UnauthorizedException);
+      expect(prisma.refreshToken.updateMany).toHaveBeenCalledWith({ where: { userId: 'user-1' }, data: expect.objectContaining({ revokedAt: expect.any(Date) }) });
+    });
+
+    it('does not let a signed-out token back in during the grace period', async () => {
+      prisma.refreshToken.findFirst.mockResolvedValue(live({ revokedAt: new Date(), rotatedAt: null }));
+      await expect(authService.refreshToken('signed-out-token')).rejects.toThrow(UnauthorizedException);
+    });
+
+    it('refuses a suspended account even inside the grace period', async () => {
+      const at = new Date();
+      prisma.refreshToken.findFirst.mockResolvedValue(live({ revokedAt: at, rotatedAt: at, user: { id: 'user-1', role: Role.PROVIDER, adminRole: null, status: 'SUSPENDED' } }));
+      await expect(authService.refreshToken('suspended')).rejects.toThrow(UnauthorizedException);
+    });
+  });
+
   describe('Admin Login', () => {
     it('authenticates admin with valid argon2 password', async () => {
       const passwordHash = await argon2.hash('AdminSecret123!');

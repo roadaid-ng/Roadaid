@@ -1,5 +1,21 @@
 # ROADAID — BUILD PROGRESS TRACKER
 
+## "No responder accepted" with search again — 7 Dec 2026
+
+- Client decision: when nobody accepts, the customer is told so and chooses to search again or cancel, like Uber and Bolt. The request still becomes `ESCALATED` and Operations still gets the admin alert, so an admin can still assign someone.
+- API: `POST /requests/:id/search-again` (owner only, `ESCALATED` only) runs the same new round as the admin re-dispatch and logs `SEARCH_AGAIN`. The customer now gets a push when no one accepts (spec §7.6 asked for one; none was sent).
+- App: the tracking sheet shows "No responder accepted your request" with "Search again" and "Cancel request"; history labels it "No responder yet".
+- Wording: removed the dash phrasing from the provider "Job cancelled" note and push ("… was cancelled by the customer. You can stop driving to the pickup.") and from the admin manual-assign list.
+- Verification: API tests PASS (157/157, four new); API, admin-web and mobile typecheck PASS; lint PASS on changed files. On the Infinix against Render: provider offline → request → the new card with both buttons → Cancel request worked. "Search again" needs this API deployed before it can be tried on the phones.
+
+## Stay signed in through redeploys; provider job note — 7 Dec 2026
+
+- Cause: providers were signed out after an API redeploy. Two things did it. (1) The app deleted the saved session whenever the refresh call failed for any reason, including Render's 502/503 while restarting. (2) The provider app's screens and its background location task can refresh with the same token at the same moment; the API read the second call as a stolen token and revoked every session.
+- API: refresh rotation is now atomic and records `rotated_at` (migration `20261208110000_refresh_rotation_grace`). A token rotated in the last 2 minutes gets a new pair instead of triggering reuse detection. Reuse after that, or of a signed-out token, still revokes all sessions; suspended accounts are still refused.
+- App: only a 401/403 from `/auth/refresh` ends the session. Other failures say "RoadAid is briefly unavailable" and keep the person signed in.
+- Provider screen: the "Job cancelled" / "Job finished" note clears itself after 15 s (tap still dismisses it) and has space above the go-online card.
+- Verification: API tests PASS (154/154, six new refresh tests); API and mobile typecheck and lint PASS; migration applied locally. On the Samsung against Render: the cancelled note showed with the new spacing and was gone 15 s later. The redeploy case is not yet checked on a phone: it needs this API version deployed.
+
 ## Map route fallback and session-expiry fix — 7 Dec 2026
 
 - Cause of the straight pickup line: on the Render test API, Google's Routes API call fails, so `/maps/route` falls back to a straight line between the two points (`source: STRAIGHT_LINE`). Place search returning nothing and pins showing "Dropped pin" point the same way: the Routes and Geocoding APIs are not enabled or not allowed for the deployed `GOOGLE_MAPS_SERVER_KEY`. Code cannot draw roads without them.

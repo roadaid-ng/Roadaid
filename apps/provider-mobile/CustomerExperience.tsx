@@ -289,6 +289,7 @@ export default function CustomerExperience({
         apiRequest={request}
         onPay={() => void requests.pay(activeRequest.id)}
         onCancel={() => void requests.cancel(activeRequest.id)}
+        onSearchAgain={() => void requests.searchAgain(activeRequest.id)}
         onHistory={() => setScreen("history")}
         onSupport={() => setScreen("support")}
         onShare={activeRequest.shareToken ? () => void requests.shareRequest(activeRequest) : undefined}

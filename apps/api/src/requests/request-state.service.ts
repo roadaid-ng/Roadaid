@@ -90,7 +90,7 @@ export class RequestStateService {
       // The provider app is not in the request room, so tell the provider directly (socket + inbox/push).
       this.realtime.emitJobCancelled(assignedProviderId, { requestId, code: cancelled.request.code, cancelledBy: actor.type });
       const who = actor.type === 'CUSTOMER' ? 'The customer' : 'RoadAid Operations';
-      await this.notifications?.send(assignedProviderId, { title: 'Job cancelled', body: `${who} cancelled ${cancelled.request.code}. Stop driving to the pickup — you are available for new offers.`, data: { type: 'JOB_CANCELLED', requestId, cancelledBy: actor.type }, channel: 'offers', priority: 'high' })
+      await this.notifications?.send(assignedProviderId, { title: 'Job cancelled', body: `${who} cancelled ${cancelled.request.code}. You can stop driving to the pickup.`, data: { type: 'JOB_CANCELLED', requestId, cancelledBy: actor.type }, channel: 'offers', priority: 'high' })
         .catch((error: unknown) => this.logger.warn(`Provider cancellation notice failed: ${error instanceof Error ? error.message : 'unknown error'}`));
     }
     return cancelled.request;

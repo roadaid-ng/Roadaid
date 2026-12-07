@@ -30,7 +30,7 @@ export const positionAgeSeconds = (position?: ProviderPosition) =>
 
 const SERVICE_LABELS: Record<string, string> = { FUEL: "Fuel delivery", TOWING: "Towing", LOCKOUT: "Lockout assistance" };
 const STATUS_LABELS: Record<string, string> = {
-  REQUESTED: "Scheduled", SEARCHING: "Finding a responder", ESCALATED: "With Operations", ASSIGNED: "Responder assigned",
+  REQUESTED: "Scheduled", SEARCHING: "Finding a responder", ESCALATED: "No responder yet", ASSIGNED: "Responder assigned",
   EN_ROUTE: "Responder on the way", ARRIVED: "Responder arrived", IN_PROGRESS: "Service in progress", COMPLETED: "Completed", CANCELLED: "Cancelled",
 };
 export const PAYMENT_LABELS: Record<string, string> = { NONE: "Not paid yet", PENDING: "Payment pending", PAID: "Paid", FAILED: "Payment failed", REFUNDED: "Refunded" };

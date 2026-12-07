@@ -7,6 +7,9 @@ import type { Act, Job, Offer, ProviderJobHistory } from "./types";
  * Offers and the provider's single current job (one active job per provider), kept fresh by polling
  * and realtime, plus the offer and job actions.
  */
+/** How long the "job cancelled" or "job finished" note stays on the provider screen. */
+const JOB_NOTICE_MS = 15_000;
+
 export function useProviderJobs({ token, approved, act, setError, onCashCollected }: {
   token?: string;
   approved: boolean;
@@ -19,6 +22,12 @@ export function useProviderJobs({ token, approved, act, setError, onCashCollecte
   const [jobNotice, setJobNotice] = useState("");
   const [pickupPin, setPickupPin] = useState("");
   const lastJobRef = useRef<Job | null>(null);
+  // The "job cancelled / finished" note is for the moment it happens: clear it after a short while.
+  useEffect(() => {
+    if (!jobNotice) return;
+    const timer = setTimeout(() => setJobNotice(""), JOB_NOTICE_MS);
+    return () => clearTimeout(timer);
+  }, [jobNotice]);
   useEffect(() => {
     if (!token || !approved)
       return;

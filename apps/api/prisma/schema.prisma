@@ -197,6 +197,8 @@ model RefreshToken {
   deviceInfo String?   @map("device_info") @db.VarChar(255)
   expiresAt  DateTime  @map("expires_at") @db.Timestamptz
   revokedAt  DateTime? @map("revoked_at") @db.Timestamptz
+  /// Set when the token was replaced by a refresh (not a sign-out); allows a short grace period for concurrent refreshes.
+  rotatedAt  DateTime? @map("rotated_at") @db.Timestamptz
   createdAt  DateTime  @default(now()) @map("created_at") @db.Timestamptz
   updatedAt  DateTime  @updatedAt @map("updated_at") @db.Timestamptz
 

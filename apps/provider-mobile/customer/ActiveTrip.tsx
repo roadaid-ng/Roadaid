@@ -23,16 +23,16 @@ function dispatchCopy(request: RoadRequest, waitingForSchedule: boolean) {
       : "Checking nearby approved responders"
     : request.status === "ESCALATED"
       ? responderWasTried
-        ? "Nearby responders could not take this job. RoadAid Operations has been alerted and will assign a responder or call you."
-        : "No approved responder is online near you yet. RoadAid Operations has been alerted and will assign a responder or call you."
+        ? "Nearby responders did not take it this time. Search again, or cancel if you no longer need help."
+        : "No responder is online near you right now. Search again in a moment, or cancel if you no longer need help."
       : undefined;
 }
 
 /** Full-screen map for the customer's one open request: searching, responder en route, on site. */
-export function CustomerActiveMap({ request, position, ageSeconds, busy, error, paymentDue, paymentChecking, token, apiRequest, onPay, onCancel, onHistory, onSupport, onShare }: {
+export function CustomerActiveMap({ request, position, ageSeconds, busy, error, paymentDue, paymentChecking, token, apiRequest, onPay, onCancel, onSearchAgain, onHistory, onSupport, onShare }: {
   request: RoadRequest; position?: ProviderPosition; ageSeconds: number | null; busy: boolean; error: string; paymentDue: boolean; paymentChecking: boolean;
   token: string; apiRequest: ApiRequest;
-  onPay: () => void; onCancel: () => void; onHistory: () => void; onSupport: () => void; onShare?: () => void;
+  onPay: () => void; onCancel: () => void; onSearchAgain: () => void; onHistory: () => void; onSupport: () => void; onShare?: () => void;
 }) {
   const mapRef = useRef<MapView>(null);
   const { height: windowHeight } = useWindowDimensions();
@@ -53,7 +53,7 @@ export function CustomerActiveMap({ request, position, ageSeconds, busy, error, 
   const disconnected = ageSeconds !== null && ageSeconds > 120;
   const waitingForSchedule = Boolean(request.status === "REQUESTED" && request.scheduledFor && Date.parse(request.scheduledFor) > Date.now());
   const responderAssigned = ["ASSIGNED", "EN_ROUTE", "ARRIVED", "IN_PROGRESS"].includes(request.status);
-  const headline = waitingForSchedule ? "Your assistance is scheduled" : request.status === "ARRIVED" ? "Your responder has arrived" : request.status === "IN_PROGRESS" ? "Service in progress" : ["ASSIGNED", "EN_ROUTE"].includes(request.status) ? "Your responder is on the way" : request.status === "ESCALATED" ? "No responder is free right now" : "Finding the best responder";
+  const headline = waitingForSchedule ? "Your assistance is scheduled" : request.status === "ARRIVED" ? "Your responder has arrived" : request.status === "IN_PROGRESS" ? "Service in progress" : ["ASSIGNED", "EN_ROUTE"].includes(request.status) ? "Your responder is on the way" : request.status === "ESCALATED" ? "No responder accepted your request" : "Finding the best responder";
   const dispatchMessage = dispatchCopy(request, waitingForSchedule);
   useEffect(() => {
     hasFittedRoute.current = false;
@@ -128,13 +128,14 @@ export function CustomerActiveMap({ request, position, ageSeconds, busy, error, 
             {responderAssigned ? <Pressable accessibilityRole="button" accessibilityLabel={detailsExpanded ? "Hide trip details" : "Show trip details"} accessibilityState={{ expanded: detailsExpanded }} onPress={() => setDetailsExpanded((value) => !value)} style={s.detailsToggle}><Text style={s.detailsToggleText}>{detailsExpanded ? "Hide trip details" : "Trip details"}</Text><Text style={s.detailsToggleText}>{detailsExpanded ? "−" : "+"}</Text></Pressable> : null}
             {detailsExpanded && responderAssigned && vehicle?.vehiclePlate ? <View style={s.vehicleRow}><View style={s.vehicleIcon}>{presentation.icon}</View><View style={s.vehicleCopy}><Text style={s.vehicleLabel}>SERVICE VEHICLE</Text><Text style={s.vehicleValue}>{`${vehicle.vehicleMake ?? ""} ${vehicle.vehicleModel ?? ""}`.trim() || presentation.role}</Text><Text style={s.vehiclePlate}>{vehicle.vehiclePlate}</Text></View></View> : null}
             {detailsExpanded && request.pickupPin && ["ASSIGNED", "EN_ROUTE", "ARRIVED"].includes(request.status) ? <Text style={s.pinHelp}>Check the responder’s identity and service vehicle before sharing your PIN.</Text> : null}
-            {request.status === "ARRIVED" || request.status === "ESCALATED" ? <SecondaryButton label="Contact Operations" onPress={onSupport} /> : null}
+            {request.status === "ESCALATED" ? <View style={s.noResponderActions}><Button label="Search again" onPress={onSearchAgain} busy={busy} /><SecondaryButton label="Cancel request" onPress={onCancel} disabled={busy} /></View> : null}
+            {request.status === "ARRIVED" ? <SecondaryButton label="Contact Operations" onPress={onSupport} /> : null}
             {error ? <Notice title="Update failed" body={error} warning /> : null}
             <CashPayment request={request} responderAssigned={responderAssigned} detailsExpanded={detailsExpanded} />
             {paymentChecking ? <Notice title="Confirming payment" body="We are checking Paystack. Do not pay again or close RoadAid." /> : null}
             {paymentDue && !paymentChecking ? <Button label={`Pay ${money(request.priceKobo)}`} onPress={onPay} busy={busy} /> : null}
             {detailsExpanded && responderAssigned && onShare ? <Pressable accessibilityRole="button" accessibilityLabel="Share live request status" onPress={onShare} style={s.shareButton}><Share2 color={colors.amber} size={21} /><Text style={s.shareButtonText}>Share live request status</Text></Pressable> : null}
-            {["REQUESTED", "SEARCHING", "ESCALATED", "ASSIGNED", "EN_ROUTE"].includes(request.status) ? <Link label="Cancel request" onPress={onCancel} /> : null}
+            {["REQUESTED", "SEARCHING", "ASSIGNED", "EN_ROUTE"].includes(request.status) ? <Link label="Cancel request" onPress={onCancel} /> : null}
             </ScrollView>
           </View>
         </View>
@@ -153,6 +154,7 @@ function CashPayment({ request, responderAssigned, detailsExpanded }: { request:
 }
 
 const s = StyleSheet.create({
+  noResponderActions: { gap: 10 },
   activeBrandBar: { minHeight: 54, flex: 1, maxWidth: 280, flexDirection: "row", alignItems: "center", gap: 9, paddingHorizontal: 10, paddingVertical: 7, backgroundColor: colors.ink, borderRadius: 16, shadowColor: "#000", shadowOffset: { width: 0, height: 5 }, shadowOpacity: 0.18, shadowRadius: 12, elevation: 6 },
   activeBrandCopy: { flex: 1, minWidth: 0 },
   activeTripMeta: { color: colors.amber, fontSize: 10, lineHeight: 14, fontWeight: "900", letterSpacing: 0.45 },

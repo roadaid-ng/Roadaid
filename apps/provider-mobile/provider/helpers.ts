@@ -43,7 +43,7 @@ export function normalizeOffers(values: Offer[]) {
 export function jobEndedMessage(ended: ProviderJobHistory) {
   if (ended.status === "CANCELLED") {
     const by = ended.cancelledBy === "CUSTOMER" ? " by the customer" : ended.cancelledBy === "ADMIN" ? " by RoadAid Operations" : "";
-    return `${ended.code} was cancelled${by}. Stop driving to the pickup — you are available for new offers.`;
+    return `${ended.code} was cancelled${by}. You can stop driving to the pickup.`;
   }
   if (ended.status === "COMPLETED") return `${ended.code} is complete · ${money(ended.priceKobo)} ${ended.paymentMode === "CASH" ? "collected in cash" : "recorded"}. Your earnings are in Account & earnings.`;
   return "";

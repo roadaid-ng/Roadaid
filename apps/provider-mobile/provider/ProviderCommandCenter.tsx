@@ -158,7 +158,7 @@ export function ProviderCommandCenter({ serviceType, jobNotice, onDismissJobNoti
             <View style={s.providerSheetHandle} />
             <ScrollView style={s.providerSheetScroller} contentContainerStyle={s.providerSheetContent} showsVerticalScrollIndicator={false}>
             {error ? <Notice title="Action failed" body={error} warning /> : null}
-            {!job && !offer && jobNotice ? <Pressable accessibilityRole="button" accessibilityLabel={`${jobNotice} Dismiss`} accessibilityLiveRegion="assertive" onPress={onDismissJobNotice}><Notice title={jobNotice.includes("cancelled") ? "Job cancelled" : "Job finished"} body={jobNotice} warning={jobNotice.includes("cancelled")} /></Pressable> : null}
+            {!job && !offer && jobNotice ? <Pressable accessibilityRole="button" accessibilityLabel={`${jobNotice} Dismiss`} accessibilityLiveRegion="assertive" onPress={onDismissJobNotice} style={s.providerJobNotice}><Notice title={jobNotice.includes("cancelled") ? "Job cancelled" : "Job finished"} body={jobNotice} warning={jobNotice.includes("cancelled")} /></Pressable> : null}
             {job ? (
               <JobPanel
                 job={job}
@@ -199,6 +199,7 @@ const s = StyleSheet.create({
   providerSheet: { backgroundColor: colors.surface, borderTopLeftRadius: 20, borderTopRightRadius: 20, paddingHorizontal: 20, paddingTop: 10, paddingBottom: 12 + BOTTOM_INSET, shadowColor: "#000", shadowOffset: { width: 0, height: -5 }, shadowOpacity: 0.14, shadowRadius: 18, elevation: 16 },
   providerSheetScroller: { flexGrow: 0 },
   providerSheetContent: { paddingBottom: 4 },
+  providerJobNotice: { marginBottom: 16 },
   providerSheetHandle: { width: 40, height: 4, borderRadius: 2, backgroundColor: colors.border, alignSelf: "center", marginBottom: 14 },
   providerSheetNav: { flexDirection: "row", gap: 10, marginTop: 14 },
 });

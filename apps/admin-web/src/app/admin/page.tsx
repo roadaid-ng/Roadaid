@@ -354,7 +354,7 @@ export default function AdminHomePage() {
       const choices = providers
         .map(
           (provider) =>
-            `${provider.userId} — ${provider.fullName ?? provider.phone} (${Math.round(provider.distanceM)}m)`,
+            `${provider.fullName ?? provider.phone}, ${Math.round(provider.distanceM)} m away: ${provider.userId}`,
         )
         .join("\n");
       const providerId = window.prompt(

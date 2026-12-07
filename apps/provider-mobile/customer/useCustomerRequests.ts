@@ -134,6 +134,13 @@ export function useCustomerRequests({ token, request, connectRealtime, act, setE
       }) },
     ]);
   }
+  /** Nobody accepted (ESCALATED): offer the same request to nearby responders again. */
+  async function searchAgain(id: string) {
+    await act(async () => {
+      await request(`/requests/${id}/search-again`, { method: "POST" }, token);
+      setHistory(await request<RoadRequest[]>("/requests", {}, token));
+    });
+  }
   async function pay(id: string) {
     await act(async () => {
       const initialized = await request<{ authorizationUrl: string; reference: string }>(
@@ -159,5 +166,5 @@ export function useCustomerRequests({ token, request, connectRealtime, act, setE
     });
   }
 
-  return { history, setHistory, historyLoaded, positions, pendingPayment, paymentChecking, shareRequest, cancel, pay, rate, dispute };
+  return { history, setHistory, historyLoaded, positions, pendingPayment, paymentChecking, shareRequest, cancel, searchAgain, pay, rate, dispute };
 }

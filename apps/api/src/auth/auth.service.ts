@@ -15,6 +15,8 @@ import { Role, UserStatus, DeviceTokenDto } from '@roadaid/shared';
 
 /** Wrong PINs allowed before PIN sign-in stops and an SMS code is needed. */
 export const PIN_MAX_ATTEMPTS = 5;
+/** How long after rotation the previous refresh token may still be exchanged (concurrent refresh, lost response). */
+export const REFRESH_ROTATION_GRACE_MS = 2 * 60 * 1000;
 
 @Injectable()
 export class AuthService {
@@ -342,6 +344,14 @@ export class AuthService {
       });
     }
 
+    // Two parts of the same app (the screens and the background location task) can refresh with the same
+    // token at the same moment, and a response can be lost while the API restarts. A token that was
+    // rotated (not signed out) moments ago is that race, not theft: give it a new pair.
+    if (this.isRecentRotation(tokenRecord, now)) {
+      this.logger.log(`Refresh token reused within the rotation grace period for user ${tokenRecord.userId}`);
+      return this.issueAfterChecks(tokenRecord, now, deviceInfo);
+    }
+
     // Reuse detection: if already revoked, revoke all tokens for this user!
     if (tokenRecord.revokedAt !== null) {
       this.logger.warn(`Potential refresh token reuse attack detected for user ${tokenRecord.userId}! Revoking all tokens.`);
@@ -355,6 +365,31 @@ export class AuthService {
       });
     }
 
+    // Rotate: only one caller can revoke the live token. A caller that loses the race takes the grace path.
+    const rotated = await this.prisma.refreshToken.updateMany({
+      where: { id: tokenRecord.id, revokedAt: null },
+      data: { revokedAt: now, rotatedAt: now },
+    });
+    if (rotated.count === 0) {
+      const current = await this.prisma.refreshToken.findFirst({ where: { id: tokenRecord.id }, include: { user: true } });
+      if (!current || !this.isRecentRotation(current, now)) {
+        throw new UnauthorizedException({ code: 'INVALID_REFRESH_TOKEN', message: 'Invalid refresh token' });
+      }
+    }
+    return this.issueAfterChecks(tokenRecord, now, deviceInfo);
+  }
+
+  /** A token revoked by rotation (not by sign-out) within the grace period. */
+  private isRecentRotation(record: { revokedAt: Date | null; rotatedAt?: Date | null }, now: Date) {
+    return Boolean(record.revokedAt && record.rotatedAt && now.getTime() - record.rotatedAt.getTime() <= REFRESH_ROTATION_GRACE_MS);
+  }
+
+  /** Expiry and account checks, then a new token pair. */
+  private async issueAfterChecks(
+    tokenRecord: { expiresAt: Date; user: { id: string; role: string; adminRole: string | null; status: string } },
+    now: Date,
+    deviceInfo?: string,
+  ) {
     if (now > tokenRecord.expiresAt) {
       throw new UnauthorizedException({
         code: 'REFRESH_TOKEN_EXPIRED',
@@ -369,13 +404,6 @@ export class AuthService {
       });
     }
 
-    // Revoke current token
-    await this.prisma.refreshToken.update({
-      where: { id: tokenRecord.id },
-      data: { revokedAt: now },
-    });
-
-    // Generate new pair
     return this.generateTokens(
       tokenRecord.user.id,
       tokenRecord.user.role,

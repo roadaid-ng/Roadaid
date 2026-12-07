@@ -1,4 +1,4 @@
-import { ConflictException, Injectable, Logger, OnModuleDestroy, OnModuleInit, Optional } from '@nestjs/common';
+import { ConflictException, Injectable, Logger, NotFoundException, OnModuleDestroy, OnModuleInit, Optional } from '@nestjs/common';
 import { OfferStatus, ProviderAvailability, RequestStatus, ServiceType } from '@prisma/client';
 import { Queue, Worker } from 'bullmq';
 import IORedis from 'ioredis';
@@ -153,7 +153,12 @@ export class DispatchService implements OnModuleInit, OnModuleDestroy {
       return { kind: 'offer' as const, offer, providerId: best.user_id, count: offer.sequenceNo };
     });
     if (!outcome) return;
-    if (outcome.kind === 'escalated') { this.realtime.emitAdminAlert('NO_PROVIDER', requestId, 'No eligible provider accepted this request'); this.realtime.emitRequestUpdated(requestId, { status: RequestStatus.ESCALATED }); return; }
+    if (outcome.kind === 'escalated') {
+      this.realtime.emitAdminAlert('NO_PROVIDER', requestId, 'No eligible provider accepted this request');
+      this.realtime.emitRequestUpdated(requestId, { status: RequestStatus.ESCALATED });
+      if (outcome.customerId) await this.notifications.send(outcome.customerId, { title: 'No responder accepted your request', body: 'Open RoadAid to search again or cancel.', data: { type: 'REQUEST_NO_PROVIDER', requestId } });
+      return;
+    }
     if (outcome.kind === 'retry') { await this.enqueueNext(requestId, outcome.count, 250); return; }
     const delay = Math.max(0, outcome.offer.expiresAt.getTime() - Date.now() + 1000);
     await this.expiryQueue?.add('offer:expire', { offerId: outcome.offer.id }, { delay, jobId: `offer-expire-${outcome.offer.id}`, removeOnComplete: true });
@@ -163,9 +168,9 @@ export class DispatchService implements OnModuleInit, OnModuleDestroy {
   }
 
   private async escalateTx(tx: any, requestId: string, reason: string) {
-    await tx.serviceRequest.update({ where: { id: requestId }, data: { status: RequestStatus.ESCALATED, escalatedAt: new Date(), currentOfferId: null } });
+    const updated = await tx.serviceRequest.update({ where: { id: requestId }, data: { status: RequestStatus.ESCALATED, escalatedAt: new Date(), currentOfferId: null } });
     await tx.requestEvent.create({ data: { requestId, type: 'ESCALATED', actorType: 'SYSTEM', payload: { reason } } });
-    return { kind: 'escalated' as const };
+    return { kind: 'escalated' as const, customerId: updated?.customerId as string | undefined };
   }
 
   async expireOffer(offerId: string) {
@@ -356,14 +361,21 @@ export class DispatchService implements OnModuleInit, OnModuleDestroy {
     for (const request of stalled) await this.triggerNext(request.id, request.offersMadeCount);
   }
 
-  async redispatch(requestId: string, adminId: string) {
+  /**
+   * Start a new search round for a request nobody accepted. An admin can do this for any escalated request;
+   * the customer can do it for their own ("Search again" in the app).
+   */
+  async redispatch(requestId: string, actorId: string, actorType: 'ADMIN' | 'CUSTOMER' = 'ADMIN') {
     const round = await this.prisma.$transaction(async (tx) => {
-      const rows = await tx.$queryRaw<Array<{ status: RequestStatus; dispatch_round: number }>>`SELECT status, dispatch_round FROM service_requests WHERE id=${requestId}::uuid FOR UPDATE`;
+      const rows = await tx.$queryRaw<Array<{ status: RequestStatus; dispatch_round: number; customer_id: string }>>`SELECT status, dispatch_round, customer_id FROM service_requests WHERE id=${requestId}::uuid FOR UPDATE`;
       const request = rows[0];
-      if (!request || request.status !== RequestStatus.ESCALATED) throw new ConflictException({ code: 'REQUEST_NOT_ESCALATED', message: 'Only escalated requests can be re-dispatched' });
+      if (!request || (actorType === 'CUSTOMER' && request.customer_id !== actorId)) throw new NotFoundException({ code: 'REQUEST_NOT_FOUND', message: 'Request not found' });
+      if (request.status !== RequestStatus.ESCALATED) throw new ConflictException({ code: 'REQUEST_NOT_ESCALATED', message: actorType === 'CUSTOMER' ? 'This request is no longer waiting for a responder.' : 'Only escalated requests can be re-dispatched' });
       const nextRound = request.dispatch_round + 1;
       await tx.$executeRaw`UPDATE service_requests SET status='SEARCHING', dispatch_round=${nextRound}, offers_made_count=0, current_offer_id=NULL, search_started_at=now(), escalated_at=NULL, updated_at=now() WHERE id=${requestId}::uuid`;
-      await tx.requestEvent.create({ data: { requestId, type: 'ADMIN_ACTION', actorType: 'ADMIN', actorId: adminId, payload: { action: 'REDISPATCH', round: nextRound } } });
+      await tx.requestEvent.create({ data: actorType === 'ADMIN'
+        ? { requestId, type: 'ADMIN_ACTION', actorType: 'ADMIN', actorId, payload: { action: 'REDISPATCH', round: nextRound } }
+        : { requestId, type: 'SEARCH_AGAIN', actorType: 'CUSTOMER', actorId, payload: { round: nextRound } } });
       return nextRound;
     });
     await this.triggerNext(requestId, 0);

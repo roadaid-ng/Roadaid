@@ -110,10 +110,14 @@ export async function refreshSession(): Promise<Session> {
         body: JSON.stringify({ refreshToken: currentSession?.refreshToken }),
       });
       const data = await response.json().catch(() => ({}));
-      if (!response.ok || !data.accessToken || !data.refreshToken) {
+      // Only a refusal of the token itself ends the session. While the API restarts (a redeploy returns
+      // 502/503) or is unreachable, keep the session and let the next request try again.
+      if (response.status === 401 || response.status === 403) {
         await clearSession();
         throw new Error("Your session has expired. Please sign in again.");
       }
+      if (!response.ok || !data.accessToken || !data.refreshToken)
+        throw new ApiError("RoadAid is briefly unavailable. Please try again in a moment.", "SERVICE_UNAVAILABLE");
       const session = data as Session;
       await saveSession(session);
       return session;
