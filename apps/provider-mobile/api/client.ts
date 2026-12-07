@@ -43,6 +43,36 @@ export async function clearSession() {
   ]);
 }
 
+const TRUSTED_PHONE_KEY = "roadaid-trusted-phone";
+const DEVICE_KEY_KEY = "roadaid-device-key";
+export type TrustedDevice = { phone: string; deviceKey: string };
+
+/**
+ * The number this phone signs in with by PIN, and the key the API gave it after an SMS code.
+ * Kept on sign-out (that is what makes the next sign-in free of SMS); cleared by "Use a different number".
+ */
+export async function loadTrustedDevice(): Promise<TrustedDevice | undefined> {
+  const [phone, deviceKey] = await Promise.all([
+    SecureStore.getItemAsync(TRUSTED_PHONE_KEY),
+    SecureStore.getItemAsync(DEVICE_KEY_KEY),
+  ]);
+  return phone && deviceKey ? { phone, deviceKey } : undefined;
+}
+
+export async function saveTrustedDevice(device: TrustedDevice) {
+  await Promise.all([
+    SecureStore.setItemAsync(TRUSTED_PHONE_KEY, device.phone),
+    SecureStore.setItemAsync(DEVICE_KEY_KEY, device.deviceKey),
+  ]);
+}
+
+export async function forgetTrustedDevice() {
+  await Promise.all([
+    SecureStore.deleteItemAsync(TRUSTED_PHONE_KEY),
+    SecureStore.deleteItemAsync(DEVICE_KEY_KEY),
+  ]);
+}
+
 async function fetchWithTimeout(url: string, options: RequestInit) {
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);

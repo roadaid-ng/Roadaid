@@ -15,9 +15,9 @@ export function SecondaryButton({ label, onPress, disabled }: { label: string; o
 }
 
 const s = StyleSheet.create({
-  customer: { minHeight: 50, borderWidth: 1, borderColor: "#B7BDB5", borderRadius: 14, alignItems: "center", justifyContent: "center", backgroundColor: colors.white, paddingHorizontal: 14 },
-  customerText: { color: "#252A32", fontWeight: "900", fontSize: 14 },
-  provider: { minHeight: 54, borderRadius: 14, alignItems: "center", justifyContent: "center", backgroundColor: "#E8EBE6", marginTop: 4 },
-  providerText: { color: colors.ink, fontSize: 15, fontWeight: "900" },
+  customer: { minHeight: 50, borderWidth: 1, borderColor: colors.border, borderRadius: 12, alignItems: "center", justifyContent: "center", backgroundColor: colors.white, paddingHorizontal: 14 },
+  customerText: { color: colors.ink, fontWeight: "700", fontSize: 15 },
+  provider: { minHeight: 52, borderWidth: 1, borderColor: colors.border, borderRadius: 12, alignItems: "center", justifyContent: "center", backgroundColor: colors.white, marginTop: 4 },
+  providerText: { color: colors.ink, fontSize: 15, fontWeight: "700" },
   disabled: disabledStyle,
 });

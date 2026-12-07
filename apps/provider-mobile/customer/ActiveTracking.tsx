@@ -102,7 +102,7 @@ export function ActiveTracking({
           onPress={() => void Linking.openURL(`tel:${request.provider?.phone}`)}
           style={r.callButton}
         >
-          <Phone color={colors.brown} size={22} strokeWidth={2.2} />
+          <Phone color={colors.white} size={22} strokeWidth={2.2} />
         </Pressable>
       </View>
       <View style={s.mapFrame}>

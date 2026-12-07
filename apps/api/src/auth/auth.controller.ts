@@ -14,11 +14,15 @@ import { JwtAuthGuard } from '../common/guards/jwt-auth.guard';
 import {
   requestOtpSchema,
   verifyOtpSchema,
+  setPinSchema,
+  pinLoginSchema,
   adminLoginSchema,
   updateProfileSchema,
   deviceTokenSchema,
   RequestOtpDto,
   VerifyOtpDto,
+  SetPinDto,
+  PinLoginDto,
   AdminLoginDto,
   UpdateProfileDto,
   DeviceTokenDto,
@@ -49,6 +53,20 @@ export class AuthController {
   ) {
     const deviceInfo = req.headers['user-agent'];
     return this.authService.verifyOtp(dto.phone, dto.code, deviceInfo);
+  }
+
+  @Public()
+  @Post('pin/login')
+  @HttpCode(HttpStatus.OK)
+  async pinLogin(@Body(new ZodValidationPipe(pinLoginSchema)) dto: PinLoginDto, @Req() req: any) {
+    return this.authService.pinLogin(dto.phone, dto.pin, dto.deviceKey, req.headers['user-agent']);
+  }
+
+  @UseGuards(JwtAuthGuard)
+  @Post('pin')
+  @HttpCode(HttpStatus.OK)
+  async setPin(@CurrentUser('id') userId: string, @Body(new ZodValidationPipe(setPinSchema)) dto: SetPinDto) {
+    return this.authService.setPin(userId, dto.pin);
   }
 
   @Public()

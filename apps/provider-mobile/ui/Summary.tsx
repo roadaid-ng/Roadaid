@@ -15,10 +15,10 @@ export function Summary({ label, value }: { label: string; value: string }) {
 }
 
 /** Small grey supporting text, shared by both modes. */
-export const mutedText = StyleSheet.create({ muted: { color: colors.muted, fontSize: 12, lineHeight: 18 } });
+export const mutedText = StyleSheet.create({ muted: { color: colors.muted, fontSize: 14, lineHeight: 20 } });
 
 const s = StyleSheet.create({
-  summary: { flexDirection: "row", justifyContent: "space-between", gap: 20, paddingVertical: 13, borderBottomWidth: 1, borderBottomColor: "#DDE0DB" },
-  summaryProvider: { gap: 18, paddingVertical: 14, borderBottomColor: "#D8D2C5" },
-  summaryValue: { color: colors.ink, fontWeight: "900", flex: 1, textAlign: "right" },
+  summary: { flexDirection: "row", justifyContent: "space-between", gap: 20, paddingVertical: 12, borderBottomWidth: 1, borderBottomColor: colors.line },
+  summaryProvider: { gap: 18, paddingVertical: 13, borderBottomColor: colors.line },
+  summaryValue: { color: colors.ink, fontWeight: "700", fontSize: 15, flex: 1, textAlign: "right", fontVariant: ["tabular-nums"] },
 });

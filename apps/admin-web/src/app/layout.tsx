@@ -2,7 +2,7 @@ import type { Metadata } from 'next';
 import './globals.css';
 
 export const metadata: Metadata = {
-  title: 'RoadAid — Roadside help, without the uncertainty',
+  title: 'RoadAid',
   description: 'Verified fuel delivery, towing and vehicle lockout assistance in Abuja.',
   icons: { icon: '/roadaid-mark.svg' },
 };

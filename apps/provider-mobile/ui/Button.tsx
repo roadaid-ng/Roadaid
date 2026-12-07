@@ -22,8 +22,8 @@ export function Button({ label, onPress, busy, disabled }: { label: string; onPr
 export const disabledStyle = { opacity: 0.45 };
 
 const s = StyleSheet.create({
-  button: { minHeight: 54, backgroundColor: colors.amber, borderRadius: 14, alignItems: "center", justifyContent: "center" },
+  button: { minHeight: 56, backgroundColor: colors.amber, borderRadius: 14, alignItems: "center", justifyContent: "center", paddingHorizontal: 16 },
   buttonProvider: { marginTop: 4 },
   disabled: disabledStyle,
-  buttonText: { color: colors.ink, fontWeight: "900", fontSize: 15 },
+  buttonText: { color: colors.ink, fontWeight: "800", fontSize: 17 },
 });

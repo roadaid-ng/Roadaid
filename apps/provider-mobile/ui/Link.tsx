@@ -12,5 +12,5 @@ export function Link({ label, onPress }: { label: string; onPress: () => void })
 
 const s = StyleSheet.create({
   link: { minHeight: 44, alignItems: "center", justifyContent: "center" },
-  linkText: { color: colors.brown, fontWeight: "800" },
+  linkText: { color: colors.ink, fontWeight: "700", fontSize: 15, textDecorationLine: "underline" },
 });

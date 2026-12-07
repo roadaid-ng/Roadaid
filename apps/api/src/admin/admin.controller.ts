@@ -14,6 +14,7 @@ import {
 } from '@nestjs/common';
 import { Response } from 'express';
 import { AdminService } from './admin.service';
+import { ProviderReviewService } from './provider-review.service';
 import { AuditService } from '../audit/audit.service';
 import { JwtAuthGuard } from '../common/guards/jwt-auth.guard';
 import { RolesGuard } from '../common/guards/roles.guard';
@@ -41,6 +42,7 @@ export class AdminController {
   constructor(
     private readonly adminService: AdminService,
     private readonly auditService: AuditService,
+    private readonly review: ProviderReviewService,
   ) {}
 
   @Get('pricing')
@@ -186,14 +188,8 @@ export class AdminController {
     @CurrentUser() admin: AuthenticatedUser,
     @Req() req: any,
   ) {
-    return this.adminService.setProviderStatus(
-      providerId,
-      OnboardingStatus.APPROVED,
-      undefined,
-      admin.id,
-      admin.adminRole || 'ADMIN',
-      req.ip,
-    );
+    // One decision: approves the profile, its service and its pending documents once every manual check is ticked.
+    return this.review.approve(providerId, { id: admin.id, role: admin.adminRole || 'ADMIN', ip: req.ip });
   }
 
   @Post('providers/:id/reject')
@@ -205,14 +201,7 @@ export class AdminController {
     @CurrentUser() admin: AuthenticatedUser,
     @Req() req: any,
   ) {
-    return this.adminService.setProviderStatus(
-      providerId,
-      OnboardingStatus.REJECTED,
-      reason,
-      admin.id,
-      admin.adminRole || 'ADMIN',
-      req.ip,
-    );
+    return this.review.reject(providerId, reason, { id: admin.id, role: admin.adminRole || 'ADMIN', ip: req.ip });
   }
 
   @Post('providers/:id/suspend')
@@ -340,14 +329,22 @@ export class AdminController {
     @CurrentUser() admin: AuthenticatedUser,
     @Req() req: any,
   ) {
-    return this.adminService.setDocumentStatus(
-      documentId,
-      ApprovalStatus.REJECTED,
-      note,
-      admin.id,
-      admin.adminRole || 'ADMIN',
-      req.ip,
-    );
+    // Asks the provider for a new upload: the reason reaches them as a push message.
+    return this.review.requestDocumentChange(documentId, note, { id: admin.id, role: admin.adminRole || 'ADMIN', ip: req.ip });
+  }
+
+  @Post('documents/:id/reopen')
+  @AdminRoles(AdminRole.SUPER_ADMIN, AdminRole.OPERATIONS)
+  @HttpCode(HttpStatus.OK)
+  reopenDocument(@Param('id') documentId: string, @CurrentUser() admin: AuthenticatedUser, @Req() req: any) {
+    return this.review.undoDocumentChange(documentId, { id: admin.id, role: admin.adminRole || 'ADMIN', ip: req.ip });
+  }
+
+  @Post('providers/:id/checks/:check')
+  @AdminRoles(AdminRole.SUPER_ADMIN, AdminRole.OPERATIONS)
+  @HttpCode(HttpStatus.OK)
+  setReviewCheck(@Param('id') providerId: string, @Param('check') check: string, @Body('done') done: boolean, @CurrentUser() admin: AuthenticatedUser, @Req() req: any) {
+    return this.review.setCheck(providerId, check, done === true, { id: admin.id, role: admin.adminRole || 'ADMIN', ip: req.ip });
   }
 
   @Get('customers')

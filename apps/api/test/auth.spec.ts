@@ -5,10 +5,11 @@ import {
   UnauthorizedException,
 } from '@nestjs/common';
 import * as argon2 from 'argon2';
-import { AuthService } from '../src/auth/auth.service';
+import { createHash } from 'crypto';
+import { AuthService, PIN_MAX_ATTEMPTS } from '../src/auth/auth.service';
 import { PrismaService } from '../src/prisma/prisma.service';
 import { SmsService } from '../src/auth/sms/sms.service';
-import { Role, UserStatus } from '@roadaid/shared';
+import { pinSchema, Role, UserStatus } from '@roadaid/shared';
 
 describe('AuthService (Phase 1)', () => {
   let authService: AuthService;
@@ -40,6 +41,12 @@ describe('AuthService (Phase 1)', () => {
       deviceToken: {
         upsert: jest.fn(),
       },
+      trustedDevice: {
+        create: jest.fn(),
+        findUnique: jest.fn(),
+        update: jest.fn(),
+      },
+      $transaction: jest.fn().mockResolvedValue([]),
     };
 
     smsService = {
@@ -222,6 +229,89 @@ describe('AuthService (Phase 1)', () => {
       await expect(
         authService.adminLogin('unknown@roadaid.ng', 'password'),
       ).rejects.toThrow(UnauthorizedException);
+    });
+  });
+
+  describe('PIN sign-in', () => {
+    const phone = '+2348012345678';
+    const deviceKey = 'a'.repeat(64);
+    const keyHash = createHash('sha256').update(deviceKey).digest('hex');
+    let pinHash: string;
+    beforeAll(async () => { pinHash = await argon2.hash('482915'); });
+    const customer = (extra: Record<string, unknown> = {}) => ({ id: 'user-1', phone, role: Role.CUSTOMER, status: UserStatus.ACTIVE, pinHash, pinFailedAttempts: 0, ...extra });
+
+    it('trusts the phone after an SMS code and reports whether a PIN exists', async () => {
+      const codeHash = await argon2.hash('123456');
+      prisma.otpCode.findFirst.mockResolvedValue({ id: 'otp-1', phone, codeHash, attempts: 0, expiresAt: new Date(Date.now() + 100000) });
+      prisma.user.findUnique.mockResolvedValue(customer({ pinFailedAttempts: 5 }));
+      const result = await authService.verifyOtp(phone, '123456', 'okhttp');
+      expect(result.deviceKey).toMatch(/^[0-9a-f]{64}$/);
+      expect(result.user.hasPin).toBe(true);
+      const stored = prisma.trustedDevice.create.mock.calls[0][0].data;
+      expect(stored.userId).toBe('user-1');
+      expect(stored.keyHash).not.toBe(result.deviceKey); // only the hash is kept
+      // An SMS code also clears a PIN locked by wrong guesses.
+      expect(prisma.user.update).toHaveBeenCalledWith(expect.objectContaining({ data: expect.objectContaining({ pinFailedAttempts: 0 }) }));
+    });
+
+    it('signs in with the right PIN on a trusted phone', async () => {
+      prisma.user.findUnique.mockResolvedValue(customer());
+      prisma.trustedDevice.findUnique.mockResolvedValue({ id: 'dev-1', userId: 'user-1', keyHash, revokedAt: null });
+      const result = await authService.pinLogin(phone, '482915', deviceKey);
+      expect(result.accessToken).toBeDefined();
+      expect(result.user.hasPin).toBe(true);
+      expect(prisma.trustedDevice.findUnique).toHaveBeenCalledWith({ where: { keyHash } });
+    });
+
+    it('refuses a phone that never proved the number with an SMS code', async () => {
+      prisma.user.findUnique.mockResolvedValue(customer());
+      prisma.trustedDevice.findUnique.mockResolvedValue(null);
+      await expect(authService.pinLogin(phone, '482915', deviceKey)).rejects.toMatchObject({ response: { code: 'PIN_LOGIN_UNAVAILABLE' } });
+    });
+
+    it("refuses another account's trusted phone", async () => {
+      prisma.user.findUnique.mockResolvedValue(customer());
+      prisma.trustedDevice.findUnique.mockResolvedValue({ id: 'dev-2', userId: 'someone-else', revokedAt: null });
+      await expect(authService.pinLogin(phone, '482915', deviceKey)).rejects.toMatchObject({ response: { code: 'PIN_LOGIN_UNAVAILABLE' } });
+    });
+
+    it('counts wrong PINs and locks after the limit', async () => {
+      prisma.user.findUnique.mockResolvedValue(customer());
+      prisma.trustedDevice.findUnique.mockResolvedValue({ id: 'dev-1', userId: 'user-1', revokedAt: null });
+      prisma.user.update.mockResolvedValueOnce({ pinFailedAttempts: 1 });
+      await expect(authService.pinLogin(phone, '000111', deviceKey)).rejects.toMatchObject({ response: { code: 'INVALID_PIN', details: { attemptsLeft: PIN_MAX_ATTEMPTS - 1 } } });
+      prisma.user.update.mockResolvedValueOnce({ pinFailedAttempts: PIN_MAX_ATTEMPTS });
+      await expect(authService.pinLogin(phone, '000111', deviceKey)).rejects.toMatchObject({ response: { code: 'PIN_LOCKED' } });
+    });
+
+    it('stays locked even with the right PIN until an SMS code is used', async () => {
+      prisma.user.findUnique.mockResolvedValue(customer({ pinFailedAttempts: PIN_MAX_ATTEMPTS }));
+      prisma.trustedDevice.findUnique.mockResolvedValue({ id: 'dev-1', userId: 'user-1', revokedAt: null });
+      await expect(authService.pinLogin(phone, '482915', deviceKey)).rejects.toMatchObject({ response: { code: 'PIN_LOCKED' } });
+    });
+
+    it('refuses suspended accounts and administrators', async () => {
+      prisma.trustedDevice.findUnique.mockResolvedValue({ id: 'dev-1', userId: 'user-1', revokedAt: null });
+      prisma.user.findUnique.mockResolvedValue(customer({ status: UserStatus.SUSPENDED }));
+      await expect(authService.pinLogin(phone, '482915', deviceKey)).rejects.toMatchObject({ response: { code: 'ACCOUNT_SUSPENDED' } });
+      prisma.user.findUnique.mockResolvedValue(customer({ role: Role.ADMIN }));
+      await expect(authService.pinLogin(phone, '482915', deviceKey)).rejects.toMatchObject({ response: { code: 'PIN_LOGIN_UNAVAILABLE' } });
+      prisma.user.findUnique.mockResolvedValue({ role: Role.ADMIN });
+      await expect(authService.setPin('admin-1', '482915')).rejects.toMatchObject({ response: { code: 'PIN_NOT_AVAILABLE' } });
+    });
+
+    it('stores only a hash of a new PIN and clears earlier failures', async () => {
+      prisma.user.findUnique.mockResolvedValue({ role: Role.PROVIDER });
+      await authService.setPin('user-1', '482915');
+      const data = prisma.user.update.mock.calls[0][0].data;
+      expect(data.pinHash).not.toBe('482915');
+      expect(await argon2.verify(data.pinHash, '482915')).toBe(true);
+      expect(data.pinFailedAttempts).toBe(0);
+    });
+
+    it('rejects easy-to-guess PINs', () => {
+      for (const pin of ['111111', '123456', '654321', '12345', 'abcdef']) expect(pinSchema.safeParse(pin).success).toBe(false);
+      expect(pinSchema.safeParse('482915').success).toBe(true);
     });
   });
 });

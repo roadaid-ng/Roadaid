@@ -1,5 +1,21 @@
 # ROADAID — BUILD PROGRESS TRACKER
 
+## PIN sign-in to cut SMS cost — 7 Dec 2026
+
+- Client decision: the SMS code is used to sign up, to sign in on a new phone and to reset a forgotten PIN. After that, a 6-digit PIN signs in on that phone.
+- API: `POST /auth/pin` sets or replaces the PIN (argon2 hash; easy PINs like 111111 or 123456 are refused). `POST /auth/pin/login` needs the phone, the PIN and the device key that `otp/verify` now returns. Only its hash is stored, in the new `trusted_devices` table (migration `20261208100000_pin_sign_in`), so a PIN alone cannot sign in from another phone. After 5 wrong PINs, PIN sign-in stops until the person verifies an SMS code again. Admin sign-in is unchanged.
+- App: after the first SMS code the person chooses a PIN. Returning to the app on that phone shows "Welcome back" with the PIN box, "Forgot PIN? Get a code by SMS" and "Use a different number". Signing out keeps the phone remembered, so the next sign-in is by PIN, not SMS. Typing a remembered number on the phone screen also goes to the PIN instead of sending an SMS.
+- Verification: API tests PASS (147/147, nine new PIN tests); shared tests PASS (6/6); API, admin-web and mobile typecheck PASS; lint PASS on the changed files. The live API flow was checked locally with curl: weak PIN refused, PIN set, PIN sign-in, unknown device refused, lock after 5 wrong PINs, unlock by SMS code. The app screens are not yet checked on a device. The migration must be applied when the API is deployed.
+
+## Admin review, admin users, 15 L fuel limit and approved redesign — 7 Dec 2026
+
+- Fuel requests are capped at 15 litres (`MAX_FUEL_LITRES` in `@roadaid/shared`), enforced by the shared request schema on the API and by the app's litre stepper (shortcuts 5 / 10 / 15).
+- Provider review is now one decision per provider. The admin can ask for a new upload of any document with a reason. The provider gets a push message, sees "Upload your … again" in the app (which refreshes itself), and the new upload replaces the old one. Approval needs the location, equipment and phone checks ticked (`provider_profiles.review_checks`, migration `20261208090000_provider_review_checks`), no document awaiting re-upload and an ID document. Approval and rejection push the provider.
+- Admin users: super admins can add admins, change their role, reset their password and turn access off. Turning access off revokes sessions and drops live sockets at once. Admins cannot change themselves, and the last super admin cannot be removed.
+- Admin portal: browser tab reads "RoadAid". The session renews itself with the refresh token. Pages update live (`provider.updated` socket event, plus a 30 s refresh while the tab is visible and on tab focus), with a Live / Reconnecting indicator. A new top bar replaces the sidebar so the portal works on a phone.
+- Mobile: the client-approved redesign is applied to the shared UI primitives, home (service rows with live prices), fuel details, tracking (PIN card, ETA badge), completion and rating, and the provider job offer (countdown, earnings breakdown).
+- Verification: API tests PASS (138/138); shared tests PASS (6/6); API, admin-web and mobile typecheck PASS; admin-web and mobile lint PASS. The admin review, re-upload, live refresh, admin access-off and phone layout were checked in a browser against a local API. The mobile screens are not yet checked on a device (no device attached). The migration must be applied when the API is deployed.
+
 ## Termii Messaging API compliance — 6 Dec 2026
 
 - Audited the Termii provider against developers.termii.com (Messaging API, Token, Sender ID, Error pages).

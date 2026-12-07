@@ -46,6 +46,12 @@ describe('Shared Schemas & Enums', () => {
     expect(() => createServiceRequestSchema.parse(validFuel)).not.toThrow();
   });
 
+  it('rejects fuel requests above the 15 litre delivery limit', () => {
+    const base = { serviceType: ServiceType.FUEL, pickup: { lat: 9.0765, lng: 7.3986, address: 'Wuse 2, Abuja' } };
+    expect(createServiceRequestSchema.safeParse({ ...base, details: { fuelType: 'PETROL', litres: 15 } }).success).toBe(true);
+    expect(createServiceRequestSchema.safeParse({ ...base, details: { fuelType: 'PETROL', litres: 16 } }).success).toBe(false);
+  });
+
   it('rejects customer pickup and towing destinations outside the Abuja service area', () => {
     const outsidePickup = createServiceRequestSchema.safeParse({
       serviceType: ServiceType.FUEL,

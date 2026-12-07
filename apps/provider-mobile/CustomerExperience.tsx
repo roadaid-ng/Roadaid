@@ -298,6 +298,7 @@ export default function CustomerExperience({
   if (screen === "home") {
     return (
       <HomeScreen
+        rates={rates}
         pickup={pickup}
         pickupState={pickupState}
         error={error}

@@ -71,6 +71,7 @@ export function DocumentsStep({ profile, onUpload, onStep }: { profile?: Profile
       <Upload label="National ID" present={has("NATIONAL_ID")} onPress={() => onUpload("NATIONAL_ID")} />
       <Upload label="Driver’s licence" present={has("DRIVERS_LICENCE")} onPress={() => onUpload("DRIVERS_LICENCE")} />
       <Upload label="Vehicle papers" present={has("VEHICLE_PAPERS")} onPress={() => onUpload("VEHICLE_PAPERS")} />
+      <Upload label="Photo of your equipment" present={has("EQUIPMENT_PHOTO")} onPress={() => onUpload("EQUIPMENT_PHOTO")} />
       <Button
         label="Review application"
         onPress={() => onStep("review")}

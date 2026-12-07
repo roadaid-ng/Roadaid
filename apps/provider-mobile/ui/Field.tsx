@@ -15,17 +15,17 @@ export function Field({ label, ...props }: React.ComponentProps<typeof TextInput
 
 const s = StyleSheet.create({
   field: { gap: 7 },
-  label: { color: "#252A32", fontSize: 13, fontWeight: "800" },
-  labelProvider: { color: "#263247" },
+  label: { color: colors.slate, fontSize: 13, fontWeight: "700", letterSpacing: 0.2 },
+  labelProvider: { color: colors.slate },
   input: {
     minHeight: 52,
     borderWidth: 1,
-    borderColor: "#D5D8D3",
-    borderRadius: 14,
+    borderColor: colors.border,
+    borderRadius: 12,
     paddingHorizontal: 15,
     color: colors.ink,
     backgroundColor: colors.white,
     fontSize: 16,
   },
-  inputProvider: { borderColor: "#C8C1B4" },
+  inputProvider: { borderColor: colors.border },
 });

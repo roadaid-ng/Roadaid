@@ -13,6 +13,9 @@ import { PrismaService } from '../prisma/prisma.service';
 import { SmsService } from './sms/sms.service';
 import { Role, UserStatus, DeviceTokenDto } from '@roadaid/shared';
 
+/** Wrong PINs allowed before PIN sign-in stops and an SMS code is needed. */
+export const PIN_MAX_ATTEMPTS = 5;
+
 @Injectable()
 export class AuthService {
   private readonly logger = new Logger(AuthService.name);
@@ -156,16 +159,19 @@ export class AuthService {
           message: 'This account is suspended or inactive.',
         });
       }
+      // A code from the phone itself also unlocks a PIN locked by wrong guesses.
       await this.prisma.user.update({
         where: { id: user.id },
-        data: { lastLoginAt: now },
+        data: { lastLoginAt: now, pinFailedAttempts: 0 },
       });
     }
 
     const tokens = await this.generateTokens(user.id, user.role, user.adminRole, deviceInfo);
+    const deviceKey = await this.trustDevice(user.id, deviceInfo);
 
     return {
       ...tokens,
+      deviceKey,
       isNewUser,
       user: {
         id: user.id,
@@ -176,8 +182,99 @@ export class AuthService {
         adminRole: user.adminRole,
         avatarUrl: user.avatarUrl,
         status: user.status,
+        hasPin: Boolean(user.pinHash),
       },
     };
+  }
+
+  /** Sets or replaces the signed-in customer's or provider's PIN. A forgotten PIN is reset by signing in with an SMS code and setting a new one. */
+  async setPin(userId: string, pin: string) {
+    const user = await this.prisma.user.findUnique({ where: { id: userId }, select: { role: true } });
+    if (!user || user.role === Role.ADMIN) {
+      throw new BadRequestException({ code: 'PIN_NOT_AVAILABLE', message: 'Administrators sign in with email and password' });
+    }
+    await this.prisma.user.update({
+      where: { id: userId },
+      data: { pinHash: await argon2.hash(pin), pinSetAt: new Date(), pinFailedAttempts: 0 },
+    });
+    return { hasPin: true };
+  }
+
+  /**
+   * PIN sign-in. Only works on a phone that proved the number with an SMS code before (its device key),
+   * and stops after PIN_MAX_ATTEMPTS wrong PINs until the person signs in with an SMS code again.
+   */
+  async pinLogin(phone: string, pin: string, deviceKey: string, deviceInfo?: string) {
+    const unavailable = () =>
+      new UnauthorizedException({
+        code: 'PIN_LOGIN_UNAVAILABLE',
+        message: 'Sign in with a code sent to your phone.',
+      });
+    const user = await this.prisma.user.findUnique({ where: { phone } });
+    if (!user || user.role === Role.ADMIN || !user.pinHash) throw unavailable();
+    const device = await this.prisma.trustedDevice.findUnique({ where: { keyHash: this.sha256(deviceKey) } });
+    if (!device || device.userId !== user.id || device.revokedAt) throw unavailable();
+    if (user.status !== UserStatus.ACTIVE) {
+      throw new UnauthorizedException({ code: 'ACCOUNT_SUSPENDED', message: 'This account is suspended or inactive.' });
+    }
+    if (user.pinFailedAttempts >= PIN_MAX_ATTEMPTS) throw this.pinLocked();
+
+    if (!(await argon2.verify(user.pinHash, pin))) {
+      const updated = await this.prisma.user.update({
+        where: { id: user.id },
+        data: { pinFailedAttempts: { increment: 1 } },
+        select: { pinFailedAttempts: true },
+      });
+      if (updated.pinFailedAttempts >= PIN_MAX_ATTEMPTS) throw this.pinLocked();
+      const attemptsLeft = PIN_MAX_ATTEMPTS - updated.pinFailedAttempts;
+      throw new UnauthorizedException({
+        code: 'INVALID_PIN',
+        message: `Wrong PIN. ${attemptsLeft} ${attemptsLeft === 1 ? 'try' : 'tries'} left.`,
+        details: { attemptsLeft },
+      });
+    }
+
+    const now = new Date();
+    await this.prisma.$transaction([
+      this.prisma.user.update({ where: { id: user.id }, data: { lastLoginAt: now, pinFailedAttempts: 0 } }),
+      this.prisma.trustedDevice.update({ where: { id: device.id }, data: { lastUsedAt: now } }),
+    ]);
+    const tokens = await this.generateTokens(user.id, user.role, user.adminRole, deviceInfo);
+    return {
+      ...tokens,
+      isNewUser: false,
+      user: {
+        id: user.id,
+        phone: user.phone,
+        email: user.email,
+        fullName: user.fullName,
+        role: user.role,
+        adminRole: user.adminRole,
+        avatarUrl: user.avatarUrl,
+        status: user.status,
+        hasPin: true,
+      },
+    };
+  }
+
+  private pinLocked() {
+    return new UnauthorizedException({
+      code: 'PIN_LOCKED',
+      message: 'Too many wrong PINs. Tap "Forgot PIN" to get a code by SMS and choose a new PIN.',
+    });
+  }
+
+  /** Remembers this phone so the next sign-in can use the PIN. Returns the raw key once; only its hash is stored. */
+  private async trustDevice(userId: string, deviceInfo?: string) {
+    const deviceKey = crypto.randomBytes(32).toString('hex');
+    await this.prisma.trustedDevice.create({
+      data: { userId, keyHash: this.sha256(deviceKey), deviceInfo: deviceInfo?.slice(0, 255) || 'unknown', lastUsedAt: new Date() },
+    });
+    return deviceKey;
+  }
+
+  private sha256(value: string) {
+    return crypto.createHash('sha256').update(value).digest('hex');
   }
 
   // Admin login

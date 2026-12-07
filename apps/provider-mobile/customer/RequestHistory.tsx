@@ -1,5 +1,6 @@
 import React from "react";
 import { StyleSheet, Text, View } from "react-native";
+import { Check } from "lucide-react-native";
 import { ServiceType } from "@roadaid/shared";
 import ServiceIcon from "../ServiceIcon";
 import { Button, Link, mutedText, Notice, SecondaryButton, Summary } from "../ui";
@@ -41,7 +42,7 @@ function RequestCard({ item, position, busy, onShare, onPay, onCancel, onRate, o
   return (
     <View style={s.history}>
       <View style={s.between}>
-        <View style={s.historyIdentity}><View style={s.historyIcon}><ServiceIcon service={item.serviceType as ServiceType} size={22} /></View><View><Text style={s.historyCode}>{item.code}</Text><Text style={s.historyService}>{serviceLabel(item.serviceType)} · {money(item.priceKobo)}</Text></View></View>
+        <View style={s.historyIdentity}><View style={s.historyIcon}><ServiceIcon service={item.serviceType as ServiceType} size={22} color={colors.white} /></View><View><Text style={s.historyCode}>{item.code}</Text><Text style={s.historyService}>{serviceLabel(item.serviceType)} · {money(item.priceKobo)}</Text></View></View>
         <Text style={[s.status, item.status === "COMPLETED" ? s.statusDone : item.status === "CANCELLED" ? s.statusClosed : null]}>{statusLabel(item.status)}</Text>
       </View>
       <Text style={mutedText.muted}>{item.pickupAddress}</Text>
@@ -52,6 +53,12 @@ function RequestCard({ item, position, busy, onShare, onPay, onCancel, onRate, o
       {item.provider && ["ASSIGNED", "EN_ROUTE", "ARRIVED", "IN_PROGRESS"].includes(item.status) && (
         <ActiveTracking request={item} position={position} ageSeconds={positionAgeSeconds(position)} />
       )}
+      {item.status === "COMPLETED" && !item.ratingCustomerToProvider ? (
+        <View style={s.done}>
+          <View style={s.doneIcon}><Check color={colors.white} size={24} strokeWidth={3} /></View>
+          <Text style={s.doneTitle}>You’re back on the road</Text>
+        </View>
+      ) : null}
       {item.status === "COMPLETED" && <Receipt item={item} />}
       {item.paymentStatus !== "PAID" &&
         ((item.paymentMode === "ONLINE_AFTER_ACCEPT" && ["ASSIGNED", "EN_ROUTE", "ARRIVED"].includes(item.status)) ||
@@ -92,15 +99,18 @@ function Receipt({ item }: { item: RoadRequest }) {
 }
 
 const s = StyleSheet.create({
-  history: { padding: 15, borderWidth: 1, borderColor: "#DDE0DB", borderRadius: 16, backgroundColor: colors.white },
+  history: { padding: 16, gap: 6, borderWidth: 1, borderColor: "#DADDD8", borderRadius: 14, backgroundColor: colors.white },
+  done: { flexDirection: "row", alignItems: "center", gap: 12, marginTop: 10 },
+  doneIcon: { width: 44, height: 44, borderRadius: 22, alignItems: "center", justifyContent: "center", backgroundColor: colors.green },
+  doneTitle: { flex: 1, color: colors.ink, fontSize: 22, lineHeight: 27, fontWeight: "800" },
   between: { flexDirection: "row", justifyContent: "space-between", gap: 12 },
   historyIdentity: { flex: 1, minWidth: 0, flexDirection: "row", alignItems: "center", gap: 11 },
-  historyIcon: { width: 44, height: 44, borderRadius: 13, alignItems: "center", justifyContent: "center", backgroundColor: colors.cream },
-  historyCode: { color: colors.ink, fontWeight: "900" },
-  historyService: { color: colors.ink, fontWeight: "800", marginTop: 3 },
-  status: { alignSelf: "flex-start", overflow: "hidden", color: colors.brownDark, backgroundColor: "#FCE8BC", paddingHorizontal: 10, paddingVertical: 5, borderRadius: 999, fontSize: 12, fontWeight: "900" },
-  statusDone: { color: "#17603A", backgroundColor: "#DDF3E6" },
-  statusClosed: { color: "#4B535D", backgroundColor: "#E8EBE6" },
-  receipt: { marginTop: 14, padding: 16, backgroundColor: colors.white, borderWidth: 1, borderColor: "#D5D8D3", borderRadius: 14 },
-  receiptTitle: { color: colors.ink, fontSize: 18, fontWeight: "900", marginBottom: 4 },
+  historyIcon: { width: 44, height: 44, borderRadius: 10, alignItems: "center", justifyContent: "center", backgroundColor: colors.ink },
+  historyCode: { color: colors.slate, fontSize: 13, fontWeight: "600", fontVariant: ["tabular-nums"] },
+  historyService: { color: colors.ink, fontSize: 16, fontWeight: "700", marginTop: 2, fontVariant: ["tabular-nums"] },
+  status: { alignSelf: "flex-start", overflow: "hidden", color: "#7A4B00", backgroundColor: "#FFF1D6", paddingHorizontal: 10, paddingVertical: 5, borderRadius: 999, fontSize: 12, fontWeight: "700" },
+  statusDone: { color: "#17603A", backgroundColor: "#E4F3EA" },
+  statusClosed: { color: "#4B535D", backgroundColor: colors.chip },
+  receipt: { marginTop: 10, paddingHorizontal: 14, paddingVertical: 6, backgroundColor: colors.white, borderWidth: 1, borderColor: "#DADDD8", borderRadius: 12 },
+  receiptTitle: { color: colors.ink, fontSize: 16, fontWeight: "800", marginTop: 8, marginBottom: 2 },
 });

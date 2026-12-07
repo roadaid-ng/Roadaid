@@ -1,16 +1,16 @@
 import React, { useCallback, useEffect, useState } from "react";
-import { ActivityIndicator, BackHandler, Linking, Platform, StatusBar, View } from "react-native";
+import { ActivityIndicator, AppState, BackHandler, Linking, Platform, StatusBar, View } from "react-native";
 import Constants from "expo-constants";
 import { File } from "expo-file-system";
 import * as Notifications from "expo-notifications";
 import * as SecureStore from "expo-secure-store";
 import { OnboardingStatus, Role, ServiceType } from "@roadaid/shared";
-import { ACCESS_TOKEN_KEY, clearSession, connectRealtime, refreshSession, REFRESH_TOKEN_KEY, request, roleFromToken, saveSession, setCurrentSession } from "./api/client";
+import { ACCESS_TOKEN_KEY, ApiError, clearSession, connectRealtime, forgetTrustedDevice, loadTrustedDevice, refreshSession, REFRESH_TOKEN_KEY, request, roleFromToken, saveSession, saveTrustedDevice, setCurrentSession, type TrustedDevice } from "./api/client";
 import CustomerExperience from "./CustomerExperience";
 import { DialogHost } from "./Dialog";
 import { LaunchIntro } from "./LaunchIntro";
 import { JobHistoryPanel, NotificationsPanel } from "./provider/AccountPanels";
-import { OtpStep, PhoneStep } from "./provider/AuthSteps";
+import { OtpStep, PhoneStep, PinCreateStep, PinStep } from "./provider/AuthSteps";
 import { EarningsPanel } from "./provider/EarningsPanel";
 import { DocumentsStep, ProfileStep, ReviewStep, ServicesStep } from "./provider/OnboardingSteps";
 import { PageShell, VerificationProgress } from "./provider/PageShell";
@@ -58,6 +58,10 @@ function RoadAidApp({ onSessionRestored }: { onSessionRestored: () => void }) {
   const [newProviderEnrollment, setNewProviderEnrollment] = useState(false);
   const [showProviderAccount, setShowProviderAccount] = useState(false);
   const [form, setForm] = useState(EMPTY_FORM);
+  // PIN sign-in: the phone remembered on this device, the OTP session waiting for a new PIN, and "Forgot PIN".
+  const [trusted, setTrusted] = useState<TrustedDevice>();
+  const [pendingAuth, setPendingAuth] = useState<AuthSession>();
+  const [resettingPin, setResettingPin] = useState(false);
   const approved = profile?.onboardingStatus === OnboardingStatus.APPROVED;
   const jobs = useProviderJobs({ token, approved, act, setError, onCashCollected: () => account.refreshWallet() });
   const account = useProviderAccount({ token, approved, isProvider: role === Role.PROVIDER, showAccount: showProviderAccount, jobStatus: jobs.job?.status, act, setError });
@@ -67,7 +71,13 @@ function RoadAidApp({ onSessionRestored }: { onSessionRestored: () => void }) {
     Promise.all([
       SecureStore.getItemAsync(ACCESS_TOKEN_KEY),
       SecureStore.getItemAsync(REFRESH_TOKEN_KEY),
-    ]).then(([accessToken, refreshToken]) => {
+      loadTrustedDevice().catch(() => undefined),
+    ]).then(([accessToken, refreshToken, device]) => {
+      if (device) {
+        setTrusted(device);
+        setPhone(device.phone);
+      }
+      if (!(accessToken && refreshToken) && device) setStep("pin");
       if (accessToken && refreshToken) {
         setCurrentSession({ accessToken, refreshToken });
         setToken(accessToken);
@@ -98,11 +108,28 @@ function RoadAidApp({ onSessionRestored }: { onSessionRestored: () => void }) {
     };
     void register().catch(() => undefined);
   }, [role, token]);
+  // While an application is under review, pick up the admin's decision or a request for a new document
+  // as soon as it happens (live message) and whenever the app comes back to the front.
+  const underReview = Boolean(token && mode === "PROVIDER" && step === "status" && profile && profile.onboardingStatus !== OnboardingStatus.APPROVED);
   useEffect(() => {
-    if (Platform.OS !== "android" || token || step !== "otp") return;
-    const subscription = BackHandler.addEventListener("hardwareBackPress", () => { setCode(""); setStep("phone"); return true; });
+    if (!underReview || !token) return;
+    const refresh = () => void request<Profile>("/provider/profile", {}, token).then(setProfile).catch(() => undefined);
+    const socket = connectRealtime(token);
+    socket.on("notification.new", refresh);
+    const subscription = AppState.addEventListener("change", (state) => { if (state === "active") refresh(); });
+    return () => { socket.disconnect(); subscription.remove(); };
+  }, [underReview, token]);
+  useEffect(() => {
+    if (Platform.OS !== "android" || token || (step !== "otp" && step !== "pinCreate")) return;
+    const subscription = BackHandler.addEventListener("hardwareBackPress", () => {
+      setCode("");
+      setPendingAuth(undefined);
+      setResettingPin(false);
+      setStep(trusted ? "pin" : "phone");
+      return true;
+    });
     return () => subscription.remove();
-  }, [step, token]);
+  }, [step, token, trusted]);
   async function act(fn: () => Promise<void>) {
     setBusy(true);
     setError("");
@@ -113,7 +140,7 @@ function RoadAidApp({ onSessionRestored }: { onSessionRestored: () => void }) {
       setError(message);
       if (message.includes("session has expired")) {
         setToken(undefined);
-        setStep("phone");
+        setStep(trusted ? "pin" : "phone");
       }
     } finally {
       setBusy(false);
@@ -142,7 +169,13 @@ function RoadAidApp({ onSessionRestored }: { onSessionRestored: () => void }) {
       );
     });
   }
-  async function sendOtp() {
+  async function sendOtp(forPinReset = resettingPin) {
+    // A number this phone already signs in with by PIN needs no SMS (SMS costs money; the PIN does not).
+    if (!forPinReset && trusted && phone === trusted.phone) {
+      setError("");
+      setStep("pin");
+      return;
+    }
     await act(async () => {
       await request("/auth/otp/request", {
         method: "POST",
@@ -158,29 +191,97 @@ function RoadAidApp({ onSessionRestored }: { onSessionRestored: () => void }) {
         method: "POST",
         body: JSON.stringify({ phone, code: entered }),
       });
-      await saveSession(auth);
-      setToken(auth.accessToken);
-      setRole(auth.user.role);
-      if (auth.user.role === Role.PROVIDER) {
-        setMode(intent);
-        if (intent === "PROVIDER") await load(auth.accessToken);
-        else setStep("status");
+      setCode("");
+      if (auth.user.hasPin && !resettingPin) {
+        await rememberDevice(auth);
+        await finishSignIn(auth, intent);
         return;
       }
-      if (intent === "PROVIDER") {
-        if (!auth.isNewUser) {
-          setMode("CUSTOMER");
-          setStep("status");
-          throw new Error("This number belongs to a customer account. Customer accounts cannot be converted into provider accounts.");
-        }
-        setNewProviderEnrollment(true);
-        setMode("PROVIDER");
-        setStep("profile");
-        return;
-      }
-      setMode("CUSTOMER");
-      setStep("status");
+      // First sign-in, or "Forgot PIN": choose a PIN before going in, so later sign-ins skip the SMS.
+      setPendingAuth(auth);
+      setStep("pinCreate");
     });
+  }
+  async function rememberDevice(auth: AuthSession) {
+    if (!auth.deviceKey) return;
+    const device = { phone, deviceKey: auth.deviceKey };
+    await saveTrustedDevice(device);
+    setTrusted(device);
+  }
+  async function savePin(pin: string) {
+    const auth = pendingAuth;
+    if (!auth) return setStep("phone");
+    await act(async () => {
+      await request("/auth/pin", { method: "POST", body: JSON.stringify({ pin }) }, auth.accessToken, false);
+      await rememberDevice(auth);
+      setPendingAuth(undefined);
+      setResettingPin(false);
+      await finishSignIn({ ...auth, user: { ...auth.user, hasPin: true } }, intent);
+    });
+  }
+  async function signInWithPin(pin: string) {
+    if (!trusted) return false;
+    let signedIn = false;
+    await act(async () => {
+      let auth: AuthSession;
+      try {
+        auth = await request<AuthSession>("/auth/pin/login", {
+          method: "POST",
+          body: JSON.stringify({ phone: trusted.phone, pin, deviceKey: trusted.deviceKey }),
+        }, undefined, false);
+      } catch (e) {
+        // The API no longer recognises this phone (PIN removed, device revoked): fall back to an SMS code.
+        if (e instanceof ApiError && e.code === "PIN_LOGIN_UNAVAILABLE") {
+          await forgetTrustedDevice();
+          setTrusted(undefined);
+          setStep("phone");
+        }
+        throw e;
+      }
+      const chosen: AccountIntent = auth.user.role === Role.PROVIDER ? "PROVIDER" : "CUSTOMER";
+      setIntent(chosen);
+      await finishSignIn(auth, chosen);
+      signedIn = true;
+    });
+    return signedIn;
+  }
+  function forgotPin() {
+    setResettingPin(true);
+    if (trusted) setPhone(trusted.phone);
+    void sendOtp(true);
+  }
+  async function useDifferentNumber() {
+    await forgetTrustedDevice();
+    setTrusted(undefined);
+    setResettingPin(false);
+    setPhone("+234");
+    setError("");
+    setStep("phone");
+  }
+  /** Saves the session and opens the right place: provider pages, customer home, or new provider sign-up. */
+  async function finishSignIn(auth: AuthSession, intent: AccountIntent) {
+    await saveSession(auth);
+    setToken(auth.accessToken);
+    setRole(auth.user.role);
+    if (auth.user.role === Role.PROVIDER) {
+      setMode(intent);
+      if (intent === "PROVIDER") await load(auth.accessToken);
+      else setStep("status");
+      return;
+    }
+    if (intent === "PROVIDER") {
+      if (!auth.isNewUser) {
+        setMode("CUSTOMER");
+        setStep("status");
+        throw new Error("This number belongs to a customer account. Customer accounts cannot be converted into provider accounts.");
+      }
+      setNewProviderEnrollment(true);
+      setMode("PROVIDER");
+      setStep("profile");
+      return;
+    }
+    setMode("CUSTOMER");
+    setStep("status");
   }
   async function saveProfile() {
     if (!token) return;
@@ -262,11 +363,14 @@ function RoadAidApp({ onSessionRestored }: { onSessionRestored: () => void }) {
     setRole(undefined);
     setProfile(undefined);
     setMode("CUSTOMER");
-    setStep("phone");
+    // A phone that signs in by PIN goes back to the PIN screen; "Use a different number" forgets it.
+    setStep(trusted ? "pin" : "phone");
     setError("");
     // Clear everything tied to the signed-out account, so the next person on this phone never sees
     // its onboarding details, services, wallet, bank details, jobs or notifications.
-    setPhone("+234");
+    setPhone(trusted?.phone ?? "+234");
+    setPendingAuth(undefined);
+    setResettingPin(false);
     setCode("");
     setForm(EMPTY_FORM);
     setServices([]);
@@ -329,7 +433,9 @@ function RoadAidApp({ onSessionRestored }: { onSessionRestored: () => void }) {
           <Notice title="We could not continue" body={error} warning />
         ) : null}
         {step === "phone" && <PhoneStep intent={intent} onIntent={setIntent} phone={phone} onPhone={setPhone} busy={busy} onSendOtp={() => void sendOtp()} />}
-        {step === "otp" && <OtpStep phone={phone} code={code} onCode={setCode} busy={busy} onVerify={(entered) => void verify(entered)} onResend={() => void sendOtp()} onChangeNumber={() => { setCode(""); setStep("phone"); }} />}
+        {step === "otp" && <OtpStep phone={phone} code={code} onCode={setCode} busy={busy} onVerify={(entered) => void verify(entered)} onResend={() => void sendOtp(true)} onChangeNumber={() => { setCode(""); setResettingPin(false); setStep("phone"); }} />}
+        {step === "pin" && trusted && <PinStep phone={trusted.phone} busy={busy} onSignIn={signInWithPin} onForgot={forgotPin} onChangeNumber={() => void useDifferentNumber()} />}
+        {step === "pinCreate" && <PinCreateStep resetting={resettingPin} busy={busy} onSave={(pin) => void savePin(pin)} />}
         {step === "profile" && <ProfileStep profile={profile} form={form} onForm={setForm} busy={busy} onSave={() => void saveProfile()} />}
         {step === "services" && <ServicesStep services={services} onServices={setServices} busy={busy} onSave={() => void saveServices()} onStep={setStep} />}
         {step === "documents" && <DocumentsStep profile={profile} onUpload={(docType) => void upload(docType)} onStep={setStep} />}
@@ -364,6 +470,7 @@ function RoadAidApp({ onSessionRestored }: { onSessionRestored: () => void }) {
             onGoOnline={() => void location.goOnline()}
             onRespond={(id, accept) => void jobs.respondToOffer(id, accept)}
             onRefresh={() => { if (token) void load(token); }}
+            onUpload={(docType) => void upload(docType)}
           />
         )}
       </PageShell>

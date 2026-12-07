@@ -80,7 +80,7 @@ export function CustomerActiveMap({ request, position, ageSeconds, busy, error, 
         <MapView userInterfaceStyle="light" ref={mapRef} style={StyleSheet.absoluteFill} initialRegion={{ ...center, latitudeDelta: 0.04, longitudeDelta: 0.04 }} loadingEnabled loadingBackgroundColor={colors.mapBackground} loadingIndicatorColor={colors.amberDeep} showsCompass={false} toolbarEnabled={false} onMapReady={() => setMapReady(true)}>
           {provider && distanceMeters(provider, pickup) < PICKUP_REACHED_M ? null : <Marker coordinate={pickup} title="Pickup" anchor={{ x: 0.5, y: 0.5 }}><PickupPin /></Marker>}
           {provider ? <ResponderMarker coordinate={provider} heading={position?.heading} speed={position?.speed} serviceType={request.serviceType} title={presentation.role} /> : null}
-          {route.length > 1 ? <Polyline coordinates={route} strokeColor={colors.amberDeep} strokeWidth={5} /> : null}
+          {route.length > 1 ? <Polyline coordinates={route} strokeColor={colors.ink} strokeWidth={5} /> : null}
         </MapView>
         <SafeAreaView style={m.mapChrome} edges={["top", "right", "left"]} pointerEvents="box-none">
           <View style={m.floatingBar}>
@@ -105,14 +105,14 @@ export function CustomerActiveMap({ request, position, ageSeconds, busy, error, 
             {responderAssigned ? <TripProgress status={request.status} /> : null}
             {["REQUESTED", "SEARCHING"].includes(request.status) && !waitingForSchedule ? <SearchingBar /> : null}
             {responderAssigned ? <View style={[s.liveStrip, (stale || disconnected) && s.liveStripWarning]}><View style={[s.liveDot, (stale || disconnected) && s.liveDotWarning]} /><Text style={s.liveText}>{disconnected ? "Location connection lost" : stale ? "Location update delayed" : provider ? "Responder location is live" : "Waiting for responder location"}</Text></View> : null}
-            {provider && ["ASSIGNED", "EN_ROUTE"].includes(request.status) ? <Pressable accessibilityRole="button" accessibilityLabel="Center map on responder and pickup" onPress={() => fitRoute(mapRef.current, route.length > 1 ? [...route, ...(provider ? [provider] : [])] : [provider, pickup], sheetHeight.current, windowHeight)} style={s.mapLink}><MapPin color={colors.brown} size={18} /><Text style={s.mapLinkText}>View live route on map</Text></Pressable> : null}
+            {provider && ["ASSIGNED", "EN_ROUTE"].includes(request.status) ? <Pressable accessibilityRole="button" accessibilityLabel="Center map on responder and pickup" onPress={() => fitRoute(mapRef.current, route.length > 1 ? [...route, ...(provider ? [provider] : [])] : [provider, pickup], sheetHeight.current, windowHeight)} style={s.mapLink}><MapPin color={colors.ink} size={18} /><Text style={s.mapLinkText}>View live route on map</Text></Pressable> : null}
             {dispatchMessage ? <Text accessibilityLiveRegion="polite" style={m.sheetIntro}>{dispatchMessage}</Text> : null}
             {responderAssigned && request.provider ? <View style={s.responderCard}>
               {request.provider.avatarUrl ? <Image source={{ uri: request.provider.avatarUrl }} style={s.responderPhoto} /> : <View style={s.responderFallback}>{presentation.icon}</View>}
               <View style={s.responderCardCopy}><Text style={r.responderName} numberOfLines={1}>{request.provider.fullName ?? "Verified RoadAid responder"}</Text><Text style={r.responderRole}>{presentation.role}</Text>{request.provider.providerProfile?.completedJobs ? <View style={s.ratingRow}><Star color={colors.amberDeep} fill={colors.amber} size={15} /><Text style={s.ratingText}>{Number(request.provider.providerProfile.ratingAvg ?? 0).toFixed(1)} · {request.provider.providerProfile.completedJobs} verified jobs</Text></View> : null}</View>
-              <Pressable accessibilityRole="button" accessibilityLabel="Call responder" onPress={() => void Linking.openURL(`tel:${request.provider?.phone}`)} style={r.callButton}><Phone color={colors.ink} size={21} /></Pressable>
+              <Pressable accessibilityRole="button" accessibilityLabel="Call responder" onPress={() => void Linking.openURL(`tel:${request.provider?.phone}`)} style={r.callButton}><Phone color={colors.white} size={21} /></Pressable>
             </View> : null}
-            {request.pickupPin && ["ASSIGNED", "EN_ROUTE"].includes(request.status) ? <View style={s.pinRow}><Text style={s.pinLabel}>Pickup PIN</Text><Text style={s.pinValue}>{request.pickupPin}</Text></View> : null}
+            {request.pickupPin && ["ASSIGNED", "EN_ROUTE"].includes(request.status) ? <View style={s.pinRow} accessible accessibilityLabel={`Pickup PIN ${request.pickupPin.split("").join(" ")}. Give this to the responder.`}><Text style={s.pinLabel}>Pickup PIN · give this to the responder</Text><Text style={s.pinValue}>{request.pickupPin.split("").join(" ")}</Text></View> : null}
             {responderAssigned ? <Pressable accessibilityRole="button" accessibilityLabel={detailsExpanded ? "Hide trip details" : "Show trip details"} accessibilityState={{ expanded: detailsExpanded }} onPress={() => setDetailsExpanded((value) => !value)} style={s.detailsToggle}><Text style={s.detailsToggleText}>{detailsExpanded ? "Hide trip details" : "Trip details"}</Text><Text style={s.detailsToggleText}>{detailsExpanded ? "−" : "+"}</Text></Pressable> : null}
             {detailsExpanded && responderAssigned && vehicle?.vehiclePlate ? <View style={s.vehicleRow}><View style={s.vehicleIcon}>{presentation.icon}</View><View style={s.vehicleCopy}><Text style={s.vehicleLabel}>SERVICE VEHICLE</Text><Text style={s.vehicleValue}>{`${vehicle.vehicleMake ?? ""} ${vehicle.vehicleModel ?? ""}`.trim() || presentation.role}</Text><Text style={s.vehiclePlate}>{vehicle.vehiclePlate}</Text></View></View> : null}
             {detailsExpanded && request.pickupPin && ["ASSIGNED", "EN_ROUTE", "ARRIVED"].includes(request.status) ? <Text style={s.pinHelp}>Check the responder’s identity and service vehicle before sharing your PIN.</Text> : null}
@@ -147,37 +147,37 @@ const s = StyleSheet.create({
   sheetScroller: { flexGrow: 0 },
   activeHeading: { flexDirection: "row", alignItems: "center", gap: 14 },
   activeCopy: { flex: 1, minWidth: 0 },
-  etaBadge: { minWidth: 72, height: 58, borderRadius: 16, alignItems: "center", justifyContent: "center", backgroundColor: colors.amber },
-  etaValue: { color: colors.ink, fontSize: 24, lineHeight: 25, fontWeight: "900", fontVariant: ["tabular-nums"] },
-  etaUnit: { color: colors.brownDark, fontSize: 9, fontWeight: "900", letterSpacing: 1 },
-  liveStrip: { minHeight: 42, flexDirection: "row", alignItems: "center", gap: 9, paddingHorizontal: 12, borderRadius: 12, backgroundColor: "#E3F1E8", marginTop: 15 },
+  etaBadge: { minWidth: 76, height: 64, borderRadius: 14, alignItems: "center", justifyContent: "center", backgroundColor: colors.ink },
+  etaValue: { color: colors.white, fontSize: 30, lineHeight: 33, fontWeight: "800", fontVariant: ["tabular-nums"] },
+  etaUnit: { color: colors.amber, fontSize: 11, fontWeight: "800", letterSpacing: 1 },
+  liveStrip: { minHeight: 42, flexDirection: "row", alignItems: "center", gap: 9, paddingHorizontal: 12, borderRadius: 12, backgroundColor: colors.white, borderWidth: 1, borderColor: "#DADDD8", marginTop: 15 },
   liveStripWarning: { backgroundColor: colors.cream },
   liveDot: { width: 9, height: 9, borderRadius: 5, backgroundColor: colors.green },
   liveDotWarning: { backgroundColor: "#C97821" },
-  liveText: { color: "#263247", fontSize: 13, fontWeight: "800" },
+  liveText: { color: colors.ink, fontSize: 14, fontWeight: "600" },
   mapLink: { minHeight: 44, flexDirection: "row", alignItems: "center", gap: 8, alignSelf: "flex-start", marginTop: 4 },
-  mapLinkText: { color: colors.brown, fontSize: 13, fontWeight: "800" },
-  detailsToggle: { minHeight: 48, flexDirection: "row", justifyContent: "space-between", alignItems: "center", marginTop: 6, borderTopWidth: 1, borderTopColor: "#E4DED3" },
-  detailsToggleText: { color: "#38404A", fontSize: 14, fontWeight: "800" },
-  pinRow: { minHeight: 48, marginTop: 8, paddingHorizontal: 14, borderRadius: 12, backgroundColor: "#E7EFEA", flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
-  pinLabel: { color: "#38404A", fontSize: 13, fontWeight: "800" },
-  pinValue: { color: colors.ink, fontSize: 21, fontWeight: "900", letterSpacing: 2, fontVariant: ["tabular-nums"] },
+  mapLinkText: { color: colors.ink, fontSize: 14, fontWeight: "700", textDecorationLine: "underline" },
+  detailsToggle: { minHeight: 48, flexDirection: "row", justifyContent: "space-between", alignItems: "center", marginTop: 6, borderTopWidth: 1, borderTopColor: colors.line },
+  detailsToggleText: { color: colors.ink, fontSize: 15, fontWeight: "700" },
+  pinRow: { marginTop: 12, paddingHorizontal: 16, paddingVertical: 14, borderRadius: 14, backgroundColor: colors.ink, gap: 2 },
+  pinLabel: { color: "#C9CDD2", fontSize: 13, fontWeight: "500" },
+  pinValue: { color: colors.amber, fontSize: 34, lineHeight: 40, fontWeight: "800", letterSpacing: 6, fontVariant: ["tabular-nums"] },
   pinHelp: { color: colors.slate, fontSize: 13, lineHeight: 19, marginBottom: 8 },
-  responderCard: { minHeight: 88, flexDirection: "row", alignItems: "center", gap: 12, marginTop: 10, paddingVertical: 12, borderBottomWidth: 1, borderBottomColor: "#E4DED3" },
-  responderPhoto: { width: 58, height: 58, borderRadius: 18, backgroundColor: colors.chip },
-  responderFallback: { width: 58, height: 58, borderRadius: 18, alignItems: "center", justifyContent: "center", backgroundColor: colors.cream },
+  responderCard: { minHeight: 80, flexDirection: "row", alignItems: "center", gap: 12, marginTop: 14, padding: 12, borderRadius: 14, backgroundColor: colors.white, borderWidth: 1, borderColor: "#DADDD8" },
+  responderPhoto: { width: 52, height: 52, borderRadius: 26, backgroundColor: colors.chip },
+  responderFallback: { width: 52, height: 52, borderRadius: 26, alignItems: "center", justifyContent: "center", backgroundColor: colors.chip },
   responderCardCopy: { flex: 1, minWidth: 0 },
   ratingRow: { flexDirection: "row", alignItems: "center", gap: 5, marginTop: 6 },
-  ratingText: { color: "#4F5964", fontSize: 12, fontWeight: "700" },
-  vehicleRow: { minHeight: 78, flexDirection: "row", alignItems: "center", gap: 13, paddingVertical: 12, borderBottomWidth: 1, borderBottomColor: "#E4DED3" },
-  vehicleIcon: { width: 54, height: 54, borderRadius: 16, alignItems: "center", justifyContent: "center", backgroundColor: colors.cream },
+  ratingText: { color: colors.slate, fontSize: 13, fontWeight: "600" },
+  vehicleRow: { minHeight: 78, flexDirection: "row", alignItems: "center", gap: 13, paddingVertical: 12, borderBottomWidth: 1, borderBottomColor: colors.line },
+  vehicleIcon: { width: 52, height: 52, borderRadius: 12, alignItems: "center", justifyContent: "center", backgroundColor: colors.chip },
   vehicleCopy: { flex: 1, minWidth: 0 },
-  vehicleLabel: { color: colors.brown, fontSize: 9, fontWeight: "900", letterSpacing: 0.9 },
+  vehicleLabel: { color: colors.slate, fontSize: 12, fontWeight: "600" },
   vehicleValue: { color: colors.ink, fontSize: 15, fontWeight: "900", marginTop: 3 },
-  vehiclePlate: { color: "#4F5964", fontSize: 13, fontWeight: "800", marginTop: 2 },
+  vehiclePlate: { color: colors.slate, fontSize: 14, fontWeight: "700", marginTop: 2 },
   shareButton: { minHeight: 52, marginTop: 14, borderRadius: 14, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 9, backgroundColor: colors.ink, paddingHorizontal: 16 },
   shareButtonText: { color: colors.white, fontSize: 14, fontWeight: "900" },
   searchingPrice: { minHeight: 48, marginTop: 10, paddingHorizontal: 12, flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 12, borderRadius: 12, backgroundColor: colors.chip },
-  searchingPriceLabel: { color: colors.slate, fontSize: 12, fontWeight: "800" },
-  searchingPriceValue: { color: colors.ink, fontSize: 17, fontWeight: "900", fontVariant: ["tabular-nums"] },
+  searchingPriceLabel: { color: colors.slate, fontSize: 14, fontWeight: "600" },
+  searchingPriceValue: { color: colors.ink, fontSize: 18, fontWeight: "800", fontVariant: ["tabular-nums"] },
 });

@@ -192,7 +192,7 @@ export class ProvidersService {
       `providers/${providerId}`,
     );
 
-    return this.prisma.providerDocument.create({
+    const document = await this.prisma.providerDocument.create({
       data: {
         providerId,
         docType,
@@ -203,6 +203,18 @@ export class ProvidersService {
         status: ApprovalStatus.PENDING,
       },
     });
+
+    // A new upload replaces any copy of the same document an admin sent back, so the review shows only the latest one.
+    const replaced = await this.prisma.providerDocument.findMany({
+      where: { providerId, docType, status: ApprovalStatus.REJECTED, id: { not: document.id } },
+      select: { id: true, storageKey: true },
+    });
+    if (replaced.length) {
+      await this.prisma.providerDocument.deleteMany({ where: { id: { in: replaced.map((doc) => doc.id) } } });
+      await Promise.all(replaced.map((doc) => this.storage.delete(doc.storageKey).catch(() => undefined)));
+    }
+    this.realtimeGateway.emitProviderUpdated(providerId);
+    return document;
   }
 
   async getDocuments(providerId: string) {
@@ -286,13 +298,15 @@ export class ProvidersService {
       });
     }
 
-    return this.prisma.providerProfile.update({
+    const submitted = await this.prisma.providerProfile.update({
       where: { userId: providerId },
       data: {
         onboardingStatus: OnboardingStatus.SUBMITTED,
         rejectionReason: null,
       },
     });
+    this.realtimeGateway.emitProviderUpdated(providerId);
+    return submitted;
   }
 
   async setAvailability(providerId: string, state: ProviderAvailability) {

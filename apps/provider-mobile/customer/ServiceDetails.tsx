@@ -1,7 +1,7 @@
 import React from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
-import { ChevronLeft, MapPin } from "lucide-react-native";
-import { FuelType, LockType, ServiceType } from "@roadaid/shared";
+import { ChevronLeft, MapPin, Minus, Plus } from "lucide-react-native";
+import { FuelType, LockType, MAX_FUEL_LITRES, ServiceType } from "@roadaid/shared";
 import ServiceIcon from "../ServiceIcon";
 import { Button, Choices, Field, Link, mutedText, Notice, SecondaryButton } from "../ui";
 import { colors } from "../ui/theme";
@@ -40,19 +40,20 @@ export function ServiceDetails({ service, fuelRate, fuel, onFuel, tow, onTow, lo
             : "Lockout details"
       }
       intro="Tell Operations exactly what the responder should prepare for."
-      icon={<ServiceIcon service={service} size={30} />}
+      icon={<ServiceIcon service={service} size={28} color={colors.white} />}
     >
       {service === ServiceType.FUEL && (
         <>
+          <Text style={s.label}>FUEL TYPE</Text>
           <Choices values={Object.values(FuelType)} value={fuel.fuelType} onChange={(v) => onFuel({ ...fuel, fuelType: v as FuelType })} />
-          <Field label="Litres" value={fuel.litres} onChangeText={(litres) => onFuel({ ...fuel, litres })} keyboardType="number-pad" />
-          {fuelRate ? (
-            <View style={s.rateCard}>
-              <Text style={s.rateValue}>{money(fuelRate.perLitreKobo)} per litre</Text>
-              <Text style={mutedText.muted}>
-                {Number(fuel.litres) > 0 ? `${fuel.litres} L = ${money(fuelRate.perLitreKobo * Number(fuel.litres))} fuel + ${money(fuelRate.baseKobo)} delivery. ` : `Plus ${money(fuelRate.baseKobo)} delivery. `}
-                The exact total is confirmed on the next screen.
-              </Text>
+          <Text style={s.label}>HOW MANY LITRES?</Text>
+          <LitreStepper litres={Number(fuel.litres) || 0} onChange={(litres) => onFuel({ ...fuel, litres: String(litres) })} />
+          {fuelRate && Number(fuel.litres) > 0 ? (
+            <View accessible accessibilityLabel={`Estimated total ${money(fuelRate.perLitreKobo * Number(fuel.litres) + fuelRate.baseKobo)}`}>
+              <View style={s.priceRow}><Text style={s.priceText}>Fuel ({fuel.litres} L × {money(fuelRate.perLitreKobo)})</Text><Text style={s.priceText}>{money(fuelRate.perLitreKobo * Number(fuel.litres))}</Text></View>
+              <View style={[s.priceRow, s.priceRowDivider]}><Text style={s.priceText}>Delivery</Text><Text style={s.priceText}>{money(fuelRate.baseKobo)}</Text></View>
+              <View style={s.priceRow}><Text style={s.priceTotal}>Total</Text><Text style={s.priceTotal}>{money(fuelRate.perLitreKobo * Number(fuel.litres) + fuelRate.baseKobo)}</Text></View>
+              <Text style={mutedText.muted}>You pay the provider when they arrive. The price is locked when you send the request.</Text>
             </View>
           ) : null}
         </>
@@ -72,14 +73,14 @@ export function ServiceDetails({ service, fuelRate, fuel, onFuel, tow, onTow, lo
         </>
       )}
       <View style={s.rule} />
-      <Text style={s.label}>Pickup point</Text>
+      <Text style={s.label}>PICKUP</Text>
       <Pressable accessibilityRole="button" accessibilityLabel="Choose pickup on map" onPress={onChoosePickup} style={s.locationChoice}>
-        <View style={s.locationChoiceIcon}><MapPin color={colors.brown} size={21} /></View>
+        <View style={s.locationChoiceIcon}><MapPin color={colors.ink} size={20} /></View>
         <View style={s.locationChoiceCopy}><Text style={s.locationChoiceLabel}>{pickup.address || "Choose an exact roadside pickup"}</Text><Text style={s.locationChoiceHint}>Review the map pin before requesting</Text></View>
         <ChevronLeft color={colors.slate} size={20} style={{ transform: [{ rotate: "180deg" }] }} />
       </Pressable>
       <Field label="Pickup note (optional)" value={pickup.note} onChangeText={(note) => onPickup({ ...pickup, note })} />
-      <Text style={s.label}>Who needs help?</Text>
+      <Text style={s.label}>WHO NEEDS HELP?</Text>
       <Choices values={["MYSELF", "SOMEONE_ELSE"]} value={bookingForOther ? "SOMEONE_ELSE" : "MYSELF"} onChange={(value) => onBookingForOther(value === "SOMEONE_ELSE")} />
       {bookingForOther ? <>
         <Field label="Person’s name" value={beneficiary.name} onChangeText={(name) => onBeneficiary({ ...beneficiary, name })} maxLength={120} />
@@ -92,14 +93,54 @@ export function ServiceDetails({ service, fuelRate, fuel, onFuel, tow, onTow, lo
   );
 }
 
+const LITRE_SHORTCUTS = [5, 10, MAX_FUEL_LITRES];
+
+/** Big minus/plus counter with shortcuts, limited to what one delivery can carry. */
+function LitreStepper({ litres, onChange }: { litres: number; onChange: (litres: number) => void }) {
+  const set = (value: number) => onChange(Math.min(MAX_FUEL_LITRES, Math.max(1, value)));
+  return (
+    <View style={s.stepperWrap}>
+      <View style={s.stepper} accessible accessibilityRole="adjustable" accessibilityLabel="Litres of fuel" accessibilityValue={{ min: 1, max: MAX_FUEL_LITRES, now: litres, text: `${litres} litres` }} accessibilityActions={[{ name: "increment" }, { name: "decrement" }]} onAccessibilityAction={(event) => set(litres + (event.nativeEvent.actionName === "increment" ? 1 : -1))}>
+        <Pressable accessibilityLabel="Fewer litres" disabled={litres <= 1} onPress={() => set(litres - 1)} style={[s.stepButton, s.stepButtonOutline, litres <= 1 && s.stepDisabled]}><Minus color={colors.ink} size={24} /></Pressable>
+        <View style={s.stepValue}><Text style={s.stepNumber}>{litres}</Text><Text style={s.stepUnit}>litres</Text></View>
+        <Pressable accessibilityLabel="More litres" disabled={litres >= MAX_FUEL_LITRES} onPress={() => set(litres + 1)} style={[s.stepButton, s.stepButtonFilled, litres >= MAX_FUEL_LITRES && s.stepDisabled]}><Plus color={colors.white} size={24} /></Pressable>
+      </View>
+      <View style={s.shortcuts}>
+        {LITRE_SHORTCUTS.map((value) => (
+          <Pressable key={value} accessibilityRole="button" accessibilityState={{ selected: litres === value }} onPress={() => set(value)} style={[s.shortcut, litres === value && s.shortcutActive]}>
+            <Text style={[s.shortcutText, litres === value && s.shortcutTextActive]}>{value} L</Text>
+          </Pressable>
+        ))}
+      </View>
+      <Text style={mutedText.muted}>Up to {MAX_FUEL_LITRES} litres per delivery.</Text>
+    </View>
+  );
+}
+
 const s = StyleSheet.create({
-  rule: { height: 1, backgroundColor: "#DDE0DB" },
-  label: { color: "#252A32", fontSize: 13, fontWeight: "800" },
-  locationChoice: { minHeight: 68, paddingHorizontal: 12, flexDirection: "row", alignItems: "center", gap: 10, borderRadius: 14, backgroundColor: colors.white, borderWidth: 1, borderColor: "#D5D8D3" },
-  locationChoiceIcon: { width: 42, height: 42, borderRadius: 13, alignItems: "center", justifyContent: "center", backgroundColor: colors.cream },
+  stepperWrap: { gap: 10 },
+  stepper: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", padding: 14, borderRadius: 16, backgroundColor: colors.white, borderWidth: 1, borderColor: "#DADDD8" },
+  stepButton: { width: 56, height: 56, borderRadius: 28, alignItems: "center", justifyContent: "center" },
+  stepButtonOutline: { borderWidth: 1.5, borderColor: colors.ink },
+  stepButtonFilled: { backgroundColor: colors.ink },
+  stepDisabled: { opacity: 0.3 },
+  stepValue: { alignItems: "center" },
+  stepNumber: { color: colors.ink, fontSize: 52, lineHeight: 58, fontWeight: "800", fontVariant: ["tabular-nums"] },
+  stepUnit: { color: colors.slate, fontSize: 14 },
+  shortcuts: { flexDirection: "row", gap: 8 },
+  shortcut: { flex: 1, minHeight: 44, borderRadius: 22, borderWidth: 1, borderColor: colors.border, alignItems: "center", justifyContent: "center", backgroundColor: colors.white },
+  shortcutActive: { borderColor: colors.ink, borderWidth: 1.5, backgroundColor: colors.cream },
+  shortcutText: { color: colors.ink, fontSize: 15, fontWeight: "600" },
+  shortcutTextActive: { fontWeight: "800" },
+  priceRow: { flexDirection: "row", justifyContent: "space-between", paddingVertical: 8 },
+  priceRowDivider: { borderBottomWidth: 1, borderBottomColor: colors.line },
+  priceText: { color: colors.ink, fontSize: 15, fontVariant: ["tabular-nums"] },
+  priceTotal: { color: colors.ink, fontSize: 19, fontWeight: "800", fontVariant: ["tabular-nums"] },
+  rule: { height: 1, backgroundColor: colors.line },
+  label: { color: colors.slate, fontSize: 13, fontWeight: "700", letterSpacing: 0.4 },
+  locationChoice: { minHeight: 64, paddingHorizontal: 12, flexDirection: "row", alignItems: "center", gap: 10, borderRadius: 12, backgroundColor: colors.white, borderWidth: 1, borderColor: "#DADDD8" },
+  locationChoiceIcon: { width: 40, height: 40, borderRadius: 10, alignItems: "center", justifyContent: "center", backgroundColor: colors.chip },
   locationChoiceCopy: { flex: 1, minWidth: 0 },
-  locationChoiceLabel: { color: colors.ink, fontSize: 14, lineHeight: 19, fontWeight: "800" },
-  locationChoiceHint: { color: colors.muted, fontSize: 11, lineHeight: 16, marginTop: 2 },
-  rateCard: { gap: 4, padding: 14, borderRadius: 14, backgroundColor: "#FFF6E0", borderWidth: 1, borderColor: "#F2D9A2" },
-  rateValue: { color: colors.ink, fontSize: 18, fontWeight: "900" },
+  locationChoiceLabel: { color: colors.ink, fontSize: 15, lineHeight: 20, fontWeight: "700" },
+  locationChoiceHint: { color: colors.muted, fontSize: 13, lineHeight: 18, marginTop: 2 },
 });

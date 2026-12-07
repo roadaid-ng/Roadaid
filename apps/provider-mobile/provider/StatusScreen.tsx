@@ -2,7 +2,7 @@ import React from "react";
 import { Text, View } from "react-native";
 import { OnboardingStatus } from "@roadaid/shared";
 import { Button, Link, Notice, noticeStyles, Summary } from "../ui";
-import { onboardingMessage, readable, SERVICE_NAMES } from "./helpers";
+import { DOCUMENT_NAMES, onboardingMessage, readable, SERVICE_NAMES } from "./helpers";
 import { pageStyles as p, Screen } from "./PageShell";
 import type { Job, Offer, Profile, TrackingState } from "./types";
 
@@ -12,7 +12,7 @@ const n = noticeStyles("provider");
  * Application status for a provider under review and, once approved, the account page
  * (its panels arrive as `account`), tracking state, job, offers and earnings.
  */
-export function StatusScreen({ profile, account, earnings, trackingState, job, offers, busy, onLocationSettings, onProgress, onCancelJob, onGoOnline, onRespond, onRefresh }: {
+export function StatusScreen({ profile, account, earnings, trackingState, job, offers, busy, onLocationSettings, onProgress, onCancelJob, onGoOnline, onRespond, onRefresh, onUpload }: {
   profile?: Profile;
   account: React.ReactNode;
   earnings: React.ReactNode;
@@ -26,7 +26,9 @@ export function StatusScreen({ profile, account, earnings, trackingState, job, o
   onGoOnline: () => void;
   onRespond: (id: string, accept: boolean) => void;
   onRefresh: () => void;
+  onUpload: (docType: string) => void;
 }) {
+  const sentBack = profile?.documents.filter((item) => item.status === "REJECTED") ?? [];
   return (
     <Screen
       title={
@@ -36,7 +38,14 @@ export function StatusScreen({ profile, account, earnings, trackingState, job, o
       }
       intro="Keep notifications enabled. Offers and active jobs refresh automatically."
     >
-      <Notice title={profile?.onboardingStatus ?? "SUBMITTED"} body={onboardingMessage(profile)} />
+      {sentBack.map((item) => (
+        <View key={item.id} style={n.notice} accessibilityRole="alert">
+          <Text style={n.noticeTitle}>Upload your {(DOCUMENT_NAMES[item.docType] ?? "document").toLowerCase()} again</Text>
+          <Text style={n.noticeBody}>{item.note || "RoadAid could not accept this document."}</Text>
+          <Button label="Upload a new copy" onPress={() => onUpload(item.docType)} busy={busy} />
+        </View>
+      ))}
+      <Notice title={sentBack.length ? "Waiting for your new upload" : readable(profile?.onboardingStatus ?? "SUBMITTED")} body={sentBack.length ? "We review your application again as soon as the new copy arrives. You do not need to submit again." : onboardingMessage(profile)} />
       {profile?.onboardingStatus === OnboardingStatus.APPROVED && (
         <>
           {account}
@@ -113,8 +122,8 @@ export function StatusScreen({ profile, account, earnings, trackingState, job, o
       {profile?.documents.map((item) => (
         <Summary
           key={item.id}
-          label={item.docType.replaceAll("_", " ")}
-          value={item.note ? `${readable(item.status)}: ${item.note}` : readable(item.status)}
+          label={DOCUMENT_NAMES[item.docType] ?? item.docType.replaceAll("_", " ")}
+          value={item.status === "REJECTED" ? "New upload needed" : item.status === "APPROVED" ? "Accepted" : "Being checked"}
         />
       ))}
       <Link label="Refresh status" onPress={onRefresh} />

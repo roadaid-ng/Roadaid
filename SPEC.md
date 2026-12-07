@@ -170,17 +170,19 @@ LedgerEntryType:    CUSTOMER_PAYMENT | PROVIDER_EARNING | PLATFORM_COMMISSION | 
 
 ### 5.2 Tables (Prisma models; snake_case DB names; UUID primary keys; `created_at`, `updated_at` everywhere)
 
-**users** — id, role, phone (unique, E.164), email (unique nullable), password_hash (admins only), full_name, avatar_url, status, admin_role (nullable), last_login_at.
+**users** — id, role, phone (unique, E.164), email (unique nullable), password_hash (admins only), full_name, avatar_url, status, admin_role (nullable), last_login_at, pin_hash (customers/providers, argon2), pin_set_at, pin_failed_attempts.
 
 **otp_codes** — id, phone, code_hash, purpose (LOGIN), expires_at, attempts, consumed_at.
 
 **refresh_tokens** — id, user_id, token_hash, device_info, expires_at, revoked_at.
 
+**trusted_devices** — id, user_id, key_hash (sha256 of the device key, unique), device_info, last_used_at, revoked_at. A phone becomes trusted when it verifies an SMS code; PIN sign-in works only from a trusted phone.
+
 **device_tokens** — id, user_id, platform (ANDROID|IOS), token (unique), app (CUSTOMER|PROVIDER), last_seen_at.
 
 **customer_vehicles** — id, customer_id, make, model, color, plate_number, vehicle_type (CAR|SUV|VAN|TRUCK|MOTORCYCLE), is_default.
 
-**provider_profiles** — user_id (PK/FK), business_name (nullable), address, availability (enum, default OFFLINE), current_request_id (nullable FK), rating_avg, rating_count, completed_jobs, vehicle_make/model/plate (service vehicle), equipment_notes, onboarding_status (DRAFT | SUBMITTED | APPROVED | REJECTED | SUSPENDED), reviewed_by, reviewed_at, rejection_reason, wallet_balance_kobo (denormalised cache, ledger is truth).
+**provider_profiles** — user_id (PK/FK), business_name (nullable), address, availability (enum, default OFFLINE), current_request_id (nullable FK), rating_avg, rating_count, completed_jobs, vehicle_make/model/plate (service vehicle), equipment_notes, onboarding_status (DRAFT | SUBMITTED | APPROVED | REJECTED | SUSPENDED), reviewed_by, reviewed_at, rejection_reason, wallet_balance_kobo (denormalised cache, ledger is truth), review_checks JSONB (default `{}`; admin's manual checks LOCATION / EQUIPMENT / PHONE, each `{by, byName, at}`).
 
 **provider_services** — id, provider_id, service_type, status (ApprovalStatus), details JSON (FUEL: `{containerCapacityLitres, fuelTypes[]}`; TOWING: `{truckType, maxVehicleWeightKg, plate}`; LOCKOUT: `{toolsDescription}`), approved_by, approved_at, rejection_reason. **Unique provider_id: one provider account has exactly one service specialty.**
 
@@ -197,7 +199,7 @@ Defaults: FUEL 30s/15km/5; TOWING 45s/15km/5; LOCKOUT 30s/15km/5; shortlist 5; s
 
 **commission_settings** — id, service_type (unique), commission_bps (basis points; e.g. 1500 = 15%), updated_by.
 
-**service_requests** — id, code (human-friendly e.g. `RA-20261109-0042`), customer_id, service_type, status, provider_id (nullable), vehicle_id (nullable) + vehicle snapshot JSON, details JSON (FUEL: `{fuelType, litres}`; TOWING: `{destination:{lat,lng,address}, vehicleCondition}`; LOCKOUT: `{lockType: KEYS_INSIDE|LOST_KEY|BROKEN_KEY, notes}`), pickup_location geography, pickup_address, pickup_note, distance_km (towing, from Routes API), price_kobo (locked at creation), price_breakdown JSON, commission_bps (snapshot), payment_status, payment_mode (`ONLINE_AFTER_ACCEPT`/`ONLINE_ON_COMPLETION`/`CASH`), current_offer_id, offers_made_count, eta_seconds (latest), accepted_at, arrived_at, started_at, completed_at, cancelled_at, cancelled_by, cancel_reason, cancel_fee_kobo, search_started_at, escalated_at, rating_customer_to_provider (1–5), review_text, dispute_flag, dispute_reason, disputed_at.
+**service_requests** — id, code (human-friendly e.g. `RA-20261109-0042`), customer_id, service_type, status, provider_id (nullable), vehicle_id (nullable) + vehicle snapshot JSON, details JSON (FUEL: `{fuelType, litres}`, litres an integer 1–15 (`MAX_FUEL_LITRES`, client limit 7 Dec 2026); TOWING: `{destination:{lat,lng,address}, vehicleCondition}`; LOCKOUT: `{lockType: KEYS_INSIDE|LOST_KEY|BROKEN_KEY, notes}`), pickup_location geography, pickup_address, pickup_note, distance_km (towing, from Routes API), price_kobo (locked at creation), price_breakdown JSON, commission_bps (snapshot), payment_status, payment_mode (`ONLINE_AFTER_ACCEPT`/`ONLINE_ON_COMPLETION`/`CASH`), current_offer_id, offers_made_count, eta_seconds (latest), accepted_at, arrived_at, started_at, completed_at, cancelled_at, cancelled_by, cancel_reason, cancel_fee_kobo, search_started_at, escalated_at, rating_customer_to_provider (1–5), review_text, dispute_flag, dispute_reason, disputed_at.
 
 **request_events** — id, request_id, type (e.g. CREATED, OFFER_SENT, OFFER_DECLINED, OFFER_EXPIRED, ASSIGNED, STATUS_CHANGED, ESCALATED, ADMIN_ACTION, PAYMENT_UPDATE, CANCELLED, DISPUTE), actor_type (CUSTOMER|PROVIDER|ADMIN|SYSTEM), actor_id, payload JSON, created_at. **Append-only.**
 
@@ -436,6 +438,7 @@ Paystack code remains available, but customer online collection is disabled whil
 ## 10. Authentication and security
 
 - **Customer & provider login:** phone number → `POST /auth/otp/request` (rate-limit 3/10 min per phone, 10/hour per IP) → `POST /auth/otp/verify` returns `{accessToken, refreshToken, user, isNewUser}`. OTP hashed (bcrypt/argon2), 6 digits, 5-minute TTL, max 5 attempts. If `isNewUser`, app collects `fullName` via `POST /auth/profile`.
+- **PIN sign-in (client decision 7 Dec 2026, to cut SMS cost):** the SMS code is needed only to sign up, to sign in on a new phone and to reset a forgotten PIN. `otp/verify` also returns a `deviceKey` (stored in secure storage; only its hash is kept) and `user.hasPin`. Without a PIN, the app asks for one (`POST /auth/pin`, 6 digits, not all the same digit or a straight run) before going in. Later sign-ins on that phone use `POST /auth/pin/login {phone, pin, deviceKey}`. After 5 wrong PINs the PIN stops working until the person signs in with an SMS code again ("Forgot PIN" then sets a new one). Sessions last 30 days from last use (rotating refresh token), so most sign-ins need neither. Admins keep email + password.
 - **Admin login:** email + password (argon2id) → JWT. Bootstrap the first SUPER_ADMIN from env on first boot. Optional TOTP is out of scope.
 - JWT access (15 min) + rotating refresh tokens (hashed in DB, revoke on reuse). Mobile stores tokens in `expo-secure-store`.
 - RBAC via `@Roles()` + `@AdminRoles()` guards. **Every query on customer/provider-owned resources must filter by the authenticated user's id** (prevent IDOR). Write tests for this.
@@ -452,6 +455,7 @@ Paystack code remains available, but customer online collection is disabled whil
 
 ### Auth
 - `POST /auth/otp/request`, `POST /auth/otp/verify`, `POST /auth/refresh`, `POST /auth/logout`, `POST /auth/profile`
+- `POST /auth/pin` `{pin}` (signed in) · `POST /auth/pin/login` `{phone, pin, deviceKey}` (errors `INVALID_PIN` with `attemptsLeft`, `PIN_LOCKED`, `PIN_LOGIN_UNAVAILABLE` → use an SMS code)
 - `POST /admin/auth/login`
 
 ### Customer
@@ -490,14 +494,15 @@ Paystack code remains available, but customer online collection is disabled whil
 - `GET /admin/providers?status=&service=` `GET /admin/providers/:id` (docs via signed URLs)
 - `POST /admin/providers/:id/services/:serviceType/approve|reject|suspend`
 - `POST /admin/providers/:id/approve|reject|suspend|reinstate`
-- `POST /admin/documents/:id/accept|reject`
+- `POST /admin/documents/:id/accept|reject` (reject = ask the provider for a new upload: `{note}` required, provider gets a push; uploading the same document type replaces it) · `POST /admin/documents/:id/reopen` (withdraw the request)
+- `POST /admin/providers/:id/checks/:check` `{done}` (LOCATION|EQUIPMENT|PHONE). `approve` needs every check ticked, no document waiting for re-upload, an ID document and a submitted application; it approves the profile, its service and pending documents together and pushes the provider.
 - `GET /admin/customers`, `GET /admin/customers/:id`
 - `GET/PUT /admin/settings/pricing`, `/dispatch`, `/commission`, `/cancellation`
 - `GET /admin/payments`, `GET /admin/payouts`, `POST /admin/payouts/:id/approve|reject|mark-paid`
 - `GET /admin/reports/requests|revenue|providers|payouts?from=&to=&format=json|csv`
 - `GET /admin/live` (snapshot for map: online providers with last location, active requests)
 - `GET /admin/audit-logs`
-- `GET/POST /admin/users` (create admins; SUPER_ADMIN only)
+- `GET/POST /admin/users` (create admins; SUPER_ADMIN only) · `POST /admin/users/:id/role|disable|enable|password` (disabling revokes sessions at once; a super admin cannot change themself or remove the last super admin)
 
 ### Webhooks & health
 - `POST /webhooks/paystack` · `GET /health` · `GET /ready`
@@ -512,6 +517,7 @@ Server → client events:
 - `request.eta` {requestId, etaSeconds} → customer
 - `admin.alert` {type, requestId, message} → admin
 - `provider.availability` {providerId, state} → admin
+- `provider.updated` {providerId} → admin (application changed: upload, submission, review decision)
 Clients must **resync via REST on every reconnect and on app foreground** (fetch `/requests/active` or `/provider/jobs/active` + `/provider/offers/current`).
 
 ---
@@ -519,7 +525,7 @@ Clients must **resync via REST on every reconnect and on app foreground** (fetch
 ## 12. Applications
 
 ### 12.1 Customer mode (`apps/provider-mobile`)
-Screens: Splash → Welcome/Consent (location + privacy) → Phone entry → OTP → Name (new users) → **Home** (map with current location + service selector cards: Fuel / Towing / Lockout) → **Service details** (fuel type + litres | towing destination with Places autocomplete | lockout type; vehicle select/add; pickup pin adjust + note) → **Price summary + Confirm** → **Searching** (animated, cancel button, shows "Finding the best provider…") → **Provider assigned** (card: name, photo, rating, vehicle, plate, ETA, call button, live map; status steps) → **Pay** (if due) → **In progress** → **Completed** (receipt, rate provider, report problem) → History list/detail → Profile/Vehicles → Help/Contact.
+Screens: Splash → Welcome/Consent (location + privacy) → Phone entry → OTP → Create PIN (first time) → (returning on this phone: PIN, with Forgot PIN → OTP → new PIN) → Name (new users) → **Home** (map with current location + service selector cards: Fuel / Towing / Lockout) → **Service details** (fuel type + litres | towing destination with Places autocomplete | lockout type; vehicle select/add; pickup pin adjust + note) → **Price summary + Confirm** → **Searching** (animated, cancel button, shows "Finding the best provider…") → **Provider assigned** (card: name, photo, rating, vehicle, plate, ETA, call button, live map; status steps) → **Pay** (if due) → **In progress** → **Completed** (receipt, rate provider, report problem) → History list/detail → Profile/Vehicles → Help/Contact.
 - Customer-facing responder terminology and visuals are service-specific: FUEL = dispatch rider/motorcycle; TOWING = tow operator/tow truck; LOCKOUT = roadside technician/tools. The secure backend role remains `PROVIDER` for all three.
 - The assigned-request screen uses a status-progress strip, ETA, responder identity and call action, and a live map with customer pickup and responder markers. It must distinguish live, delayed and disconnected location states.
 - Handle: no provider found ("Our team has been alerted"), payment failed/retry, offline banner, location permission denied (manual address entry fallback), app killed/reopened (restore active request).

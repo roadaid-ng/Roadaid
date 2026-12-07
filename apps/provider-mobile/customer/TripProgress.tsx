@@ -2,7 +2,7 @@ import React, { useEffect, useRef, useState } from "react";
 import { Animated, Easing, StyleSheet, Text, View } from "react-native";
 import { colors } from "../ui/theme";
 
-const TRIP_STEPS = [["ASSIGNED", "Assigned"], ["EN_ROUTE", "On the way"], ["ARRIVED", "Arrived"], ["IN_PROGRESS", "In service"]] as const;
+const TRIP_STEPS = [["ASSIGNED", "Accepted"], ["EN_ROUTE", "On the way"], ["ARRIVED", "Arrived"], ["IN_PROGRESS", "In service"]] as const;
 
 /** Four-segment status strip, like the trip progress bar in ride-hailing apps (SPEC §12.1). */
 export function TripProgress({ status }: { status: string }) {
@@ -35,10 +35,10 @@ export function SearchingBar() {
 const s = StyleSheet.create({
   tripProgress: { marginTop: 14, gap: 6 },
   tripProgressBars: { flexDirection: "row", gap: 6 },
-  tripProgressBar: { flex: 1, height: 4, borderRadius: 2, backgroundColor: "#E1E4DE" },
-  tripProgressBarDone: { backgroundColor: colors.amberDeep },
-  tripProgressLabel: { flex: 1, color: "#8A919C", fontSize: 11, fontWeight: "600" },
+  tripProgressBar: { flex: 1, height: 4, borderRadius: 2, backgroundColor: colors.border },
+  tripProgressBarDone: { backgroundColor: colors.ink },
+  tripProgressLabel: { flex: 1, color: colors.slate, fontSize: 12, fontWeight: "500" },
   tripProgressLabelCurrent: { color: colors.ink, fontWeight: "800" },
-  searchingTrack: { height: 4, borderRadius: 2, backgroundColor: "#F1E4CF", overflow: "hidden", marginTop: 14 },
-  searchingFill: { height: 4, borderRadius: 2, backgroundColor: colors.amberDeep },
+  searchingTrack: { height: 4, borderRadius: 2, backgroundColor: colors.border, overflow: "hidden", marginTop: 14 },
+  searchingFill: { height: 4, borderRadius: 2, backgroundColor: colors.ink },
 });

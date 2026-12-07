@@ -39,9 +39,9 @@ const s = StyleSheet.create({
   tagline: { color: colors.amber, fontSize: 9, fontWeight: "900", letterSpacing: 1.4 },
   section: { flex: 1, width: "100%", maxWidth: 620, alignSelf: "center", justifyContent: "flex-start" },
   sectionHeading: { flexDirection: "row", alignItems: "center", gap: 14 },
-  sectionIcon: { width: 58, height: 58, borderRadius: 18, alignItems: "center", justifyContent: "center", backgroundColor: colors.amber },
+  sectionIcon: { width: 52, height: 52, borderRadius: 12, alignItems: "center", justifyContent: "center", backgroundColor: colors.ink },
   sectionCopy: { flex: 1, minWidth: 0 },
-  title: { color: colors.ink, fontSize: 31, lineHeight: 37, fontWeight: "900", letterSpacing: -0.7 },
-  intro: { color: "#5D6673", fontSize: 16, lineHeight: 23, marginTop: 10 },
-  form: { marginTop: 26, gap: 15 },
+  title: { color: colors.ink, fontSize: 28, lineHeight: 33, fontWeight: "800", letterSpacing: -0.4 },
+  intro: { color: colors.slate, fontSize: 15, lineHeight: 22, marginTop: 6 },
+  form: { marginTop: 24, gap: 16 },
 });

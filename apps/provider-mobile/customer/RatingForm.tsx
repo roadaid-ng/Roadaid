@@ -14,20 +14,24 @@ export function RatingForm({ busy, canReport, onRate, onReport }: { busy: boolea
       <View accessibilityRole="radiogroup" style={s.starPicker}>
         {[1, 2, 3, 4, 5].map((value) => (
           <Pressable key={value} accessibilityRole="radio" accessibilityState={{ checked: rating === value }} accessibilityLabel={`${value} star${value === 1 ? "" : "s"}`} onPress={() => setRating(value)} style={s.starButton}>
-            <Star size={30} color={colors.amberDeep} fill={value <= rating ? colors.amber : "transparent"} />
+            <Star size={40} color={value <= rating ? colors.ink : "#8A9099"} strokeWidth={1.4} fill={value <= rating ? colors.amber : "transparent"} />
           </Pressable>
         ))}
       </View>
-      <Field label="Review or problem details (optional)" value={review} onChangeText={setReview} multiline />
-      <Button label={rating ? "Submit rating" : "Tap a star to rate"} onPress={() => void onRate(rating, review)} busy={busy} disabled={!rating} />
+      <Text style={s.ratingWord}>{rating ? `${rating} of 5 · ${RATING_WORDS[rating - 1]}` : "Tap a star"}</Text>
+      <Field label="Anything we should know? (optional)" value={review} onChangeText={setReview} multiline />
+      <Button label="Send rating" onPress={() => void onRate(rating, review)} busy={busy} disabled={!rating} />
       {canReport ? <Link label="Report a problem" onPress={() => void onReport(review)} /> : null}
     </View>
   );
 }
 
+const RATING_WORDS = ["Poor", "Could be better", "Okay", "Good", "Excellent"];
+
 const s = StyleSheet.create({
+  ratingWord: { color: colors.slate, fontSize: 14, marginTop: -6 },
   ratingForm: { gap: 14, marginTop: 4 },
-  ratingTitle: { color: colors.ink, fontSize: 17, fontWeight: "900" },
-  starPicker: { flexDirection: "row", gap: 8, paddingVertical: 2 },
-  starButton: { minWidth: 44, minHeight: 44, alignItems: "center", justifyContent: "center" },
+  ratingTitle: { color: colors.ink, fontSize: 18, fontWeight: "800" },
+  starPicker: { flexDirection: "row", gap: 4, paddingVertical: 2 },
+  starButton: { minWidth: 52, minHeight: 52, alignItems: "center", justifyContent: "center" },
 });

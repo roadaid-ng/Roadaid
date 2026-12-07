@@ -139,10 +139,14 @@ model User {
   status       UserStatus @default(ACTIVE)
   adminRole    AdminRole? @map("admin_role")
   lastLoginAt  DateTime?  @map("last_login_at") @db.Timestamptz
+  pinHash      String?    @map("pin_hash") @db.VarChar(255)
+  pinSetAt     DateTime?  @map("pin_set_at") @db.Timestamptz
+  pinFailedAttempts Int   @default(0) @map("pin_failed_attempts")
   createdAt    DateTime   @default(now()) @map("created_at") @db.Timestamptz
   updatedAt    DateTime   @updatedAt @map("updated_at") @db.Timestamptz
 
   refreshTokens    RefreshToken[]
+  trustedDevices   TrustedDevice[]
   deviceTokens     DeviceToken[]
   customerVehicles CustomerVehicle[]
   providerProfile  ProviderProfile?
@@ -168,6 +172,22 @@ model OtpCode {
 
   @@index([phone, purpose])
   @@map("otp_codes")
+}
+
+/// A phone that has proved the number with an SMS code once. PIN sign-in only works from one of these.
+model TrustedDevice {
+  id         String    @id @default(uuid()) @db.Uuid
+  userId     String    @map("user_id") @db.Uuid
+  keyHash    String    @unique @map("key_hash") @db.VarChar(64)
+  deviceInfo String?   @map("device_info") @db.VarChar(255)
+  lastUsedAt DateTime? @map("last_used_at") @db.Timestamptz
+  revokedAt  DateTime? @map("revoked_at") @db.Timestamptz
+  createdAt  DateTime  @default(now()) @map("created_at") @db.Timestamptz
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@map("trusted_devices")
 }
 
 model RefreshToken {
@@ -237,6 +257,8 @@ model ProviderProfile {
   reviewedBy       String?              @map("reviewed_by") @db.Uuid
   reviewedAt       DateTime?            @map("reviewed_at") @db.Timestamptz
   rejectionReason  String?              @map("rejection_reason") @db.Text
+  /// Manual checks an admin ticks before approval: { LOCATION|EQUIPMENT|PHONE: { by, byName, at } }
+  reviewChecks     Json                 @default("{}") @map("review_checks")
   walletBalanceKobo BigInt              @default(0) @map("wallet_balance_kobo")
   createdAt        DateTime             @default(now()) @map("created_at") @db.Timestamptz
   updatedAt        DateTime             @updatedAt @map("updated_at") @db.Timestamptz

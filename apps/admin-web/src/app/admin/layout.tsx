@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 
 export const metadata: Metadata = {
-  title: "RoadAid Operations",
+  title: "RoadAid",
   description: "Secure RoadAid administration and dispatch console.",
 };
 

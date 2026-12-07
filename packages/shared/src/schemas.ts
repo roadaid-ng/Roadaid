@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { ServiceType, VehicleType, LockType, FuelType, ProviderAvailability } from './enums';
-import { ABUJA_SERVICE_AREA_ERROR, isWithinAbujaServiceArea } from './constants';
+import { ABUJA_SERVICE_AREA_ERROR, isWithinAbujaServiceArea, MAX_FUEL_LITRES } from './constants';
 
 // Phone schema: E.164 format (+234...)
 export const phoneSchema = z
@@ -16,6 +16,22 @@ export const verifyOtpSchema = z.object({
   phone: phoneSchema,
   code: z.string().trim().length(6, 'OTP must be 6 digits'),
 });
+
+/** Six digits that are not all the same and not a straight run (123456, 654321). */
+export const pinSchema = z
+  .string()
+  .regex(/^\d{6}$/, 'PIN must be 6 digits')
+  .refine((pin) => !/^(\d)\1{5}$/.test(pin) && pin !== '123456' && pin !== '654321' && pin !== '012345', 'Choose a PIN that is harder to guess');
+
+export const setPinSchema = z.object({ pin: pinSchema }).strict();
+
+export const pinLoginSchema = z
+  .object({
+    phone: phoneSchema,
+    pin: z.string().regex(/^\d{6}$/, 'PIN must be 6 digits'),
+    deviceKey: z.string().min(32).max(128),
+  })
+  .strict();
 
 export const adminLoginSchema = z.object({
   email: z.string().email(),
@@ -52,7 +68,7 @@ const abujaAddressedCoordinatesSchema = coordinatesSchema.extend({
 
 export const fuelDetailsSchema = z.object({
   fuelType: z.nativeEnum(FuelType),
-  litres: z.number().int().positive().max(50),
+  litres: z.number().int().positive().max(MAX_FUEL_LITRES, `We can deliver at most ${MAX_FUEL_LITRES} litres per request.`),
 });
 
 export const towingDetailsSchema = z.object({
@@ -173,6 +189,8 @@ export const deviceTokenSchema = z.object({
 
 export type RequestOtpDto = z.infer<typeof requestOtpSchema>;
 export type VerifyOtpDto = z.infer<typeof verifyOtpSchema>;
+export type SetPinDto = z.infer<typeof setPinSchema>;
+export type PinLoginDto = z.infer<typeof pinLoginSchema>;
 export type AdminLoginDto = z.infer<typeof adminLoginSchema>;
 export type UpdateProfileDto = z.infer<typeof updateProfileSchema>;
 export type CustomerVehicleDto = z.infer<typeof customerVehicleSchema>;

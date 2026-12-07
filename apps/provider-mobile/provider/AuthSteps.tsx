@@ -1,4 +1,5 @@
-import React from "react";
+import React, { useState } from "react";
+import { pinSchema } from "@roadaid/shared";
 import { StyleSheet, Text } from "react-native";
 import { Button, Field, Link } from "../ui";
 import { Choice } from "./Choice";
@@ -94,6 +95,74 @@ export function OtpStep({ phone, code, onCode, busy, onVerify, onResend, onChang
   );
 }
 
+/** Returning sign-in on a phone that verified the number before: the PIN replaces the SMS code. */
+export function PinStep({ phone, busy, onSignIn, onForgot, onChangeNumber }: {
+  phone: string;
+  busy: boolean;
+  onSignIn: (pin: string) => Promise<boolean>;
+  onForgot: () => void;
+  onChangeNumber: () => void;
+}) {
+  const [pin, setPin] = useState("");
+  const submit = (entered = pin) => {
+    if (busy || entered.length !== 6) return;
+    // Clear the box after a wrong PIN so the next try starts empty.
+    void onSignIn(entered).then((ok) => { if (!ok) setPin(""); });
+  };
+  return (
+    <Screen title="Welcome back" intro={`Enter your 6-digit PIN for ${phone}.`}>
+      <Field
+        label="PIN"
+        value={pin}
+        onChangeText={(value) => {
+          const digits = value.replace(/\D/g, "").slice(0, 6);
+          setPin(digits);
+          if (digits.length === 6 && digits !== pin) submit(digits);
+        }}
+        keyboardType="number-pad"
+        secureTextEntry
+        maxLength={6}
+        autoFocus
+        textContentType="password"
+        autoComplete="off"
+        returnKeyType="done"
+        onSubmitEditing={() => submit()}
+      />
+      <Button label="Sign in" onPress={() => submit()} busy={busy} disabled={pin.length !== 6} />
+      <Link label="Forgot PIN? Get a code by SMS" onPress={onForgot} />
+      <Link label="Use a different number" onPress={onChangeNumber} />
+    </Screen>
+  );
+}
+
+/** Chosen once after the SMS code (and again after "Forgot PIN"), so later sign-ins need no SMS. */
+export function PinCreateStep({ resetting, busy, onSave }: {
+  resetting: boolean;
+  busy: boolean;
+  onSave: (pin: string) => void;
+}) {
+  const [pin, setPin] = useState("");
+  const [confirm, setConfirm] = useState("");
+  const digits = (value: string) => value.replace(/\D/g, "").slice(0, 6);
+  const checked = pinSchema.safeParse(pin);
+  const problem = pin.length === 6 && !checked.success
+    ? checked.error.issues[0]?.message
+    : confirm.length === 6 && confirm !== pin ? "The two PINs do not match." : "";
+  return (
+    <Screen
+      title={resetting ? "Choose a new PIN" : "Create your PIN"}
+      intro="You will use this 6-digit PIN to sign in on this phone, instead of waiting for an SMS code."
+    >
+      <Field label="New PIN" value={pin} onChangeText={(value) => setPin(digits(value))} keyboardType="number-pad" secureTextEntry maxLength={6} autoFocus textContentType="newPassword" autoComplete="off" />
+      <Field label="Enter it again" value={confirm} onChangeText={(value) => setConfirm(digits(value))} keyboardType="number-pad" secureTextEntry maxLength={6} textContentType="newPassword" autoComplete="off" />
+      {problem ? <Text style={s.problem} accessibilityLiveRegion="polite">{problem}</Text> : null}
+      <Button label="Save PIN" onPress={() => onSave(pin)} busy={busy} disabled={!checked.success || confirm !== pin} />
+      <Text style={s.legal}>Avoid easy PINs like 123456 or your birthday. Never share your PIN, not even with RoadAid staff.</Text>
+    </Screen>
+  );
+}
+
 const s = StyleSheet.create({
   legal: { color: "#687386", fontSize: 12, textAlign: "center", lineHeight: 18 },
+  problem: { color: "#A3261C", fontSize: 14, fontWeight: "600" },
 });

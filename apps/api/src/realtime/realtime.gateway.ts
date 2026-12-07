@@ -152,6 +152,16 @@ export class RealtimeGateway implements OnGatewayConnection, OnGatewayDisconnect
     this.server.to('admin').emit('admin.alert', { type, requestId, message, timestamp: new Date().toISOString() });
   }
 
+  /** Drops every live socket of a user, for example an admin whose access was just turned off. */
+  disconnectUser(userId: string) {
+    this.server?.in(`user:${userId}`).disconnectSockets(true);
+  }
+
+  /** Tells admin screens a provider's application changed (new upload, submission, review decision) so they reload it. */
+  emitProviderUpdated(providerId: string) {
+    this.server?.to('admin').emit('provider.updated', { providerId });
+  }
+
   emitProviderAvailability(providerId: string, state: string) {
     this.server.to('admin').emit('provider.availability', { providerId, state });
   }

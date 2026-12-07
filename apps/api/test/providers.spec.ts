@@ -41,10 +41,11 @@ describe('ProvidersService & Availability Invariants (Phase 1)', () => {
         upsert: jest.fn(),
       },
       providerDocument: {
-        findMany: jest.fn(),
+        findMany: jest.fn().mockResolvedValue([]),
         findUnique: jest.fn(),
         create: jest.fn(),
         delete: jest.fn(),
+        deleteMany: jest.fn(),
       },
     };
 
@@ -62,6 +63,7 @@ describe('ProvidersService & Availability Invariants (Phase 1)', () => {
       emitProviderAvailability: jest.fn(),
       emitProviderLocation: jest.fn(),
       emitRequestEta: jest.fn(),
+      emitProviderUpdated: jest.fn(),
     };
     wallet = { commissionPolicy: jest.fn().mockResolvedValue({ dueKobo: 0n, limitKobo: 5_000_000n, remainingKobo: 5_000_000n, blocked: false }) };
 
@@ -253,6 +255,19 @@ describe('ProvidersService & Availability Invariants (Phase 1)', () => {
         service.uploadDocument('prov-1', jpegFile, DocumentType.NATIONAL_ID),
       ).resolves.toEqual({ id: 'doc-1' });
       expect(storage.upload).toHaveBeenCalledWith(jpegFile, 'providers/prov-1');
+      expect(realtimeGateway.emitProviderUpdated).toHaveBeenCalledWith('prov-1');
+    });
+
+    it('replaces a document an admin sent back when the provider uploads it again', async () => {
+      const jpegFile: any = { originalname: 'licence.jpg', mimetype: 'image/jpeg', size: 7, buffer: Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10, 0x4a]) };
+      prisma.providerDocument.create.mockResolvedValue({ id: 'doc-new' });
+      prisma.providerDocument.findMany.mockResolvedValue([{ id: 'doc-old', storageKey: 'providers/prov-1/old.jpg' }]);
+
+      await service.uploadDocument('prov-1', jpegFile, DocumentType.DRIVERS_LICENCE);
+
+      expect(prisma.providerDocument.findMany).toHaveBeenCalledWith(expect.objectContaining({ where: { providerId: 'prov-1', docType: DocumentType.DRIVERS_LICENCE, status: 'REJECTED', id: { not: 'doc-new' } } }));
+      expect(prisma.providerDocument.deleteMany).toHaveBeenCalledWith({ where: { id: { in: ['doc-old'] } } });
+      expect(storage.delete).toHaveBeenCalledWith('providers/prov-1/old.jpg');
     });
 
     it('prevents deletion of an already approved document', async () => {

@@ -65,3 +65,13 @@ export function onboardingMessage(profile?: Profile) {
   }
   return "RoadAid Operations is reviewing your application.";
 }
+
+/** Plain names for the documents a provider uploads. */
+export const DOCUMENT_NAMES: Record<string, string> = {
+  NATIONAL_ID: "National ID",
+  DRIVERS_LICENCE: "Driver’s licence",
+  VEHICLE_PAPERS: "Vehicle papers",
+  EQUIPMENT_PHOTO: "Photo of your equipment",
+  PROFILE_PHOTO: "Profile photo",
+  OTHER: "Document",
+};

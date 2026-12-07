@@ -27,8 +27,8 @@ export function Choices({ values, value, onChange }: { values: string[]; value: 
 
 const s = StyleSheet.create({
   choices: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
-  choice: { minHeight: 44, paddingHorizontal: 14, borderWidth: 1, borderColor: "#C7CBC5", borderRadius: 12, justifyContent: "center", backgroundColor: colors.white },
-  choiceActive: { backgroundColor: "#252A32", borderColor: "#252A32" },
-  choiceText: { color: "#38404A", fontWeight: "800", fontSize: 12 },
+  choice: { minHeight: 48, flexGrow: 1, paddingHorizontal: 16, borderWidth: 1, borderColor: colors.border, borderRadius: 12, alignItems: "center", justifyContent: "center", backgroundColor: colors.white },
+  choiceActive: { backgroundColor: colors.ink, borderColor: colors.ink },
+  choiceText: { color: colors.ink, fontWeight: "700", fontSize: 15 },
   choiceTextActive: { color: colors.white },
 });

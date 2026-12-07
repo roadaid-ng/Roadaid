@@ -57,6 +57,9 @@ export const DEFAULT_DISPATCH_SETTINGS = {
   },
 } as const;
 
+// Most fuel one delivery can carry (client limit, 7 Dec 2026).
+export const MAX_FUEL_LITRES = 15;
+
 // Default Commission (Basis Points: 1500 bps = 15%)
 export const DEFAULT_COMMISSION_BPS = 1500;
 

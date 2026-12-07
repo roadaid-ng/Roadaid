@@ -6,7 +6,7 @@ export type Payout = { id: string; amountKobo: number; status: string; requested
 export type ProviderJobHistory = { id: string; code: string; serviceType: string; status: string; pickupAddress: string; priceKobo: number; paymentMode?: string; cancelledBy?: string | null; completedAt?: string | null; providerRatingToCustomer?: number | null; beneficiaryName?: string | null; customer?: { fullName?: string | null } };
 export type InboxNotification = { id: string; title: string; body: string; readAt?: string | null; createdAt: string };
 export type Step =
-  "phone" | "otp" | "profile" | "services" | "documents" | "review" | "status";
+  "phone" | "otp" | "pin" | "pinCreate" | "profile" | "services" | "documents" | "review" | "status";
 export type Service = {
   id: string;
   serviceType: ServiceType;
@@ -32,7 +32,7 @@ export type Profile = {
   documents: Document[];
 };
 export type ProfileForm = { businessName: string; address: string; vehicleMake: string; vehicleModel: string; vehiclePlate: string };
-export type AuthSession = Session & { isNewUser: boolean; user: { role: Role } };
+export type AuthSession = Session & { isNewUser: boolean; deviceKey?: string; user: { role: Role; hasPin?: boolean } };
 export type AccountIntent = "CUSTOMER" | "PROVIDER";
 export type AppMode = "CUSTOMER" | "PROVIDER";
 export type TrackingState = "OFF" | "IDLE" | "ACTIVE";

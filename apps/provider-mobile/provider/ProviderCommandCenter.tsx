@@ -126,7 +126,7 @@ export function ProviderCommandCenter({ serviceType, jobNotice, onDismissJobNoti
           {point ? <ResponderMarker coordinate={point} serviceType={serviceType} title="Your live position" /> : null}
           {pickup ?? offerPickup ? <Marker coordinate={(pickup ?? offerPickup)!} title="Customer pickup" anchor={{ x: 0.5, y: 0.5 }}><PickupPin /></Marker> : null}
           {offerPickup && point ? <Polyline coordinates={[point, offerPickup]} strokeColor={colors.ink} strokeWidth={2} lineDashPattern={[6, 6]} /> : null}
-          {route.length > 1 ? <Polyline coordinates={route} strokeColor={colors.amberDeep} strokeWidth={5} /> : null}
+          {route.length > 1 ? <Polyline coordinates={route} strokeColor={colors.ink} strokeWidth={5} /> : null}
         </MapView>
         <SafeAreaView style={s.providerMapTop} edges={["top", "right", "left"]} pointerEvents="box-none">
           <View style={s.providerTopBar}>
@@ -179,14 +179,14 @@ const s = StyleSheet.create({
   providerBottomInset: {},
   providerMapTop: { position: "absolute", top: 0, left: 0, right: 0, paddingHorizontal: 16 },
   providerTopBar: { minHeight: 66, flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 12 },
-  providerStatusBlock: { flex: 1, minHeight: 54, justifyContent: "center", paddingHorizontal: 15, backgroundColor: colors.ink, borderRadius: 16, shadowColor: "#000", shadowOffset: { width: 0, height: 5 }, shadowOpacity: 0.18, shadowRadius: 12, elevation: 6 },
-  providerStatusLabel: { color: colors.amber, fontSize: 10, fontWeight: "900", letterSpacing: 1 },
-  providerStatusTitle: { color: colors.white, fontSize: 15, fontWeight: "900", marginTop: 2 },
-  providerRoundAction: { width: 50, height: 50, borderRadius: 16, alignItems: "center", justifyContent: "center", backgroundColor: colors.white, shadowColor: "#000", shadowOffset: { width: 0, height: 4 }, shadowOpacity: 0.16, shadowRadius: 10, elevation: 5 },
+  providerStatusBlock: { flex: 1, minHeight: 52, justifyContent: "center", paddingHorizontal: 16, backgroundColor: colors.ink, borderRadius: 14, shadowColor: "#000", shadowOffset: { width: 0, height: 5 }, shadowOpacity: 0.18, shadowRadius: 12, elevation: 6 },
+  providerStatusLabel: { color: colors.amber, fontSize: 11, fontWeight: "800", letterSpacing: 0.8 },
+  providerStatusTitle: { color: colors.white, fontSize: 15, fontWeight: "700", marginTop: 1 },
+  providerRoundAction: { width: 48, height: 48, borderRadius: 24, alignItems: "center", justifyContent: "center", backgroundColor: colors.white, shadowColor: "#000", shadowOffset: { width: 0, height: 4 }, shadowOpacity: 0.16, shadowRadius: 10, elevation: 5 },
   providerBottomSafe: { position: "absolute", left: 0, right: 0, bottom: 0, justifyContent: "flex-end" },
-  providerSheet: { backgroundColor: colors.surface, borderTopLeftRadius: 24, borderTopRightRadius: 24, paddingHorizontal: 20, paddingTop: 10, paddingBottom: 12 + BOTTOM_INSET, shadowColor: "#000", shadowOffset: { width: 0, height: -5 }, shadowOpacity: 0.14, shadowRadius: 18, elevation: 16 },
+  providerSheet: { backgroundColor: colors.surface, borderTopLeftRadius: 20, borderTopRightRadius: 20, paddingHorizontal: 20, paddingTop: 10, paddingBottom: 12 + BOTTOM_INSET, shadowColor: "#000", shadowOffset: { width: 0, height: -5 }, shadowOpacity: 0.14, shadowRadius: 18, elevation: 16 },
   providerSheetScroller: { flexGrow: 0 },
   providerSheetContent: { paddingBottom: 4 },
-  providerSheetHandle: { width: 42, height: 5, borderRadius: 3, backgroundColor: "#C8CCC6", alignSelf: "center", marginBottom: 15 },
+  providerSheetHandle: { width: 40, height: 4, borderRadius: 2, backgroundColor: colors.border, alignSelf: "center", marginBottom: 14 },
   providerSheetNav: { flexDirection: "row", gap: 10, marginTop: 14 },
 });

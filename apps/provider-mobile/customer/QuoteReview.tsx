@@ -23,7 +23,7 @@ export function QuoteReview({ service, quote, fuel, pickupAddress, bookingForOth
     <Section
       title="Review before requesting"
       intro="This price is calculated by RoadAid and will be locked when you confirm."
-      icon={<ServiceIcon service={service} size={30} />}
+      icon={<ServiceIcon service={service} size={28} color={colors.white} />}
     >
       <Summary label="Service" value={service === ServiceType.FUEL ? `${serviceLabel(service)} · ${fuel.litres} L ${fuel.fuelType.toLowerCase()}` : serviceLabel(service)} />
       <Summary label="Pickup" value={pickupAddress} />
@@ -54,8 +54,8 @@ export function QuoteFooter({ totalKobo, busy, disabled, onConfirm }: { totalKob
 }
 
 const s = StyleSheet.create({
-  quoteFooter: { paddingHorizontal: 20, paddingTop: 12, paddingBottom: 12, gap: 10, backgroundColor: colors.white, borderTopWidth: 1, borderTopColor: "#E4E7E2" },
+  quoteFooter: { paddingHorizontal: 20, paddingTop: 12, paddingBottom: 12, gap: 10, backgroundColor: colors.surface, borderTopWidth: 1, borderTopColor: colors.line },
   quoteFooterTotal: { flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
-  totalLabel: { color: colors.ink, fontSize: 18, fontWeight: "900" },
-  totalValue: { color: "#A66B16", fontSize: 31, fontWeight: "900", fontVariant: ["tabular-nums"] },
+  totalLabel: { color: colors.ink, fontSize: 18, fontWeight: "700" },
+  totalValue: { color: colors.ink, fontSize: 30, fontWeight: "800", fontVariant: ["tabular-nums"] },
 });
