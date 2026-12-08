@@ -91,7 +91,7 @@ export function IdlePanel({ availability, point, trackingState, commissionPolicy
     <Text style={sheetText.providerSheetIntro}>{online ? "RoadAid is matching nearby requests to your approved services." : "Share your location to receive one timed offer at a time."}</Text>
     {commissionPolicy?.blocked ? <Notice title="Commission repayment required" body={`You owe ${money(commissionPolicy.dueKobo)} and have reached the ${money(commissionPolicy.limitKobo)} limit. Repay from Account & earnings to go online.`} warning /> : commissionPolicy && commissionPolicy.dueKobo > 0 ? <Text style={sheetText.providerSheetIntro}>Cash commission due: {money(commissionPolicy.dueKobo)} · allowance remaining: {money(commissionPolicy.remainingKobo)}</Text> : null}
     {point ? <Text accessibilityLiveRegion="polite" style={sheetText.providerSheetIntro}>GPS {point.accuracy == null ? "accuracy unavailable" : `±${Math.round(point.accuracy)} m`} · {locationAgeSeconds == null ? "freshness unavailable" : locationAgeSeconds < 15 ? "updated just now" : `updated ${locationAgeSeconds}s ago`}</Text> : null}
-    {trackingState === "OFF" && online ? <SecondaryButton label="Fix background location" onPress={onLocationSettings} /> : !online && !commissionPolicy?.blocked ? <Button label="Share location and go online" onPress={onGoOnline} busy={busy} /> : null}
+    {trackingState === "OFF" && online ? <SecondaryButton label="Turn on location sharing" onPress={onLocationSettings} /> : !online && !commissionPolicy?.blocked ? <Button label="Share location and go online" onPress={onGoOnline} busy={busy} /> : null}
     {online ? <SecondaryButton label="Go offline" onPress={onGoOffline} disabled={busy} /> : null}
   </>;
 }

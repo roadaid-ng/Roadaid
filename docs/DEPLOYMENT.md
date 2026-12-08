@@ -168,7 +168,7 @@ The Google Play Developer account is not the Maps account. In the client-owned G
 4. Create separate restricted keys—never reuse one unrestricted key:
 
    - **Android development key:** application restriction Android; package `co.roadaid.provider`; add the local debug SHA-1 (`android/app/debug.keystore`, used by `expo run:android`) **and** the EAS keystore SHA-1; API restriction Maps SDK for Android.
-   - **Android production key:** application restriction Android; package `co.roadaid.provider`; add the EAS keystore SHA-1; API restriction Maps SDK for Android.
+   - **Android production key:** application restriction Android; package `co.roadaid.provider`; add the EAS keystore SHA-1; API restriction Maps SDK for Android **and** the Play Console *App signing key certificate* SHA-1 (Play Console → App integrity → App signing). Google re-signs store installs with that key, so without it the map is blank only in the Play Store copy. See `docs/STORE_SUBMISSION.md` Part 3, step 4.
 
    EAS signs the `development`, `preview` and `production` profiles with the same remote keystore, so every EAS-built APK needs the EAS SHA-1 on its key. Read it with `pnpm dlx eas-cli@latest credentials --platform android` (Keystore → SHA1 fingerprint), or from a built APK with `keytool -printcert -jarfile app.apk`.
    - **iOS key:** application restriction iOS; bundle ID `co.roadaid.provider`; API restriction Maps SDK for iOS.

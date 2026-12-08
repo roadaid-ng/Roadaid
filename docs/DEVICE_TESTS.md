@@ -46,7 +46,7 @@ Record: date/time in `Africa/Lagos`, provider device model/Android or iOS versio
 6. Start online payment, return to RoadAid before and after Paystack completion, and background/foreground the app. Confirm “Confirming payment” appears, the Pay button is suppressed, and only the server-confirmed `PAID` state unlocks service progression.
 7. During sequential dispatch, verify the customer text changes from checking responders to “reviewing your request” only after `OFFER_SENT`, and explains retrying only after decline/expiry. It must not claim multiple providers are responding at once.
 
-1. Sign in as an approved provider, grant precise foreground location and “Allow all the time” background location, then go online. Confirm the persistent “RoadAid: You’re online” notification appears on Android.
+1. Sign in as an approved provider, grant precise location “While using the app” (RoadAid no longer asks for “Allow all the time” / “Always”), then go online. On iPhone, confirm the blue location indicator shows while online. Confirm the persistent “RoadAid: You’re online” notification appears on Android.
 2. In Customer mode, create a request; accept it from Provider mode on the other phone. Start driving so the request is `EN_ROUTE`; confirm Provider mode reports “Live job tracking” and Customer mode shows a fresh location plus ETA.
 3. Lock the provider phone for at least 90 seconds while moving safely. Confirm customer updates continue at approximately five-second intervals and never display stale coordinates as live.
 4. Disable provider mobile data/Wi-Fi for 30–60 seconds while moving. Confirm the customer changes to “Location update delayed” after 30 seconds and retains the last known position.

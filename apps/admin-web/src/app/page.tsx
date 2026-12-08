@@ -1,6 +1,7 @@
 import Image from "next/image";
 import Link from "next/link";
-import { ArrowRight, Check, ChevronDown, Fuel, KeyRound, MapPin, Menu, ShieldCheck, Truck } from "lucide-react";
+import { ArrowRight, Check, ChevronDown, Fuel, KeyRound, MapPin, Menu, MessageCircle, Phone, ShieldCheck, Truck } from "lucide-react";
+import { SUPPORT_PHONE_DISPLAY, SUPPORT_PHONE_E164, SUPPORT_WHATSAPP_URL } from "@roadaid/shared";
 
 const services = [
   { name: "Fuel delivery", detail: "Emergency fuel delivered to your location so you can keep moving.", icon: Fuel, tone: "bg-[#fff0d0]" },
@@ -100,11 +101,12 @@ export default function PublicHomePage() {
       </section>
 
       <section id="get-app" className="bg-[#e99b21]">
-        <div className="mx-auto max-w-[1240px] px-5 py-24 text-center sm:px-8 lg:py-32"><Image src="/roadaid-mark.svg" alt="" width={64} height={64} className="mx-auto" /><h2 className="mx-auto mt-7 max-w-3xl text-5xl font-black leading-[0.94] tracking-[-0.05em] sm:text-7xl">Keep certainty within reach.</h2><p className="mx-auto mt-7 max-w-2xl text-lg leading-8">RoadAid mobile testing is opening for Android first, with iOS to follow. The same app supports customers and verified providers.</p><div className="mt-9 flex flex-col items-center justify-center gap-3 sm:flex-row"><span className="inline-flex min-h-14 items-center rounded-xl bg-[#202225] px-7 font-black text-white">Android testing opens soon</span><span className="inline-flex min-h-14 items-center gap-2 px-7 font-black"><MapPin size={18} /> Serving Abuja</span></div></div>
+        <div className="mx-auto max-w-[1240px] px-5 py-24 text-center sm:px-8 lg:py-32"><Image src="/roadaid-mark.svg" alt="" width={64} height={64} className="mx-auto" /><h2 className="mx-auto mt-7 max-w-3xl text-5xl font-black leading-[0.94] tracking-[-0.05em] sm:text-7xl">Keep certainty within reach.</h2><p className="mx-auto mt-7 max-w-2xl text-lg leading-8">Get the RoadAid app on Google Play and the App Store. The same app supports customers and verified providers.</p><div className="mt-9 flex flex-col items-center justify-center gap-3 sm:flex-row"><span className="inline-flex min-h-14 items-center gap-2 px-7 font-black"><MapPin size={18} /> Serving Abuja</span></div></div>
       </section>
 
       <footer className="bg-[#202225] text-white">
         <div className="mx-auto flex max-w-[1240px] flex-col gap-8 px-5 py-10 sm:px-8 md:flex-row md:items-center md:justify-between"><div className="flex items-center gap-3"><Image src="/roadaid-mark.svg" alt="" width={38} height={38} /><div><p className="font-black">RoadAid</p><p className="text-xs font-bold tracking-[0.14em] text-white/50">BUILT FOR CERTAINTY</p></div></div><div className="flex flex-wrap gap-x-7 gap-y-3 text-sm font-bold text-white/65"><a href="#services" className="hover:text-white">Services</a><a href="#providers" className="hover:text-white">Providers</a><span>Abuja, Nigeria</span></div></div>
+        <div id="support" className="mx-auto max-w-[1240px] border-t border-white/10 px-5 py-8 sm:px-8"><h2 className="font-black">Support</h2><p className="mt-2 text-sm text-white/65">Questions about a request, a payment or your account? Reach RoadAid support.</p><div className="mt-4 flex flex-wrap gap-x-7 gap-y-3 text-sm font-bold"><a href={SUPPORT_WHATSAPP_URL} className="inline-flex items-center gap-2 hover:text-[#F4AE3E]"><MessageCircle size={16} aria-hidden="true" /> WhatsApp {SUPPORT_PHONE_DISPLAY}</a><a href={`tel:${SUPPORT_PHONE_E164}`} className="inline-flex items-center gap-2 hover:text-[#F4AE3E]"><Phone size={16} aria-hidden="true" /> Call {SUPPORT_PHONE_DISPLAY}</a><Link href="/privacy" className="hover:text-[#F4AE3E]">Privacy policy</Link><Link href="/delete-account" className="hover:text-[#F4AE3E]">Delete your account</Link></div></div>
       </footer>
     </main>
   );

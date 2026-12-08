@@ -4,22 +4,17 @@
     "slug": "roadaid-provider",
     "version": "1.0.0",
     "icon": "./assets/roadaid-mark.png",
-    "splash": {
-      "image": "./assets/roadaid-mark.png",
-      "resizeMode": "contain",
-      "backgroundColor": "#191D23"
-    },
     "orientation": "portrait",
     "userInterfaceStyle": "light",
     "ios": {
       "supportsTablet": false,
+      "icon": "./assets/icon-ios.png",
       "bundleIdentifier": "co.roadaid.provider",
       "infoPlist": {
         "UIBackgroundModes": [
-          "location",
-          "remote-notification"
+          "location"
         ],
-        "NSLocationWhenInUseUsageDescription": "RoadAid uses your location to set your pickup point when you request help and, for providers, to send you nearby requests while you are online.",
+        "NSLocationWhenInUseUsageDescription": "RoadAid uses your location to set your pickup point when you request help. For providers, it is used while you are online, including with the phone locked, to send you nearby requests and show the customer your arrival. It stops when you go offline.",
         "NSLocationAlwaysAndWhenInUseUsageDescription": "While you are online as a provider, RoadAid uses your location in the background to send you nearby requests and show the customer your live position and arrival time during a job. It stops when you go offline."
       },
       "config": {
@@ -37,11 +32,11 @@
       "permissions": [
         "ACCESS_COARSE_LOCATION",
         "ACCESS_FINE_LOCATION",
-        "ACCESS_BACKGROUND_LOCATION",
         "FOREGROUND_SERVICE",
         "FOREGROUND_SERVICE_LOCATION"
       ],
       "blockedPermissions": [
+        "android.permission.ACCESS_BACKGROUND_LOCATION",
         "android.permission.RECORD_AUDIO",
         "android.permission.SYSTEM_ALERT_WINDOW",
         "android.permission.READ_EXTERNAL_STORAGE",
@@ -59,7 +54,16 @@
         }
       ],
       "expo-secure-store",
-      "expo-notifications"
+      "expo-notifications",
+      [
+        "expo-splash-screen",
+        {
+          "image": "./assets/roadaid-mark.png",
+          "imageWidth": 180,
+          "resizeMode": "contain",
+          "backgroundColor": "#191D23"
+        }
+      ]
     ],
     "extra": {
       "eas": {

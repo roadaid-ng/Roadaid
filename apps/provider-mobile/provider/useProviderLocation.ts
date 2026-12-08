@@ -1,29 +1,22 @@
-import { useEffect, useState } from "react";
-import { AppState, Platform } from "react-native";
+import { useEffect, useRef, useState } from "react";
+import { AppState } from "react-native";
 import * as Location from "expo-location";
 import { OnboardingStatus } from "@roadaid/shared";
 import { request } from "../api/client";
-import { showDialog } from "../Dialog";
 import { flushLocationBuffer, LOCATION_TASK } from "./locationTask";
 import type { Act, AppMode, Job, MapPoint, Profile, TrackingState } from "./types";
 
 /**
- * Background location tracking, the foreground heartbeat and on-screen position for a provider,
- * plus going online and offline.
+ * Location tracking, the foreground heartbeat and on-screen position for a provider, plus going online and offline.
+ *
+ * Only "While using the app" permission is asked for (client decision, 8 Dec 2026). Tracking still continues with
+ * the phone locked because it is started while the app is open: on Android as a foreground service with the
+ * "You're online" notification, on iOS with the blue location indicator. Android does not allow that service to be
+ * (re)started from the background, so a running tracker is never restarted while the app is in the background;
+ * new settings wait until the app is opened. If the app is swiped away, tracking stops and the server's
+ * stale-location guard stops offers until the provider opens RoadAid again.
  */
-/** Resolves true when the provider chooses to continue to the system's location prompt. */
-function explainBackgroundLocation() {
-  return new Promise<boolean>((resolve) => {
-    showDialog(
-      "RoadAid uses your location in the background",
-      "While you are online, RoadAid collects your location to send you nearby roadside requests and to show the customer where you are during a job, even when the app is closed or not in use. It stops when you go offline. On the next screen, choose " + (Platform.OS === "ios" ? "“Allow While Using App”, then “Change to Always Allow” when asked." : "“Allow all the time”."),
-      [
-        { text: "Not now", style: "cancel", onPress: () => resolve(false) },
-        { text: "Continue", onPress: () => resolve(true) },
-      ],
-    );
-  });
-}
+type TrackerMode = "IDLE" | "ACTIVE";
 
 export function useProviderLocation({ token, mode, profile, job, act, load }: {
   token?: string;
@@ -35,22 +28,34 @@ export function useProviderLocation({ token, mode, profile, job, act, load }: {
 }) {
   const [trackingState, setTrackingState] = useState<TrackingState>("OFF");
   const [providerPoint, setProviderPoint] = useState<MapPoint>();
+  // Settings of the tracker this app session started; unknown after a relaunch, so it is restarted once on open.
+  const trackerMode = useRef<TrackerMode | undefined>(undefined);
   useEffect(() => {
     if (!token || profile?.onboardingStatus !== OnboardingStatus.APPROVED) return;
     const configure = async () => {
       const shouldTrack = Boolean(job || ["ONLINE", "RESERVED", "BUSY"].includes(profile.availability || ""));
       if (!shouldTrack) {
         if (await Location.hasStartedLocationUpdatesAsync(LOCATION_TASK)) await Location.stopLocationUpdatesAsync(LOCATION_TASK);
+        trackerMode.current = undefined;
         setTrackingState("OFF");
         return;
       }
       const foreground = await Location.getForegroundPermissionsAsync();
-      const background = await Location.getBackgroundPermissionsAsync();
-      if (!foreground.granted || !background.granted) { setTrackingState("OFF"); return; }
+      if (!foreground.granted) { setTrackingState("OFF"); return; }
+      const mode: TrackerMode = job && ["ASSIGNED", "EN_ROUTE", "ARRIVED", "IN_PROGRESS"].includes(job.status) ? "ACTIVE" : "IDLE";
+      const running = await Location.hasStartedLocationUpdatesAsync(LOCATION_TASK);
+      if (running && (trackerMode.current === mode || AppState.currentState !== "active")) {
+        // Same settings, or the app is in the background: keep the running tracker (a restart would be refused).
+        setTrackingState(trackerMode.current ?? mode);
+        await flushLocationBuffer(token);
+        return;
+      }
+      // Not running and in the background: it starts when the provider next opens the app.
+      if (AppState.currentState !== "active") { setTrackingState("OFF"); return; }
       const lastPosition = await Location.getLastKnownPositionAsync();
       if (lastPosition) setProviderPoint({ latitude: lastPosition.coords.latitude, longitude: lastPosition.coords.longitude, accuracy: lastPosition.coords.accuracy, recordedAt: new Date(lastPosition.timestamp).toISOString() });
-      const active = Boolean(job && ["ASSIGNED", "EN_ROUTE", "ARRIVED", "IN_PROGRESS"].includes(job.status));
-      if (await Location.hasStartedLocationUpdatesAsync(LOCATION_TASK)) await Location.stopLocationUpdatesAsync(LOCATION_TASK);
+      const active = mode === "ACTIVE";
+      if (running) await Location.stopLocationUpdatesAsync(LOCATION_TASK);
       await Location.startLocationUpdatesAsync(LOCATION_TASK, {
         accuracy: active ? Location.Accuracy.High : Location.Accuracy.Balanced,
         timeInterval: active ? 5000 : 30000,
@@ -59,13 +64,18 @@ export function useProviderLocation({ token, mode, profile, job, act, load }: {
         // exclude an otherwise available provider while they wait for work.
         distanceInterval: 0,
         pausesUpdatesAutomatically: false,
-        showsBackgroundLocationIndicator: active,
+        // Required on iOS for "While using" permission to keep delivering locations with the phone locked.
+        showsBackgroundLocationIndicator: true,
         foregroundService: { notificationTitle: "RoadAid: You’re online", notificationBody: active ? "Sharing live location for your active job" : "Ready to receive nearby roadside requests", notificationColor: "#F4AE3E" },
       });
-      setTrackingState(active ? "ACTIVE" : "IDLE");
+      trackerMode.current = mode;
+      setTrackingState(mode);
       await flushLocationBuffer(token);
     };
     void configure().catch(() => setTrackingState("OFF"));
+    // Apply settings that had to wait while the app was in the background.
+    const subscription = AppState.addEventListener("change", (state) => { if (state === "active") void configure().catch(() => setTrackingState("OFF")); });
+    return () => subscription.remove();
   }, [token, profile?.onboardingStatus, profile?.availability, job?.status]);
   useEffect(() => {
     if (!token || !["ONLINE", "RESERVED", "BUSY"].includes(profile?.availability || "")) return;
@@ -113,12 +123,7 @@ export function useProviderLocation({ token, mode, profile, job, act, load }: {
     await act(async () => {
       const permission = await Location.requestForegroundPermissionsAsync();
       if (!permission.granted)
-        throw new Error("Location permission is required to receive jobs.");
-      // Google Play's prominent disclosure: explain background location in the app before the system prompt.
-      if (!(await Location.getBackgroundPermissionsAsync()).granted && !(await explainBackgroundLocation()))
-        throw new Error("You stay offline. RoadAid needs your location while you are online to send you jobs.");
-      const background = await Location.requestBackgroundPermissionsAsync();
-      if (!background.granted) throw new Error("Choose ‘Allow all the time’ in location settings so customers can track active jobs when your phone is locked.");
+        throw new Error("Allow location “While using the app” to go online. RoadAid uses it to send you nearby jobs and show customers where you are.");
       const point = await Location.getCurrentPositionAsync({
         accuracy: Location.Accuracy.High,
       });
@@ -151,6 +156,7 @@ export function useProviderLocation({ token, mode, profile, job, act, load }: {
     await act(async () => {
       await request("/provider/availability", { method: "POST", body: JSON.stringify({ state: "OFFLINE" }) }, token);
       if (await Location.hasStartedLocationUpdatesAsync(LOCATION_TASK)) await Location.stopLocationUpdatesAsync(LOCATION_TASK);
+      trackerMode.current = undefined;
       setTrackingState("OFF");
       await load(token);
     });

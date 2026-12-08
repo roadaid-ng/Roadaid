@@ -11,7 +11,7 @@ export default function PrivacyPolicy() {
       <h2>What we collect</h2>
       <ul>
         <li><strong>Account details:</strong> your phone number, name and, if you set one, a PIN (stored only as a secure hash).</li>
-        <li><strong>Location:</strong> customers share the pickup location of a request. Providers share their location while they are online, including when the app is closed or in the background, so we can offer them nearby jobs and show the customer their arrival. Location sharing stops when a provider goes offline.</li>
+        <li><strong>Location:</strong> customers share the pickup location of a request. Providers share their location while they are online, including when the phone is locked or the app is in the background, so we can offer them nearby jobs and show the customer their arrival. Location sharing stops when a provider goes offline.</li>
         <li><strong>Requests:</strong> the service, vehicle details, pickup address and notes, price, status, ratings and reviews.</li>
         <li><strong>Provider verification:</strong> identity and vehicle documents, equipment photos, business details and bank account details for payouts.</li>
         <li><strong>Payments:</strong> card payments are handled by Paystack. RoadAid does not receive or store your card number.</li>

@@ -1187,3 +1187,27 @@ Two phones over USB (Metro via `adb reverse`), hosted test API `roadaid-test-api
 - **App → Earnings:** the per-job Paystack "Pay" buttons are replaced by RoadAid's bank details and the provider's reference (long-press to copy), the jobs owed, and when the balance updates. Reminder and notification texts point to Earnings.
 - **Waiting on the client:** RoadAid's bank name, account number and account name for the three env variables.
 - Verification: see the test run in this change. Not run against Postgres: the new migration and the allocation SQL.
+
+### Final store-review pass — 8 Dec 2026
+- iOS icon: `assets/icon-ios.png`, the mark on `#191D23` with no alpha channel (App Store Connect refuses transparent icons). Play listing icon `docs/store/play-icon-512.png`.
+- iOS `UIBackgroundModes`: removed the unused `remote-notification` (no silent pushes); `location` stays.
+- `eas.json`: production `autoIncrement` (each upload gets a new build number); `submit.production` uploads Android to the internal track as a draft.
+- `app.config.ts` stops a production EAS build without an HTTPS `EXPO_PUBLIC_API_URL`, which would otherwise fall back to the emulator address.
+- Website: support section (WhatsApp, call, privacy, account deletion) on roadaid.ng for Apple's Support URL; removed "Android testing opens soon".
+- `docs/STORE_SUBMISSION.md`: step-by-step EAS submission for both stores, form answers and review notes. `docs/DEPLOYMENT.md` §7: the Android Maps key also needs Play's app signing SHA-1.
+- Not verified here: an EAS build of either platform, and the TestFlight / Play internal install.
+
+### Provider location: "While using" only — 8 Dec 2026
+- `useProviderLocation`: going online asks only for foreground permission; the background explanation dialog and "Always" prompt are gone. The tracker starts with foreground permission, always shows the iOS location indicator, and is not restarted while the app is in the background (settings changes wait for the app to open, via an AppState listener).
+- Android: `ACCESS_BACKGROUND_LOCATION` removed from the manifest (`tools:node="remove"`) and `app.json`. iOS when-in-use text now mentions the locked phone; the "Always" string stays for App Store Connect's binary check.
+- Copy: "Turn on location sharing" button, consent screen and privacy page wording; SPEC §location, DECISIONS 17, DEVICE_TESTS, store guide (no background location declaration; foreground service video instead).
+- Needs a real-phone test before submission: go online with "While using", lock the phone for 2+ minutes during a job on both Android and iPhone, and confirm the customer keeps getting updates.
+
+### Pre-build check and test-app guide — 8 Dec 2026
+- Checks: typecheck and lint for every package, 182/182 API tests, admin `next build`, and `expo export` bundles for Android and iOS all pass. `expo-doctor`: 19/20; the remaining warning (native `android/` folder with app-config fields) is expected because `android/` is maintained by hand.
+- Expo packages brought to SDK 58's patch versions (`expo`, `expo-file-system`, `expo-location`, `expo-notifications`, `expo-task-manager`).
+- iOS launch screen: the top-level `splash` key is no longer read in SDK 58, so iPhones would have shown a blank launch screen. Now configured with the `expo-splash-screen` plugin (dark background, logo). It is excluded from Android autolinking because the hand-kept Android splash theme does not use it.
+- Introspected iOS Info.plist: `UIBackgroundModes` location (+ `fetch`, added by expo-task-manager), encryption exemption, both location strings, Maps key, `SplashScreen` storyboard.
+- `eas.json`: new `production-apk` profile (production settings as an installable APK). The HTTPS API check now covers every EAS build except `development`.
+- Live checks: `https://api.roadaid.ng/health` and `/ready` OK, the deployed API includes the bank-transfer commission routes; roadaid.ng still serves the old homepage until this change is deployed.
+- New `docs/BUILD_TEST_APPS.md`: building and installing preview / production APKs from scratch, plus the preview test checklist.

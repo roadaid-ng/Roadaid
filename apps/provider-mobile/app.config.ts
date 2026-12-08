@@ -16,8 +16,16 @@ function requireNativeMapKeys() {
   }
 }
 
+/** A store build pointed at the emulator fallback or a plain-http server would be rejected as broken. */
+function requireProductionApi() {
+  if (process.env.EAS_BUILD !== "true" || process.env.EAS_BUILD_PROFILE === "development") return;
+  const api = process.env.EXPO_PUBLIC_API_URL?.trim() ?? "";
+  if (!/^https:\/\/[^/]+/.test(api)) throw new Error("EXPO_PUBLIC_API_URL must be an https API address for preview and production builds (set it in the EAS environment of the build profile)");
+}
+
 export default ({ config }: ConfigContext): ExpoConfig => {
   requireNativeMapKeys();
+  requireProductionApi();
   const base = appJson.expo as ExpoConfig;
 
   return {
