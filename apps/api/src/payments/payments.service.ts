@@ -63,26 +63,8 @@ export class PaymentsService {
     const dueKobo = row?.due ?? 0n;
     const limitKobo = WalletService.commissionLimitKobo();
     if (payment) await this.notifications?.send(payment.customerId, { title: 'Payment recorded', body: `Your responder confirmed receiving ₦${Math.trunc(Number(payment.amountKobo) / 100).toLocaleString('en-NG')}. Open the request receipt or report a problem if this is incorrect.`, data: { type: 'DIRECT_PAYMENT_RECORDED', requestId, paymentId: payment.id }, priority: 'high' });
-    await this.notifications?.send(providerId, { title: dueKobo >= limitKobo ? 'Commission limit reached' : 'Cash commission recorded', body: dueKobo >= limitKobo ? 'Finish this job, then repay commission before you can receive another offer.' : 'Your cash commission balance has been updated. Repay it from Account & earnings.', data: { type: 'COMMISSION_REPAYMENT_DUE', dueKobo: dueKobo.toString(), limitKobo: limitKobo.toString() }, priority: 'high' });
+    await this.notifications?.send(providerId, { title: dueKobo >= limitKobo ? 'Commission limit reached' : 'Cash commission recorded', body: dueKobo >= limitKobo ? 'Finish this job, then transfer the commission you owe before you can receive another offer.' : 'Transfer it to RoadAid’s account using the details and reference in Earnings.', data: { type: 'COMMISSION_REPAYMENT_DUE', dueKobo: dueKobo.toString(), limitKobo: limitKobo.toString() }, priority: 'high' });
     return payment;
-  }
-
-  async initializeCommissionSettlement(providerId: string, requestId: string) {
-    const request = await this.prisma.serviceRequest.findFirst({ where: { id: requestId, providerId, paymentMode: 'CASH', paymentStatus: PaymentStatus.PAID }, include: { provider: true } });
-    if (!request) throw new NotFoundException({ code: 'CASH_COMMISSION_NOT_FOUND', message: 'Cash commission record not found' });
-    const debt = await this.prisma.ledgerEntry.findFirst({ where: { requestId, providerId, type: LedgerEntryType.PLATFORM_COMMISSION } });
-    const settled = await this.prisma.ledgerEntry.findFirst({ where: { requestId, providerId, type: LedgerEntryType.ADJUSTMENT, description: { startsWith: 'Cash commission settlement' } } });
-    if (!debt || settled) throw new BadRequestException({ code: 'COMMISSION_ALREADY_SETTLED', message: 'This cash commission has already been settled' });
-    const amountKobo = -debt.amountKobo;
-    const reference = `RA-COM-${randomUUID()}`;
-    const payment = await this.prisma.payment.create({ data: { requestId, customerId: providerId, gateway: PaymentGateway.PAYSTACK, reference, amountKobo, status: PaymentStatus.PENDING, idempotencyKey: reference, gatewayResponse: { purpose: 'CASH_COMMISSION_SETTLEMENT', providerId } } });
-    try {
-      const initialized = await this.gateway.initialize({ reference, amountKobo, email: request.provider?.email || `${request.provider?.phone.replace('+', '')}@pay.roadaid.ng`, requestId });
-      return { reference, authorizationUrl: initialized.authorizationUrl, amountKobo, requestId };
-    } catch (error) {
-      await this.prisma.payment.update({ where: { id: payment.id }, data: { status: PaymentStatus.FAILED } });
-      throw error;
-    }
   }
 
   async status(customerId: string, reference: string) {

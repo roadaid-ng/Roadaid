@@ -1,7 +1,7 @@
 import type { OnboardingStatus, Role, ServiceType } from "@roadaid/shared";
 import type { Session } from "../api/client";
 
-export type Wallet = { balanceKobo: number; cashCommissionDueKobo: number; cashCommissionLimitKobo: number; cashCommissionRemainingKobo: number; commissionBlocked: boolean; cashCommissions: Array<{ requestId: string; code: string; amountKobo: number }>; entries: Array<{ id: string; requestId?: string | null; type: string; amountKobo: number; description: string; createdAt: string }> };
+export type Wallet = { balanceKobo: number; cashCommissionDueKobo: number; cashCommissionLimitKobo: number; cashCommissionRemainingKobo: number; commissionBlocked: boolean; transferReference: string; settlementAccount: { bankName: string; accountNumber: string; accountName: string } | null; cashCommissions: Array<{ requestId: string; code: string; amountKobo: number }>; entries: Array<{ id: string; requestId?: string | null; type: string; amountKobo: number; description: string; createdAt: string }> };
 export type Payout = { id: string; amountKobo: number; status: string; requestedAt: string; paidReference?: string | null };
 export type ProviderJobHistory = { id: string; code: string; serviceType: string; status: string; pickupAddress: string; priceKobo: number; paymentMode?: string; cancelledBy?: string | null; completedAt?: string | null; providerRatingToCustomer?: number | null; beneficiaryName?: string | null; customer?: { fullName?: string | null } };
 export type InboxNotification = { id: string; title: string; body: string; readAt?: string | null; createdAt: string };

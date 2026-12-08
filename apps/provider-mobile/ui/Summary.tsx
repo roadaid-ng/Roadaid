@@ -3,13 +3,13 @@ import { StyleSheet, Text, View } from "react-native";
 import { colors } from "./theme";
 import { useUiTone } from "./tone";
 
-/** One label/value row, as used on quotes, receipts and account pages. */
+/** One label/value row, as used on quotes, receipts and account pages. The value can be long-pressed to copy. */
 export function Summary({ label, value }: { label: string; value: string }) {
   const provider = useUiTone() === "provider";
   return (
     <View style={[s.summary, provider && s.summaryProvider]}>
       <Text style={[mutedText.muted, s.summaryLabel]}>{label}</Text>
-      <Text style={s.summaryValue}>{value}</Text>
+      <Text selectable style={s.summaryValue}>{value}</Text>
     </View>
   );
 }

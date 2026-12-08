@@ -7,9 +7,21 @@ import { NotificationsService } from '../notifications/notifications.service';
 export class WalletService implements OnModuleInit, OnModuleDestroy {
   private reminderTimer?: NodeJS.Timeout;
   constructor(private readonly prisma: PrismaService, @Optional() private readonly notifications?: NotificationsService) {}
+  /** Outstanding cash commission at which offers pause. Default ₦15,000 (client, 8 Dec 2026). */
   static commissionLimitKobo() {
-    const raw = process.env.CASH_COMMISSION_LIMIT_KOBO ?? '5000000';
-    return /^\d+$/.test(raw) ? BigInt(raw) : 5_000_000n;
+    const raw = process.env.CASH_COMMISSION_LIMIT_KOBO ?? '1500000';
+    return /^\d+$/.test(raw) ? BigInt(raw) : 1_500_000n;
+  }
+  /** What a provider writes in the transfer narration, so Finance can tell whose money arrived. */
+  static transferReference(providerId: string) {
+    return `RA-${providerId.replace(/-/g, '').slice(0, 8).toUpperCase()}`;
+  }
+  /** RoadAid's account for commission transfers, from env; null until the client supplies it. */
+  static settlementAccount() {
+    const bankName = process.env.COMMISSION_BANK_NAME?.trim();
+    const accountNumber = process.env.COMMISSION_ACCOUNT_NUMBER?.trim();
+    const accountName = process.env.COMMISSION_ACCOUNT_NAME?.trim();
+    return bankName && accountNumber && accountName ? { bankName, accountNumber, accountName } : null;
   }
   onModuleInit() {
     if (process.env.NODE_ENV === 'test') return;
@@ -50,7 +62,88 @@ export class WalletService implements OnModuleInit, OnModuleDestroy {
     ]);
     const cashCommissionNet = commissionRows[0]?.amount ?? 0n;
     const policy = await this.commissionPolicy(providerId);
-    return { balanceKobo, cashCommissionDueKobo: cashCommissionNet < 0n ? -cashCommissionNet : 0n, cashCommissionLimitKobo: policy.limitKobo, cashCommissionRemainingKobo: policy.remainingKobo, commissionBlocked: policy.blocked, cashCommissions, entries };
+    return { balanceKobo, cashCommissionDueKobo: cashCommissionNet < 0n ? -cashCommissionNet : 0n, cashCommissionLimitKobo: policy.limitKobo, cashCommissionRemainingKobo: policy.remainingKobo, commissionBlocked: policy.blocked, cashCommissions, entries, transferReference: WalletService.transferReference(providerId), settlementAccount: WalletService.settlementAccount() };
+  }
+
+  /**
+   * Finance records one bank transfer for a provider's cash commission. It is split across the unpaid jobs,
+   * oldest first, as "Cash commission settlement" entries: the same entries the commission limit and the
+   * wallet already read, so offers resume as soon as the debt falls below the limit. More than is owed is
+   * refused; a part-payment leaves the rest owed on the newest job it reached.
+   */
+  async recordCommissionPayment(providerId: string, amountKobo: bigint, bankReference: string, adminId: string) {
+    const reference = bankReference.trim();
+    if (!reference || reference.length > 100) throw new BadRequestException({ code: 'BANK_REFERENCE_REQUIRED', message: 'Enter the bank transaction reference (up to 100 characters)' });
+    if (amountKobo <= 0n) throw new BadRequestException({ code: 'INVALID_AMOUNT', message: 'The amount must be more than zero' });
+    const before = await this.commissionPolicy(providerId);
+    const result = await this.prisma.$transaction(async (tx) => {
+      const [profile] = await tx.$queryRaw<Array<{ user_id: string }>>`SELECT user_id FROM provider_profiles WHERE user_id=${providerId}::uuid FOR UPDATE`;
+      if (!profile) throw new NotFoundException({ code: 'PROVIDER_NOT_FOUND', message: 'Provider not found' });
+      if (await tx.commissionPayment.findUnique({ where: { bankReference: reference } }))
+        throw new ConflictException({ code: 'BANK_REFERENCE_USED', message: 'This bank reference has already been recorded' });
+      const owed = await tx.$queryRaw<Array<{ requestId: string; code: string; amountKobo: bigint }>>`
+        SELECT le.request_id AS "requestId", sr.code, -SUM(le.amount_kobo)::bigint AS "amountKobo"
+        FROM ledger_entries le
+        JOIN service_requests sr ON sr.id=le.request_id
+        WHERE le.provider_id=${providerId}::uuid
+          AND (le.type='PLATFORM_COMMISSION' OR (le.type='ADJUSTMENT' AND le.description LIKE 'Cash commission settlement%'))
+        GROUP BY le.request_id, sr.code
+        HAVING SUM(le.amount_kobo) < 0
+        ORDER BY MIN(le.created_at) ASC`;
+      const dueKobo = owed.reduce((sum, row) => sum + row.amountKobo, 0n);
+      if (dueKobo === 0n) throw new BadRequestException({ code: 'NOTHING_OWED', message: 'This provider owes no cash commission' });
+      if (amountKobo > dueKobo)
+        throw new BadRequestException({ code: 'OVERPAYMENT', message: `That is more than the ${dueKobo} kobo owed. Record at most the amount owed and refund the difference.`, details: { dueKobo: dueKobo.toString(), extraKobo: (amountKobo - dueKobo).toString() } });
+      const payment = await tx.commissionPayment.create({ data: { providerId, amountKobo, bankReference: reference, recordedBy: adminId } });
+      let left = amountKobo;
+      const settled: Array<{ requestId: string; code: string; amountKobo: bigint }> = [];
+      for (const row of owed) {
+        if (left === 0n) break;
+        const part = left < row.amountKobo ? left : row.amountKobo;
+        await tx.ledgerEntry.create({ data: { type: LedgerEntryType.ADJUSTMENT, requestId: row.requestId, providerId, amountKobo: part, description: `Cash commission settlement for ${row.code} (bank transfer ${reference})`, createdBy: adminId } });
+        await tx.requestEvent.create({ data: { requestId: row.requestId, type: 'COMMISSION_SETTLED', actorType: 'ADMIN', actorId: adminId, payload: { method: 'BANK_TRANSFER', bankReference: reference, amountKobo: part.toString() } } });
+        settled.push({ requestId: row.requestId, code: row.code, amountKobo: part });
+        left -= part;
+      }
+      await tx.providerProfile.update({ where: { userId: providerId }, data: { walletBalanceKobo: { increment: amountKobo } } });
+      return { payment, settled, remainingDueKobo: dueKobo - amountKobo };
+    });
+    const after = await this.commissionPolicy(providerId);
+    await this.notifications?.send(providerId, {
+      title: 'Commission payment received',
+      body: after.dueKobo === 0n ? 'Thank you. You owe no cash commission now.' : before.blocked && !after.blocked ? 'Thank you. You can go online again.' : 'Thank you. Your balance has been updated.',
+      data: { type: 'COMMISSION_PAYMENT_RECORDED', amountKobo: amountKobo.toString(), dueKobo: after.dueKobo.toString() },
+    }).catch(() => undefined);
+    return { ...result, unblocked: before.blocked && !after.blocked };
+  }
+
+  /** Providers who owe cash commission, largest first, and the latest recorded transfers. */
+  async commissionOverview() {
+    const [owing, payments] = await Promise.all([
+      this.prisma.$queryRaw<Array<{ providerId: string; fullName: string | null; businessName: string | null; phone: string; dueKobo: bigint; jobs: bigint; oldestAt: Date }>>`
+        SELECT le.provider_id AS "providerId", u.full_name AS "fullName", pp.business_name AS "businessName", u.phone,
+               GREATEST(0, -SUM(le.amount_kobo))::bigint AS "dueKobo",
+               COUNT(DISTINCT le.request_id) FILTER (WHERE le.type='PLATFORM_COMMISSION')::bigint AS jobs,
+               MIN(le.created_at) AS "oldestAt"
+        FROM ledger_entries le
+        JOIN users u ON u.id=le.provider_id
+        LEFT JOIN provider_profiles pp ON pp.user_id=le.provider_id
+        WHERE le.provider_id IS NOT NULL AND (le.type='PLATFORM_COMMISSION' OR (le.type='ADJUSTMENT' AND le.description LIKE 'Cash commission settlement%'))
+        GROUP BY le.provider_id, u.full_name, pp.business_name, u.phone
+        HAVING SUM(le.amount_kobo) < 0
+        ORDER BY -SUM(le.amount_kobo) DESC`,
+      this.prisma.commissionPayment.findMany({ orderBy: { createdAt: 'desc' }, take: 30 }),
+    ]);
+    const limitKobo = WalletService.commissionLimitKobo();
+    const names = new Map((await this.prisma.user.findMany({ where: { id: { in: payments.map((p) => p.providerId) } }, select: { id: true, fullName: true, phone: true, providerProfile: { select: { businessName: true } } } })).map((u) => [u.id, u]));
+    return {
+      limitKobo,
+      owing: owing.map((row) => ({ ...row, jobs: Number(row.jobs), transferReference: WalletService.transferReference(row.providerId), blocked: row.dueKobo >= limitKobo })),
+      payments: payments.map((payment) => {
+        const user = names.get(payment.providerId);
+        return { ...payment, providerName: user?.providerProfile?.businessName || user?.fullName || user?.phone || 'Deleted account', transferReference: WalletService.transferReference(payment.providerId) };
+      }),
+    };
   }
   private async sendCommissionReminders() {
     if (!this.notifications) return;
@@ -62,7 +155,7 @@ export class WalletService implements OnModuleInit, OnModuleDestroy {
     for (const provider of providers) {
       const recent = await this.prisma.notification.count({ where: { userId: provider.providerId, data: { path: ['type'], equals: 'COMMISSION_REPAYMENT_DUE' }, createdAt: { gt: new Date(Date.now() - 24 * 60 * 60 * 1000) } } });
       if (recent) continue;
-      await this.notifications.send(provider.providerId, { title: provider.dueKobo >= limit ? 'Commission repayment required' : 'Cash commission reminder', body: provider.dueKobo >= limit ? 'You have reached your cash commission limit. Repay commission to go online again.' : 'You have unpaid cash commission. Open Account & earnings to review and repay it.', data: { type: 'COMMISSION_REPAYMENT_DUE', dueKobo: provider.dueKobo.toString(), limitKobo: limit.toString() }, priority: 'high' });
+      await this.notifications.send(provider.providerId, { title: provider.dueKobo >= limit ? 'Commission repayment required' : 'Cash commission reminder', body: provider.dueKobo >= limit ? 'You have reached your cash commission limit. Transfer the commission you owe to go online again.' : 'You have unpaid cash commission. Open Earnings for RoadAid’s bank details and your transfer reference.', data: { type: 'COMMISSION_REPAYMENT_DUE', dueKobo: provider.dueKobo.toString(), limitKobo: limit.toString() }, priority: 'high' });
     }
   }
   async earnings(providerId: string) {

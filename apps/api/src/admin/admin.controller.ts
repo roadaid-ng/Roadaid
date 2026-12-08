@@ -11,6 +11,7 @@ import {
   HttpCode,
   HttpStatus,
   Res,
+  ParseUUIDPipe,
 } from '@nestjs/common';
 import { Response } from 'express';
 import { AdminService } from './admin.service';
@@ -177,6 +178,18 @@ export class AdminController {
   @Post('payouts/:id/mark-paid')
   @AdminRoles(AdminRole.SUPER_ADMIN, AdminRole.FINANCE)
   markPayoutPaid(@Param('id') id: string, @Body('reference') reference: string, @CurrentUser() admin: AuthenticatedUser, @Req() req: any) { return this.adminService.markPayoutPaid(id, reference, admin.id, admin.adminRole || 'ADMIN', req.ip); }
+
+  @Get('commissions')
+  @AdminRoles(AdminRole.SUPER_ADMIN, AdminRole.FINANCE)
+  commissions() { return this.adminService.commissionOverview(); }
+
+  @Post('providers/:id/commission-payments')
+  @AdminRoles(AdminRole.SUPER_ADMIN, AdminRole.FINANCE)
+  recordCommissionPayment(@Param('id', ParseUUIDPipe) id: string, @Body() body: { amountKobo?: unknown; bankReference?: unknown }, @CurrentUser() admin: AuthenticatedUser, @Req() req: any) {
+    const amount = typeof body?.amountKobo === 'string' || typeof body?.amountKobo === 'number' ? String(body.amountKobo) : '';
+    if (!/^\d{1,15}$/.test(amount)) throw new BadRequestException({ code: 'INVALID_AMOUNT', message: 'Amount must be a whole number of kobo' });
+    return this.adminService.recordCommissionPayment(id, BigInt(amount), typeof body?.bankReference === 'string' ? body.bankReference : '', admin.id, admin.adminRole || 'ADMIN', req.ip);
+  }
 
   @Get('reports/:kind')
   @AdminRoles(AdminRole.SUPER_ADMIN, AdminRole.FINANCE)

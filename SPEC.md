@@ -140,7 +140,10 @@ ADMIN_BOOTSTRAP_EMAIL=
 ADMIN_BOOTSTRAP_PASSWORD=
 PAYMENT_MODE=ONLINE_AFTER_ACCEPT   # retained for reversible Paystack re-enablement
 CUSTOMER_ONLINE_PAYMENTS_ENABLED=false # customer pays provider directly by default
-CASH_COMMISSION_LIMIT_KOBO=5000000 # default ₦50,000; integer kobo only
+CASH_COMMISSION_LIMIT_KOBO=1500000 # default ₦15,000; integer kobo only
+COMMISSION_BANK_NAME=        # RoadAid account for provider commission transfers
+COMMISSION_ACCOUNT_NUMBER=
+COMMISSION_ACCOUNT_NAME=
 ```
 Mobile: `EXPO_PUBLIC_API_URL`, `EXPO_PUBLIC_GOOGLE_MAPS_ANDROID_KEY`, `EXPO_PUBLIC_GOOGLE_MAPS_IOS_KEY`.
 Admin: `NEXT_PUBLIC_API_URL`, `NEXT_PUBLIC_GOOGLE_MAPS_BROWSER_KEY`.
@@ -213,6 +216,8 @@ Defaults: FUEL 30s/15km/5; TOWING 45s/15km/5; LOCKOUT 30s/15km/5; shortlist 5; s
 **ledger_entries** — id, type, request_id (nullable), payment_id (nullable), provider_id (nullable), amount_kobo (signed; positive = credit to the named party), description, created_by (nullable), created_at. **Immutable.** Wallet balance = SUM for provider.
 
 **payout_requests** — id, provider_id, amount_kobo, status, bank_name, account_number, account_name, requested_at, reviewed_by, reviewed_at, paid_reference, note.
+
+**commission_payments** — id, provider_id, amount_kobo (> 0), bank_reference (unique), recorded_by, created_at. One row per provider bank transfer of cash commission recorded by Finance; its ledger effect is the `Cash commission settlement` adjustments.
 
 **provider_bank_accounts** — id, provider_id, bank_name, account_number, account_name.
 
@@ -397,8 +402,8 @@ Paystack code remains available, but customer online collection is disabled whil
 7. **Refunds:** admin-initiated only. Creates `REFUND` ledger entries (negative), `payments.status=REFUNDED`, and records the Paystack refund reference if issued via API; otherwise a manual note.
 8. Cancellation after payment: admin decides refund; the dashboard shows "Refund due" flag for paid + cancelled requests.
 9. **Cash option:** the customer chooses cash before submitting. After arrival, the provider confirms the exact locked amount was received before starting service. RoadAid records a MANUAL cash payment, a gross customer-payment entry, and a negative provider-scoped `PLATFORM_COMMISSION` entry equal to `floor(amount × commission_bps / 10000)`. No provider earning is credited because the provider already holds the gross cash.
-10. **Cash commission settlement:** the provider wallet shows outstanding cash commission per request and in total. The provider can pay an individual commission through Paystack. A verified settlement creates one positive provider-scoped `ADJUSTMENT` entry, reducing the debt exactly; webhook replay must not create a second settlement. Cash commission debt participates in the ledger-derived available balance and can offset online earnings before payout.
-11. **Cash commission debt ceiling:** providers may finish an already-active job, but cannot go online, receive an automatic offer or be manually presented as eligible when outstanding cash commission is at or above `CASH_COMMISSION_LIMIT_KOBO` (default 5,000,000 kobo / ₦50,000). The server enforces the limit; the client only explains it. Verified repayment immediately recalculates eligibility. Providers receive a high-priority notification when cash commission is added and a deduplicated reminder at most once per 24 hours while debt remains.
+10. **Cash commission settlement (bank transfer, client decision 8 Dec 2026; no payment gateway):** the provider wallet shows outstanding cash commission per request and in total, RoadAid's bank account (`COMMISSION_BANK_NAME`, `COMMISSION_ACCOUNT_NUMBER`, `COMMISSION_ACCOUNT_NAME`; a contact-support note while unset) and the provider's fixed transfer reference (`RA-` + first 8 hex digits of the provider id) for the narration. The provider may pay all of it in one transfer or part of it. Finance (SUPER_ADMIN or FINANCE) records each transfer once it is on RoadAid's bank statement, with its bank transaction reference: one `commission_payments` row (bank reference unique) and positive provider-scoped `ADJUSTMENT` entries described `Cash commission settlement for <code> (bank transfer <ref>)`, allocated to the oldest unpaid jobs first and splitting the last one on a part-payment. Recording more than is owed, zero, or a bank reference already recorded is refused; an overpayment is recorded at the amount owed and the difference refunded outside the app. Each recording is audited and notifies the provider. Cash commission debt participates in the ledger-derived available balance and can offset online earnings before payout.
+11. **Cash commission debt ceiling:** providers may finish an already-active job, but cannot go online, receive an automatic offer or be manually presented as eligible when outstanding cash commission is at or above `CASH_COMMISSION_LIMIT_KOBO` (default 1,500,000 kobo / ₦15,000). The server enforces the limit; the client only explains it. Verified repayment immediately recalculates eligibility. Providers receive a high-priority notification when cash commission is added and a deduplicated reminder at most once per 24 hours while debt remains.
 12. **Secure roadside handoff:** each request receives a cryptographically protected four-digit pickup PIN. Only the owning customer may retrieve the plaintext PIN. A provider must submit the correct PIN before moving an `EN_ROUTE` request to `ARRIVED`; provider, admin and realtime payloads must never expose the PIN verifier or encrypted value.
 13. **Persistent notification inbox:** customer and provider push messages are also stored in the in-app inbox. Inbox list and read operations are always scoped by the authenticated user, and push delivery remains best-effort rather than a source of dispatch truth.
 14. **Provider offer economics:** an offer shows the customer price, platform commission, provider net amount, payment mode, pickup distance and ETA before acceptance. Commission and net values are computed on the server with integer kobo arithmetic.
@@ -473,7 +478,7 @@ Paystack code remains available, but customer online collection is disabled whil
 - `POST /requests/:id/cancel` `{reason}`
 - `POST /requests/:id/rating` `{rating, review}`
 - `POST /requests/:id/dispute` `{reason}`
-- `POST /payments/initialize`, `POST /payments/cash/collect`, `POST /payments/commission/initialize`, `GET /payments/:reference/status`
+- `POST /payments/initialize`, `POST /payments/cash/collect`, `GET /payments/:reference/status`
 - `POST /devices` register push token
 
 ### Provider
@@ -504,6 +509,7 @@ Paystack code remains available, but customer online collection is disabled whil
 - `POST /admin/providers/:id/checks/:check` `{done}` (LOCATION|EQUIPMENT|PHONE). `approve` needs every check ticked, no document waiting for re-upload, an ID document and a submitted application; it approves the profile, its service and pending documents together and pushes the provider.
 - `GET /admin/customers`, `GET /admin/customers/:id`
 - `GET/PUT /admin/settings/pricing`, `/dispatch`, `/commission`, `/cancellation`
+- `GET /admin/commissions` (providers owing cash commission, recent transfers), `POST /admin/providers/:id/commission-payments {amountKobo, bankReference}` (SUPER_ADMIN, FINANCE)
 - `GET /admin/payments`, `GET /admin/payouts`, `POST /admin/payouts/:id/approve|reject|mark-paid`
 - `GET /admin/reports/requests|revenue|providers|payouts?from=&to=&format=json|csv`
 - `GET /admin/live` (snapshot for map: online providers with last location, active requests)

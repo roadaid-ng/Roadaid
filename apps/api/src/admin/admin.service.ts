@@ -424,6 +424,14 @@ export class AdminService {
     return result;
   }
 
+  commissionOverview() { return this.walletService.commissionOverview(); }
+
+  async recordCommissionPayment(providerId: string, amountKobo: bigint, bankReference: string, adminId: string, adminRole: string, ip?: string) {
+    const result = await this.walletService.recordCommissionPayment(providerId, amountKobo, bankReference, adminId);
+    await this.auditService.log({ actorId: adminId, actorRole: adminRole, action: 'COMMISSION_PAYMENT_RECORDED', entityType: 'COMMISSION_PAYMENT', entityId: result.payment.id, after: { providerId, amountKobo: amountKobo.toString(), bankReference: result.payment.bankReference, settled: result.settled.map((row) => ({ code: row.code, amountKobo: row.amountKobo.toString() })), remainingDueKobo: result.remainingDueKobo.toString() }, ip });
+    return result;
+  }
+
   async dashboard() {
     const lagosNow = new Date(Date.now() + 60 * 60_000);
     const start = new Date(Date.UTC(lagosNow.getUTCFullYear(), lagosNow.getUTCMonth(), lagosNow.getUTCDate()) - 60 * 60_000);

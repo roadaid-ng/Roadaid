@@ -484,12 +484,10 @@ function RoadAidApp({ onSessionRestored }: { onSessionRestored: () => void }) {
           notifications={account.providerNotifications}
           bank={account.bank} onBank={account.setBank}
           payoutNaira={account.payoutNaira} onPayoutNaira={account.setPayoutNaira}
-          pendingCommissionReference={account.pendingCommissionReference}
           busy={busy}
           error={error}
           onBack={() => { setError(""); setShowProviderAccount(false); }}
           onRefresh={async () => { await Promise.all([account.refreshAll(), request<Profile>("/provider/profile", {}, token).then(setProfile).catch(() => undefined)]); }}
-          onSettleCommission={(requestId) => void account.settleCommission(requestId)}
           onSaveBank={account.saveBank}
           onRequestPayout={account.requestPayout}
           onRateCustomer={(requestId, rating) => void account.rateCustomer(requestId, rating)}

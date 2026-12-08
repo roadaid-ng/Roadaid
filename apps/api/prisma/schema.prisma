@@ -525,6 +525,20 @@ model WebhookEvent {
   @@map("webhook_events")
 }
 
+/// A bank transfer from a provider for cash commission, recorded by Finance (no payment gateway).
+/// One transfer may cover several jobs: it is split oldest job first into settlement ledger entries.
+model CommissionPayment {
+  id            String   @id @default(uuid()) @db.Uuid
+  providerId    String   @map("provider_id") @db.Uuid
+  amountKobo    BigInt   @map("amount_kobo")
+  bankReference String   @unique @map("bank_reference") @db.VarChar(100)
+  recordedBy    String   @map("recorded_by") @db.Uuid
+  createdAt     DateTime @default(now()) @map("created_at") @db.Timestamptz
+
+  @@index([providerId, createdAt])
+  @@map("commission_payments")
+}
+
 model LedgerEntry {
   id          String          @id @default(uuid()) @db.Uuid
   type        LedgerEntryType

@@ -4,7 +4,7 @@ import { SafeAreaProvider, SafeAreaView } from "react-native-safe-area-context";
 import { ArrowLeft, ChevronRight, ExternalLink, FileText, LogOut, MessageCircle, Phone, ShieldCheck, User } from "lucide-react-native";
 import { PRIVACY_POLICY_URL, SUPPORT_PHONE_DISPLAY, SUPPORT_PHONE_E164, SUPPORT_WHATSAPP_URL } from "@roadaid/shared";
 import { showDialog } from "../Dialog";
-import { Button, Field, NewsOptIn, Notice } from "../ui";
+import { Button, Field, NewsOptIn, Notice, Summary } from "../ui";
 import { colors } from "../ui/theme";
 import { DOCUMENT_NAMES, isOnline, money, readable, SERVICE_NAMES } from "./helpers";
 import type { BankAccount, InboxNotification, Payout, Profile, ProviderJobHistory, Wallet } from "./types";
@@ -38,12 +38,10 @@ export function AccountPage(props: {
   notifications: InboxNotification[];
   bank: Bank; onBank: (value: Bank) => void;
   payoutNaira: string; onPayoutNaira: (value: string) => void;
-  pendingCommissionReference?: string;
   busy: boolean;
   error?: string;
   onBack: () => void;
   onRefresh: () => Promise<void>;
-  onSettleCommission: (requestId: string) => void;
   onSaveBank: () => Promise<boolean>;
   onRequestPayout: () => Promise<boolean>;
   onRateCustomer: (requestId: string, rating: number) => void;
@@ -105,7 +103,7 @@ export function AccountPage(props: {
   );
 }
 
-function EarningsTab({ profile, wallet, payouts, bank, onBank, payoutNaira, onPayoutNaira, pendingCommissionReference, busy, onSettleCommission, onSaveBank, onRequestPayout }: React.ComponentProps<typeof AccountPage>) {
+function EarningsTab({ profile, wallet, payouts, bank, onBank, payoutNaira, onPayoutNaira, busy, onSaveBank, onRequestPayout }: React.ComponentProps<typeof AccountPage>) {
   const [editingBank, setEditingBank] = useState(false);
   const [askingPayout, setAskingPayout] = useState(false);
   const [savedBank, setSavedBank] = useState<BankAccount | undefined>(profile.bankAccounts?.[0]);
@@ -156,14 +154,23 @@ function EarningsTab({ profile, wallet, payouts, bank, onBank, payoutNaira, onPa
         <View style={[s.card, wallet?.commissionBlocked && s.cardWarning]}>
           <View style={s.row}><Text style={s.strong}>Cash commission owed</Text><Text style={[s.strong, s.amount]}>{money(due)}</Text></View>
           <View style={s.meter} accessibilityLabel={`${usedPercent}% of your commission limit used`}><View style={[s.meterFill, { width: `${usedPercent}%` }, wallet?.commissionBlocked && s.meterBlocked]} /></View>
-          <Text style={s.muted}>{wallet?.commissionBlocked ? "Offers are paused until you pay enough commission." : `${money(wallet?.cashCommissionRemainingKobo ?? 0)} left before offers pause · limit ${money(limit)}`}</Text>
-          {pendingCommissionReference ? <Text style={[s.muted, s.gapTop]}>Confirming your Paystack payment. Do not pay it again.</Text> : null}
+          <Text style={s.muted}>{wallet?.commissionBlocked ? "Offers are paused. Transfer what you owe to go online again." : `${money(wallet?.cashCommissionRemainingKobo ?? 0)} left before offers pause · limit ${money(limit)}`}</Text>
+          <Text style={[s.section, s.sectionInCard]}>PAY BY BANK TRANSFER</Text>
+          {wallet?.settlementAccount ? (
+            <View style={s.transferBox}>
+              <Summary label="Bank" value={wallet.settlementAccount.bankName} />
+              <Summary label="Account number" value={wallet.settlementAccount.accountNumber} />
+              <Summary label="Account name" value={wallet.settlementAccount.accountName} />
+              <Summary label="Narration / reference" value={wallet.transferReference} />
+            </View>
+          ) : (
+            <Text style={s.muted}>RoadAid’s bank details will appear here. Until then, contact support on WhatsApp for where to pay.</Text>
+          )}
+          <Text style={[s.muted, s.gapTop]}>Transfer {money(due)} in one go, or part of it. Put {wallet?.transferReference ?? "your reference"} in the narration so Finance knows it is from you. Your balance updates once Finance confirms the money has arrived, usually within one working day.</Text>
           {wallet?.cashCommissions.map((commission) => (
             <View key={commission.requestId} style={[s.row, s.divided]}>
               <View style={s.flex}><Text style={s.strong} numberOfLines={1}>{commission.code}</Text><Text style={s.muted}>Cash job</Text></View>
-              <Pressable accessibilityRole="button" accessibilityLabel={`Pay ${money(commission.amountKobo)} commission for ${commission.code}`} disabled={busy || Boolean(pendingCommissionReference)} onPress={() => onSettleCommission(commission.requestId)} style={[s.pill, (busy || pendingCommissionReference) && s.dim]}>
-                <Text style={s.pillText}>Pay {money(commission.amountKobo)}</Text>
-              </Pressable>
+              <Text style={s.amount}>{money(commission.amountKobo)}</Text>
             </View>
           ))}
         </View>
@@ -359,6 +366,8 @@ const s = StyleSheet.create({
   good: { color: colors.green, fontSize: 13, fontWeight: "700" },
   warn: { color: colors.danger, fontSize: 13, fontWeight: "700" },
   gapTop: { marginTop: 8 },
+  sectionInCard: { marginTop: 16, marginLeft: 0 },
+  transferBox: { borderTopWidth: 1, borderTopColor: colors.line },
   meter: { height: 8, borderRadius: 4, backgroundColor: colors.chip, overflow: "hidden", marginTop: 10, marginBottom: 8 },
   meterFill: { height: "100%", backgroundColor: colors.amber },
   meterBlocked: { backgroundColor: colors.danger },

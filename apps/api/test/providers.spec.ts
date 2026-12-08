@@ -65,7 +65,7 @@ describe('ProvidersService & Availability Invariants (Phase 1)', () => {
       emitRequestEta: jest.fn(),
       emitProviderUpdated: jest.fn(),
     };
-    wallet = { commissionPolicy: jest.fn().mockResolvedValue({ dueKobo: 0n, limitKobo: 5_000_000n, remainingKobo: 5_000_000n, blocked: false }) };
+    wallet = { commissionPolicy: jest.fn().mockResolvedValue({ dueKobo: 0n, limitKobo: 1_500_000n, remainingKobo: 1_500_000n, blocked: false }) };
 
     const module: TestingModule = await Test.createTestingModule({
       providers: [
@@ -176,7 +176,7 @@ describe('ProvidersService & Availability Invariants (Phase 1)', () => {
         location: { receivedAt: new Date() },
         currentRequestId: null,
       });
-      wallet.commissionPolicy.mockResolvedValue({ dueKobo: 5_000_000n, limitKobo: 5_000_000n, remainingKobo: 0n, blocked: true });
+      wallet.commissionPolicy.mockResolvedValue({ dueKobo: 1_500_000n, limitKobo: 1_500_000n, remainingKobo: 0n, blocked: true });
       await expect(service.setAvailability('prov-1', ProviderAvailability.ONLINE)).rejects.toMatchObject({ response: expect.objectContaining({ code: 'CASH_COMMISSION_LIMIT_REACHED' }) });
       expect(prisma.providerProfile.update).not.toHaveBeenCalled();
     });
