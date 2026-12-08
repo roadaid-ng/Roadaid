@@ -12,9 +12,9 @@ import { ConsentScreen, hasAcceptedConsent } from "./ConsentScreen";
 import CustomerExperience from "./CustomerExperience";
 import { DialogHost, showDialog } from "./Dialog";
 import { LaunchIntro } from "./LaunchIntro";
-import { JobHistoryPanel, NotificationsPanel } from "./provider/AccountPanels";
+import { AccountPage } from "./provider/AccountPage";
+import { confirmSignOut } from "./customer/helpers";
 import { OtpStep, PhoneStep, PinCreateStep, PinStep } from "./provider/AuthSteps";
-import { EarningsPanel } from "./provider/EarningsPanel";
 import { DocumentsStep, ProfileStep, ReviewStep, ServicesStep } from "./provider/OnboardingSteps";
 import { PageShell, VerificationProgress } from "./provider/PageShell";
 import { ProviderCommandCenter } from "./provider/ProviderCommandCenter";
@@ -469,11 +469,42 @@ function RoadAidApp({ onSessionRestored }: { onSessionRestored: () => void }) {
     );
   }
 
+  if (token && mode === "PROVIDER" && step === "status" && profile?.onboardingStatus === OnboardingStatus.APPROVED && showProviderAccount) {
+    return (
+      <UiToneContext.Provider value="provider">
+        <AccountPage
+          profile={profile}
+          wallet={wallet}
+          payouts={account.payouts}
+          jobs={account.providerJobs}
+          notifications={account.providerNotifications}
+          bank={account.bank} onBank={account.setBank}
+          payoutNaira={account.payoutNaira} onPayoutNaira={account.setPayoutNaira}
+          pendingCommissionReference={account.pendingCommissionReference}
+          busy={busy}
+          error={error}
+          onBack={() => { setError(""); setShowProviderAccount(false); }}
+          onRefresh={async () => { await Promise.all([account.refreshAll(), request<Profile>("/provider/profile", {}, token).then(setProfile).catch(() => undefined)]); }}
+          onSettleCommission={(requestId) => void account.settleCommission(requestId)}
+          onSaveBank={account.saveBank}
+          onRequestPayout={account.requestPayout}
+          onRateCustomer={(requestId, rating) => void account.rateCustomer(requestId, rating)}
+          onReadAll={() => void account.markAllNotificationsRead()}
+          onRead={(item) => void account.readNotification(item)}
+          onUpload={(docType) => void upload(docType)}
+          onCustomerMode={() => { setShowProviderAccount(false); setMode("CUSTOMER"); }}
+          onSignOut={() => confirmSignOut(() => void signOut())}
+          onDeleteAccount={deleteAccount}
+        />
+      </UiToneContext.Provider>
+    );
+  }
+
   return (
     <UiToneContext.Provider value="provider">
       <PageShell>
         {token && role === Role.PROVIDER ? (
-          <><Link label="Switch to Customer mode" onPress={() => setMode("CUSTOMER")} />{showProviderAccount ? <Link label="Back to job center" onPress={() => setShowProviderAccount(false)} /> : null}<Link label="Sign out" onPress={() => void signOut()} /><Link label="Privacy policy" onPress={() => void Linking.openURL(PRIVACY_POLICY_URL)} /><Link label="Delete my account" onPress={deleteAccount} /></>
+          <><Link label="Switch to Customer mode" onPress={() => setMode("CUSTOMER")} /><Link label="Sign out" onPress={() => void signOut()} /><Link label="Privacy policy" onPress={() => void Linking.openURL(PRIVACY_POLICY_URL)} /><Link label="Delete my account" onPress={deleteAccount} /></>
         ) : null}
         <VerificationProgress step={step} />
         {error ? (
@@ -490,32 +521,7 @@ function RoadAidApp({ onSessionRestored }: { onSessionRestored: () => void }) {
         {step === "status" && (
           <StatusScreen
             profile={profile}
-            account={showProviderAccount ? <>
-              <NotificationsPanel notifications={account.providerNotifications} onReadAll={() => void account.markAllNotificationsRead()} onRead={(item) => void account.readNotification(item)} />
-              <JobHistoryPanel jobs={account.providerJobs} onRateCustomer={(requestId, rating) => void account.rateCustomer(requestId, rating)} />
-            </> : null}
-            earnings={
-              <EarningsPanel
-                wallet={wallet}
-                payouts={account.payouts}
-                bank={account.bank} onBank={account.setBank}
-                payoutNaira={account.payoutNaira} onPayoutNaira={account.setPayoutNaira}
-                pendingCommissionReference={account.pendingCommissionReference}
-                busy={busy}
-                onSettleCommission={(requestId) => void account.settleCommission(requestId)}
-                onSaveBank={() => void account.saveBank()}
-                onRequestPayout={() => void account.requestPayout()}
-              />
-            }
-            trackingState={location.trackingState}
-            job={jobs.job}
-            offers={jobs.offers}
             busy={busy}
-            onLocationSettings={() => void Linking.openSettings()}
-            onProgress={(status) => void jobs.progressJob(status)}
-            onCancelJob={() => void jobs.cancelJob()}
-            onGoOnline={() => void location.goOnline()}
-            onRespond={(id, accept) => void jobs.respondToOffer(id, accept)}
             onRefresh={() => { if (token) void load(token); }}
             onUpload={(docType) => void upload(docType)}
           />

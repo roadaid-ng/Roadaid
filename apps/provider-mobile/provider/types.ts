@@ -30,7 +30,9 @@ export type Profile = {
   rejectionReason?: string | null;
   services: Service[];
   documents: Document[];
+  bankAccounts?: BankAccount[];
 };
+export type BankAccount = { bankName: string; accountNumber: string; accountName: string; updatedAt?: string };
 export type ProfileForm = { businessName: string; address: string; vehicleMake: string; vehicleModel: string; vehiclePlate: string };
 export type AuthSession = Session & { isNewUser: boolean; deviceKey?: string; user: { role: Role; hasPin?: boolean } };
 export type AccountIntent = "CUSTOMER" | "PROVIDER";

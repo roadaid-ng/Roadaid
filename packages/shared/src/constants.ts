@@ -6,6 +6,10 @@ export const APP_TIMEZONE = 'Africa/Lagos';
 /** Public pages the app links to and the store listings point at (served by apps/admin-web). */
 export const PRIVACY_POLICY_URL = 'https://roadaid.ng/privacy';
 export const ACCOUNT_DELETION_URL = 'https://roadaid.ng/delete-account';
+/** RoadAid support line (client, 8 Dec 2026): WhatsApp chat and phone calls. 0813 888 8271. */
+export const SUPPORT_PHONE_E164 = '+2348138888271';
+export const SUPPORT_PHONE_DISPLAY = '0813 888 8271';
+export const SUPPORT_WHATSAPP_URL = 'https://wa.me/2348138888271';
 
 // Default Pricing in Kobo (NGN minor units: 100 kobo = ₦1)
 export const DEFAULT_PRICING = {

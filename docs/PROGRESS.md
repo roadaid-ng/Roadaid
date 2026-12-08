@@ -1154,3 +1154,18 @@ Two phones over USB (Metro via `adb reverse`), hosted test API `roadaid-test-api
   - sign-out after restart;
   - the merged Android manifest. These need a new build.
 
+
+### Provider account page redesign and support contact — 8 Dec 2026
+- **Support:** customer Help and the provider Account tab have "Chat on WhatsApp" (`wa.me/2348138888271`) and "Call 0813 888 8271" (SPEC §12.1; constants in `packages/shared`).
+- **Provider account page** (`provider/AccountPage.tsx`) replaces the long status page for approved providers:
+  - a fixed dark header with a back arrow to the job center, business name, service, approval and online state;
+  - four tabs:
+    - **Earnings:** balance card with today's total and an inline payout request; a commission meter with one "Pay" row per cash job; the last 6 ledger and payout entries; the saved bank account as one row with "Change".
+    - **Jobs:** compact history with tap-to-rate stars.
+    - **Inbox:** unread dots and a count on the tab.
+    - **Account:** services and documents (re-upload in place), WhatsApp and call, customer mode, privacy policy, sign out and delete.
+  - Pull to refresh.
+  - Going online, offers and the tracking card were removed from this page; the job center already has them.
+- `StatusScreen` now only covers providers under review, rejected or suspended. `EarningsPanel.tsx` and `AccountPanels.tsx` were removed.
+- **Fix:** `Summary` rows no longer squeeze the value into one character per line when the label is long. The label wraps and the value keeps its width.
+- Verification: mobile typecheck and lint PASS. Not yet seen on a device.
