@@ -9,7 +9,7 @@ Version 1.0 · 9 Nov 2026 · Companion to "RoadAid Platform — Product Scope, D
 ## 0. Agent operating rules (read first)
 
 1. **Scope is frozen.** Build only what this spec describes. If something is ambiguous, pick the default stated here, record it in `docs/DECISIONS.md`, and continue. Do not ask the human unless a blocker is marked `[BLOCKER]`.
-2. **Out of scope (never build):** restaurant/food delivery, extra services beyond fuel/towing/lockout, automated bank payouts, surge pricing, promos/referrals, in-app chat or calling, multi-city config, multi-job-per-provider, simultaneous offers to several providers, showing nearby providers on the customer map before a request, web versions of the customer/provider apps, ML dispatch.
+2. **Out of scope (never build):** restaurant/food delivery, extra services beyond fuel/towing/lockout, automated bank payouts, surge pricing, promos/referrals (opt-in push newsletters from Operations are allowed, §13), in-app chat or calling, multi-city config, multi-job-per-provider, simultaneous offers to several providers, showing nearby providers on the customer map before a request, web versions of the customer/provider apps, ML dispatch.
 3. **Vertical slices.** Each feature must work end to end (DB → API → real-time → app/admin UI) before the next one starts.
 4. **Tests are part of "done".** Dispatch, concurrency, payments and authorization MUST have automated tests. A feature without its listed tests is not complete.
 5. **Money is integers.** All amounts are stored in **kobo** (integer). Never use floating point for money. Currency is NGN.
@@ -565,7 +565,12 @@ The public RoadAid website introduces the Abuja roadside-assistance service with
 ## 13. Notifications
 - `NotificationsService.send(userId, {title, body, data, channel, priority})` writes a `notifications` row, emits socket event, and sends FCM push to all of the user's device tokens. Remove tokens on `UNREGISTERED` responses.
 - Provider offers use FCM **data message with high priority** plus a notification, so the device wakes.
-- Customer SMS only for OTP. No marketing messages.
+- Customer SMS only for OTP. No marketing SMS.
+- **Push newsletters (client, 8 Dec 2026):** Operations (SUPER_ADMIN, OPERATIONS) sends a title (≤65) and message (≤240) to CUSTOMERS, PROVIDERS or EVERYONE from Admin → Newsletter (`GET /admin/newsletters/overview`, `GET /admin/newsletters`, `POST /admin/newsletters`, audited).
+  - Recipients are only active users who turned on "RoadAid news and offers": `users.marketing_opt_in`, off by default, with its consent time. They set it in the app via `GET/PUT /notifications/preferences` (customer Help, provider Account tab). Apple guideline 4.5.4 and NDPA require this opt-in.
+  - At most one newsletter per 7 days (`409 NEWSLETTER_TOO_SOON`), guarded by an advisory lock.
+  - Each recipient gets an inbox row and an Expo push on the Android channel `news` (normal importance), never the `offers` channel. Pushes go out in batches of 100 after the response; the newsletter moves SENDING → SENT or FAILED.
+  - Account deletion clears the opt-in.
 
 ---
 

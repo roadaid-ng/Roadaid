@@ -1169,3 +1169,14 @@ Two phones over USB (Metro via `adb reverse`), hosted test API `roadaid-test-api
 - `StatusScreen` now only covers providers under review, rejected or suspended. `EarningsPanel.tsx` and `AccountPanels.tsx` were removed.
 - **Fix:** `Summary` rows no longer squeeze the value into one character per line when the label is long. The label wraps and the value keeps its width.
 - Verification: mobile typecheck and lint PASS. Not yet seen on a device.
+
+### Push newsletters, privacy approval and history clean-up — 8 Dec 2026
+- **Newsletters (SPEC §13):** migration `20261209090000_newsletters` adds `users.marketing_opt_in` / `marketing_opt_in_at` and the `newsletters` table.
+  - `NewslettersService`: opt-in audience counts, one send per 7 days under an advisory lock, delivery in batches (inbox rows plus Expo push on the `news` channel), status SENDING → SENT/FAILED. `NotificationsService.pushMany` sends 100 messages per Expo request.
+  - Admin → Newsletter: audience cards with opted-in counts, title and message with limits, a lock-screen preview, confirmation with the reach, and the send history.
+  - App: a "RoadAid news and offers" switch (off by default) in customer Help and the provider Account tab. The Android `news` channel has normal importance.
+  - Account deletion clears the opt-in.
+- **Privacy policy:** approved by the client. It now also describes the opt-in news pushes.
+- **Git history:** the committed EAS keystore (`apps/provider-mobile/@leroicodes__roadaid-provider.jks`) and the provider ID uploads (`apps/api/uploads/`) were removed from every commit on the local branches with `git filter-branch`. `.gitignore` now blocks `*.jks`, `*.keystore` (except the public debug keystore), `*.p8`, `*.p12` and `apps/api/uploads/`. The remote still holds the old history until it is force-pushed, and the keystore must be treated as exposed (see HANDOVER).
+- Verification: see the test run in this change. Not yet run against Postgres: the migration and the advisory-lock SQL.
+

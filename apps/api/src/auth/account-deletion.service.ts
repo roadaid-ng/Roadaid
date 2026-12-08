@@ -76,7 +76,7 @@ export class AccountDeletionService {
       }
       await tx.user.update({
         where: { id: userId },
-        data: { status: UserStatus.DELETED, phone: placeholderPhone, email: null, fullName: null, avatarUrl: null, pinHash: null, pinSetAt: null, pinFailedAttempts: 0 },
+        data: { status: UserStatus.DELETED, phone: placeholderPhone, email: null, fullName: null, avatarUrl: null, pinHash: null, pinSetAt: null, pinFailedAttempts: 0, marketingOptIn: false, marketingOptInAt: null },
       });
     });
 

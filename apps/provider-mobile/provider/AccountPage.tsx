@@ -4,7 +4,7 @@ import { SafeAreaProvider, SafeAreaView } from "react-native-safe-area-context";
 import { ArrowLeft, ChevronRight, ExternalLink, FileText, LogOut, MessageCircle, Phone, ShieldCheck, User } from "lucide-react-native";
 import { PRIVACY_POLICY_URL, SUPPORT_PHONE_DISPLAY, SUPPORT_PHONE_E164, SUPPORT_WHATSAPP_URL } from "@roadaid/shared";
 import { showDialog } from "../Dialog";
-import { Button, Field, Notice } from "../ui";
+import { Button, Field, NewsOptIn, Notice } from "../ui";
 import { colors } from "../ui/theme";
 import { DOCUMENT_NAMES, isOnline, money, readable, SERVICE_NAMES } from "./helpers";
 import type { BankAccount, InboxNotification, Payout, Profile, ProviderJobHistory, Wallet } from "./types";
@@ -292,6 +292,9 @@ function AccountTab({ profile, onUpload, onCustomerMode, onSignOut, onDeleteAcco
         <MenuRow icon={<MessageCircle color={colors.ink} size={18} />} label="Chat on WhatsApp" onPress={() => void openOrExplain(SUPPORT_WHATSAPP_URL, `WhatsApp could not be opened. Message us on ${SUPPORT_PHONE_DISPLAY}.`)} />
         <MenuRow divided icon={<Phone color={colors.ink} size={18} />} label={`Call ${SUPPORT_PHONE_DISPLAY}`} onPress={() => void openOrExplain(`tel:${SUPPORT_PHONE_E164}`, `Calls are not available on this device. Our number is ${SUPPORT_PHONE_DISPLAY}.`)} />
       </View>
+
+      <Text style={s.section}>NOTIFICATIONS</Text>
+      <View style={s.list}><NewsOptIn /></View>
 
       <Text style={s.section}>APP</Text>
       <View style={s.list}>

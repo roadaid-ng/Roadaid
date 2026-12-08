@@ -17,3 +17,12 @@ coverage/
 # apps/provider-mobile/google-services.json
 /.impeccable
 .customer-otp.png
+
+# Signing keys and credentials: kept in EAS / the client's secret store, never in git
+*.jks
+*.keystore
+!apps/provider-mobile/android/app/debug.keystore
+*.p8
+*.p12
+# Local document storage (STORAGE_DRIVER=local): real provider uploads, never committed
+apps/api/uploads/

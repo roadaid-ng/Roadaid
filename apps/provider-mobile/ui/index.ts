@@ -4,6 +4,7 @@ export { Field } from "./Field";
 export { Link } from "./Link";
 export { Notice, noticeStyles } from "./Notice";
 export { SecondaryButton } from "./SecondaryButton";
+export { NewsOptIn } from "./NewsOptIn";
 export { Summary, mutedText } from "./Summary";
 export { BOTTOM_INSET, colors } from "./theme";
 export { UiToneContext, useUiTone } from "./tone";

@@ -16,6 +16,7 @@ import { Response } from 'express';
 import { AdminService } from './admin.service';
 import { ProviderReviewService } from './provider-review.service';
 import { AccountDeletionService } from '../auth/account-deletion.service';
+import { NewslettersService } from '../notifications/newsletters.service';
 import { AuditService } from '../audit/audit.service';
 import { JwtAuthGuard } from '../common/guards/jwt-auth.guard';
 import { RolesGuard } from '../common/guards/roles.guard';
@@ -33,6 +34,8 @@ import {
   PricingRuleDto,
   dispatchSettingsSchema,
   DispatchSettingsDto,
+  newsletterSchema,
+  NewsletterDto,
 } from '@roadaid/shared';
 import { ZodValidationPipe } from '../common/pipes/zod-validation.pipe';
 
@@ -45,7 +48,23 @@ export class AdminController {
     private readonly auditService: AuditService,
     private readonly review: ProviderReviewService,
     private readonly accountDeletion: AccountDeletionService,
+    private readonly newsletters: NewslettersService,
   ) {}
+
+  /** Opted-in audience sizes and when the next newsletter may go out. */
+  @Get('newsletters/overview')
+  @AdminRoles(AdminRole.SUPER_ADMIN, AdminRole.OPERATIONS)
+  newsletterOverview() { return this.newsletters.overview(); }
+
+  @Get('newsletters')
+  @AdminRoles(AdminRole.SUPER_ADMIN, AdminRole.OPERATIONS)
+  listNewsletters() { return this.newsletters.list(); }
+
+  @Post('newsletters')
+  @AdminRoles(AdminRole.SUPER_ADMIN, AdminRole.OPERATIONS)
+  sendNewsletter(@Body(new ZodValidationPipe(newsletterSchema)) dto: NewsletterDto, @CurrentUser() admin: AuthenticatedUser, @Req() req: any) {
+    return this.newsletters.send(dto, { id: admin.id, role: admin.adminRole || 'ADMIN', ip: req.ip });
+  }
 
   /** Deletes a customer or provider account on their request (privacy email); same erasure as in the app. */
   @Post('users/:id/delete-account')

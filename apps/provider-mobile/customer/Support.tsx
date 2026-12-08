@@ -1,7 +1,7 @@
 import React from "react";
 import { Linking } from "react-native";
 import { PRIVACY_POLICY_URL, SUPPORT_PHONE_DISPLAY, SUPPORT_PHONE_E164, SUPPORT_WHATSAPP_URL } from "@roadaid/shared";
-import { Button, Field, Link, SecondaryButton } from "../ui";
+import { Button, Field, Link, NewsOptIn, SecondaryButton } from "../ui";
 import { showDialog } from "../Dialog";
 import { Section } from "./Section";
 
@@ -25,6 +25,7 @@ export function Support({ support, onChange, busy, onSend, onDeleteAccount }: { 
       <Field label="Subject" value={support.subject} onChangeText={(subject) => onChange({ ...support, subject })} maxLength={160} />
       <Field label="What happened?" value={support.message} onChangeText={(message) => onChange({ ...support, message })} multiline maxLength={3000} />
       <Button label="Send to Operations" busy={busy} disabled={!support.subject.trim() || support.message.trim().length < 10} onPress={onSend} />
+      <NewsOptIn />
       <Link label="Privacy policy" onPress={() => void Linking.openURL(PRIVACY_POLICY_URL)} />
       <Link label="Delete my account" onPress={onDeleteAccount} />
     </Section>

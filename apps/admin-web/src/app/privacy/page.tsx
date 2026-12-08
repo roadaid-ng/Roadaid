@@ -25,8 +25,9 @@ export default function PrivacyPolicy() {
         <li>To find a nearby provider, share the provider&apos;s live location and arrival time with the customer, and let both sides call each other during an active job. Phone numbers are shown only while the job is active.</li>
         <li>To verify providers, take payments, calculate commission and pay provider earnings.</li>
         <li>To handle support cases, disputes and fraud, and to meet legal and tax obligations.</li>
+        <li>If you turn on &ldquo;RoadAid news and offers&rdquo; in the app, to send you occasional RoadAid updates by notification, at most once a week. It is off unless you turn it on, and you can turn it off at any time.</li>
       </ul>
-      <p>We do not sell your data or use it for advertising.</p>
+      <p>We do not sell your data or share it with advertisers.</p>
 
       <h2>Who we share it with</h2>
       <ul>

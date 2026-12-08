@@ -4,6 +4,7 @@ import { label } from "./labels";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { PricingEditor, type CommissionSetting, type PriceRule, type PricingSave } from "./PricingEditor";
 import { ProviderReview, type ReviewCheck, type ReviewProvider } from "./ProviderReview";
+import { Newsletters } from "./Newsletters";
 import { AdminUsers, type AdminUser } from "./AdminUsers";
 import Image from "next/image";
 import { Check, X, ReceiptText, SlidersHorizontal, Activity, Banknote, Download, MapPin, MessageSquareText, LayoutDashboard, UserRoundCheck, Search, Settings2, ScrollText, Users, LogOut, KeyRound } from "lucide-react";
@@ -50,7 +51,7 @@ type SupportCase = { id: string; requestId?: string | null; subject: string; mes
 type Customer = { id: string; phone: string; email?: string | null; fullName?: string | null; status: string; createdAt: string; _count: { serviceRequests: number; customerVehicles: number } };
 type AuditLog = { id: string; actorRole: string; action: string; entityType: string; entityId: string; createdAt: string };
 type AdminNotification = { id: string; title: string; body: string; readAt?: string | null; createdAt: string; user: { fullName?: string | null; phone: string; role: string } };
-type AdminView = "overview" | "requests" | "providers" | "customers" | "finance" | "support" | "settings" | "audit" | "admins";
+type AdminView = "overview" | "requests" | "providers" | "customers" | "finance" | "support" | "newsletter" | "settings" | "audit" | "admins";
 
 function sessionFromToken(token: string): { role: AdminRole; expiresAt: number; userId?: string } | undefined {
   try {
@@ -287,6 +288,8 @@ export default function AdminHomePage() {
       await load();
     });
   }
+  // Stable per token, so the newsletter screen loads once instead of on every dashboard render.
+  const newsletterApi = useCallback(<T,>(path: string, options?: RequestInit) => call<T>(path, token, options), [token]);
   /** Saves one review check without reloading the dashboard or locking the page; the caller shows the tick at once. */
   async function toggleCheck(providerId: string, check: ReviewCheck, done: boolean) {
     try {
@@ -438,6 +441,7 @@ export default function AdminHomePage() {
     { id: "customers", label: "Customers", icon: <Users size={18} />, roles: ["SUPER_ADMIN", "OPERATIONS"] },
     { id: "finance", label: "Finance", icon: <Banknote size={18} />, badge: payouts.filter((item) => item.status === "REQUESTED").length, roles: ["SUPER_ADMIN", "FINANCE"] },
     { id: "support", label: "Support", icon: <MessageSquareText size={18} />, badge: supportCases.filter((item) => item.status === "OPEN").length, roles: ["SUPER_ADMIN", "OPERATIONS"] },
+    { id: "newsletter", label: "Newsletter", icon: <MessageSquareText size={18} />, roles: ["SUPER_ADMIN", "OPERATIONS"] },
     { id: "settings", label: "Configuration", icon: <Settings2 size={18} />, roles: ["SUPER_ADMIN", "OPERATIONS"] },
     { id: "audit", label: "Audit log", icon: <ScrollText size={18} />, roles: ["SUPER_ADMIN", "OPERATIONS"] },
     { id: "admins", label: "Admin users", icon: <KeyRound size={18} />, roles: ["SUPER_ADMIN"] },
@@ -663,6 +667,7 @@ export default function AdminHomePage() {
             <div className="divide-y divide-[#E3E5E1] max-h-[520px] overflow-y-auto">{supportCases.length ? supportCases.map((item) => <div key={item.id} className="p-5"><div className="flex items-start justify-between gap-4"><div><p className="font-black">{item.subject}</p><p className="text-sm text-slate-600 mt-1">{item.user.fullName || item.user.phone} · {label(item.user.role)}</p><p className="text-sm mt-3 whitespace-pre-wrap">{item.message}</p><p className="text-xs text-slate-500 mt-2">{new Date(item.createdAt).toLocaleString("en-NG", { timeZone: "Africa/Lagos" })}{item.requestId ? ` · Request ${item.requestId}` : ""}</p></div><Status value={item.status} /></div><div className="flex flex-wrap gap-2 mt-4">{item.status === "OPEN" ? <Action label="Start review" onClick={() => void mutate(`/admin/support-cases/${item.id}/status`, { status: "IN_PROGRESS" })} /> : null}{item.status !== "RESOLVED" ? <Action label="Resolve" onClick={() => void mutate(`/admin/support-cases/${item.id}/status`, { status: "RESOLVED" })} /> : null}</div></div>) : <EmptyMessage title="No support cases" body="New customer and provider help requests will appear here." />}</div>
           </section>
         )}
+        {activeView === "newsletter" && adminRole !== "FINANCE" && <Newsletters api={newsletterApi} />}
         {activeView === "admins" && adminRole === "SUPER_ADMIN" && <AdminUsers users={adminUsers} currentUserId={sessionFromToken(token)?.userId} busy={busy} onPost={mutate} />}
         {activeView === "finance" && adminRole !== "OPERATIONS" && (
           <section className="mt-8 grid xl:grid-cols-2 gap-6">

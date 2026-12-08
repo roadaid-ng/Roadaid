@@ -142,6 +142,9 @@ model User {
   pinHash      String?    @map("pin_hash") @db.VarChar(255)
   pinSetAt     DateTime?  @map("pin_set_at") @db.Timestamptz
   pinFailedAttempts Int   @default(0) @map("pin_failed_attempts")
+  /// Opted in to RoadAid news and offers by push (off by default; consent time kept as proof).
+  marketingOptIn   Boolean   @default(false) @map("marketing_opt_in")
+  marketingOptInAt DateTime? @map("marketing_opt_in_at") @db.Timestamptz
   createdAt    DateTime   @default(now()) @map("created_at") @db.Timestamptz
   updatedAt    DateTime   @updatedAt @map("updated_at") @db.Timestamptz
 
@@ -573,6 +576,28 @@ model ProviderBankAccount {
 
   @@unique([providerId, accountNumber])
   @@map("provider_bank_accounts")
+}
+
+enum NewsletterAudience {
+  CUSTOMERS
+  PROVIDERS
+  EVERYONE
+}
+
+/// A news push sent by Operations to opted-in users. Each recipient also gets it in their in-app inbox.
+model Newsletter {
+  id             String             @id @default(uuid()) @db.Uuid
+  title          String             @db.VarChar(65)
+  body           String             @db.VarChar(240)
+  audience       NewsletterAudience
+  status         String             @default("SENDING") @db.VarChar(20) // SENDING | SENT | FAILED
+  recipientCount Int                @default(0) @map("recipient_count")
+  sentBy         String             @map("sent_by") @db.Uuid
+  createdAt      DateTime           @default(now()) @map("created_at") @db.Timestamptz
+  completedAt    DateTime?          @map("completed_at") @db.Timestamptz
+
+  @@index([createdAt])
+  @@map("newsletters")
 }
 
 model Notification {

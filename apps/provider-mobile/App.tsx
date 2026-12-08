@@ -110,7 +110,11 @@ function RoadAidApp({ onSessionRestored }: { onSessionRestored: () => void }) {
   useEffect(() => {
     if (!token || !role || !EAS_PROJECT_ID) return;
     const register = async () => {
-      if (Platform.OS === "android") await Notifications.setNotificationChannelAsync("offers", { name: "RoadAid offers", importance: Notifications.AndroidImportance.MAX, vibrationPattern: [0, 300, 150, 300] });
+      if (Platform.OS === "android") {
+        await Notifications.setNotificationChannelAsync("offers", { name: "RoadAid offers", importance: Notifications.AndroidImportance.MAX, vibrationPattern: [0, 300, 150, 300] });
+        // Newsletters use their own quiet channel, so muting news never mutes job offers.
+        await Notifications.setNotificationChannelAsync("news", { name: "RoadAid news and offers", importance: Notifications.AndroidImportance.DEFAULT });
+      }
       const permission = await Notifications.requestPermissionsAsync();
       if (!permission.granted) return;
       const push = await Notifications.getExpoPushTokenAsync({ projectId: EAS_PROJECT_ID });

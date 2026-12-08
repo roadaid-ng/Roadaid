@@ -211,3 +211,16 @@ export type InitializePaymentDto = z.infer<typeof initializePaymentSchema>;
 export type PayoutRequestDto = z.infer<typeof payoutRequestSchema>;
 export type BankAccountDto = z.infer<typeof bankAccountSchema>;
 export type DeviceTokenDto = z.infer<typeof deviceTokenSchema>;
+
+/** Opt in or out of RoadAid news and offers by push. */
+export const notificationPreferencesSchema = z.object({ marketing: z.boolean() }).strict();
+export type NotificationPreferencesDto = z.infer<typeof notificationPreferencesSchema>;
+
+export const NEWSLETTER_AUDIENCES = ['CUSTOMERS', 'PROVIDERS', 'EVERYONE'] as const;
+/** A push newsletter from Operations: short enough to read on a lock screen. */
+export const newsletterSchema = z.object({
+  title: z.string().trim().min(3).max(65),
+  body: z.string().trim().min(10).max(240),
+  audience: z.enum(NEWSLETTER_AUDIENCES),
+}).strict();
+export type NewsletterDto = z.infer<typeof newsletterSchema>;

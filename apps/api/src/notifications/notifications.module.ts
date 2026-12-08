@@ -1,5 +1,6 @@
 import { Module } from '@nestjs/common';
 import { NotificationsService } from './notifications.service';
 import { NotificationsController } from './notifications.controller';
-@Module({ controllers: [NotificationsController], providers: [NotificationsService], exports: [NotificationsService] })
+import { NewslettersService } from './newsletters.service';
+@Module({ controllers: [NotificationsController], providers: [NotificationsService, NewslettersService], exports: [NotificationsService, NewslettersService] })
 export class NotificationsModule {}
