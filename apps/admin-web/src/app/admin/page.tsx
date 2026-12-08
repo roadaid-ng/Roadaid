@@ -3,7 +3,7 @@ import { label } from "./labels";
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { PricingEditor, type CommissionSetting, type PriceRule, type PricingSave } from "./PricingEditor";
-import { ProviderReview, type ReviewProvider } from "./ProviderReview";
+import { ProviderReview, type ReviewCheck, type ReviewProvider } from "./ProviderReview";
 import { AdminUsers, type AdminUser } from "./AdminUsers";
 import Image from "next/image";
 import { Check, X, ReceiptText, SlidersHorizontal, Activity, Banknote, Download, MapPin, MessageSquareText, LayoutDashboard, UserRoundCheck, Search, Settings2, ScrollText, Users, LogOut, KeyRound } from "lucide-react";
@@ -287,6 +287,16 @@ export default function AdminHomePage() {
       await load();
     });
   }
+  /** Saves one review check without reloading the dashboard or locking the page; the caller shows the tick at once. */
+  async function toggleCheck(providerId: string, check: ReviewCheck, done: boolean) {
+    try {
+      const result = await call<{ reviewChecks: Provider["reviewChecks"] }>(`/admin/providers/${providerId}/checks/${check}`, token, { method: "POST", body: JSON.stringify({ done }) });
+      setSelected((current) => (current?.userId === providerId ? { ...current, reviewChecks: result.reviewChecks } : current));
+      setProviders((current) => current.map((provider) => (provider.userId === providerId ? { ...provider, reviewChecks: result.reviewChecks } : provider)));
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : "That check could not be saved. Try again.");
+    }
+  }
   async function savePricing(rule: PriceRule, change: PricingSave) {
     if (change.rule) await call(`/admin/pricing/${rule.serviceType}`, token, { method: "POST", body: JSON.stringify(change.rule) });
     if (change.commissionBps !== undefined) await call(`/admin/commission-settings/${rule.serviceType}`, token, { method: "POST", body: JSON.stringify({ commissionBps: change.commissionBps }) });
@@ -548,7 +558,7 @@ export default function AdminHomePage() {
             <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight">Providers</h1>
             <p className="text-slate-600 mt-1">Check documents, base location and gear, then approve or reject in one step.</p>
           </div>
-          <ProviderReview providers={providers} selected={selected} busy={busy} onOpen={(id) => void act(() => openProvider(id))} onPost={mutate} />
+          <ProviderReview providers={providers} selected={selected} busy={busy} onOpen={(id) => void act(() => openProvider(id))} onPost={mutate} onToggleCheck={toggleCheck} canDeleteAccounts={adminRole === "SUPER_ADMIN"} />
         </>}
         <div className="grid xl:grid-cols-2 gap-6 mt-8">
           {activeView === "settings" && <section className="bg-[#FFFFFF] border border-[#DADDD8] rounded-2xl overflow-hidden xl:col-span-2">
@@ -645,7 +655,7 @@ export default function AdminHomePage() {
           </section>}
         </div>
         </>}
-        {activeView === "customers" && adminRole !== "FINANCE" && <section className="bg-[#FFFFFF] border border-[#DADDD8] rounded-2xl overflow-hidden"><div className="p-5 border-b border-[#DADDD8]"><h2 className="text-2xl font-black">Customers</h2><p className="text-sm text-slate-500 mt-1">Account activity, saved vehicles and request volume.</p></div><div className="overflow-x-auto"><table className="w-full text-sm"><thead className="bg-[#EEF0EC] text-left text-slate-600"><tr><th className="p-4">Customer</th><th className="p-4">Phone</th><th className="p-4">Requests</th><th className="p-4">Vehicles</th><th className="p-4">Status</th><th className="p-4">Joined</th></tr></thead><tbody className="divide-y divide-[#E3E5E1]">{customers.map((customer) => <tr key={customer.id}><td className="p-4 font-black">{customer.fullName || "Unnamed customer"}</td><td className="p-4 tabular-nums">{customer.phone}</td><td className="p-4 tabular-nums">{customer._count.serviceRequests}</td><td className="p-4 tabular-nums">{customer._count.customerVehicles}</td><td className="p-4"><Status value={customer.status} /></td><td className="p-4 text-slate-500">{new Date(customer.createdAt).toLocaleDateString("en-NG")}</td></tr>)}</tbody></table></div>{!customers.length ? <EmptyMessage title="No customer accounts" body="Customer registrations will appear here." /> : null}</section>}
+        {activeView === "customers" && adminRole !== "FINANCE" && <section className="bg-[#FFFFFF] border border-[#DADDD8] rounded-2xl overflow-hidden"><div className="p-5 border-b border-[#DADDD8]"><h2 className="text-2xl font-black">Customers</h2><p className="text-sm text-slate-500 mt-1">Account activity, saved vehicles and request volume.</p></div><div className="overflow-x-auto"><table className="w-full text-sm"><thead className="bg-[#EEF0EC] text-left text-slate-600"><tr><th className="p-4">Customer</th><th className="p-4">Phone</th><th className="p-4">Requests</th><th className="p-4">Vehicles</th><th className="p-4">Status</th><th className="p-4">Joined</th>{adminRole === "SUPER_ADMIN" ? <th className="p-4"><span className="sr-only">Actions</span></th> : null}</tr></thead><tbody className="divide-y divide-[#E3E5E1]">{customers.map((customer) => <tr key={customer.id}><td className="p-4 font-black">{customer.fullName || "Unnamed customer"}</td><td className="p-4 tabular-nums">{customer.phone}</td><td className="p-4 tabular-nums">{customer._count.serviceRequests}</td><td className="p-4 tabular-nums">{customer._count.customerVehicles}</td><td className="p-4"><Status value={customer.status} /></td><td className="p-4 text-slate-500">{new Date(customer.createdAt).toLocaleDateString("en-NG")}</td>{adminRole === "SUPER_ADMIN" ? <td className="p-4">{customer.status !== "DELETED" ? <Action label="Delete account" onClick={() => { if (window.confirm(`Delete the account for ${customer.phone}? Their name, phone number, vehicles and notifications are erased; request and payment records stay without their details. This cannot be undone.`)) void mutate(`/admin/users/${customer.id}/delete-account`); }} /> : null}</td> : null}</tr>)}</tbody></table></div>{!customers.length ? <EmptyMessage title="No customer accounts" body="Customer registrations will appear here." /> : null}</section>}
         {activeView === "audit" && adminRole !== "FINANCE" && <div className="space-y-6"><section className="bg-[#FFFFFF] border border-[#DADDD8] rounded-2xl overflow-hidden"><div className="p-5 border-b border-[#DADDD8]"><h2 className="text-2xl font-black">Audit log</h2><p className="text-sm text-slate-500 mt-1">Immutable accountability for administrative changes.</p></div><div className="divide-y divide-[#E3E5E1]">{auditLogs.map((entry) => <div key={entry.id} className="p-5 flex flex-col md:flex-row md:items-center justify-between gap-3"><div><p className="font-black">{entry.action.replaceAll("_", " ")}</p><p className="text-sm text-slate-500 mt-1">{entry.actorRole} · {entry.entityType} · {entry.entityId}</p></div><time className="text-sm text-slate-500 tabular-nums">{new Date(entry.createdAt).toLocaleString("en-NG", { timeZone: "Africa/Lagos" })}</time></div>)}{!auditLogs.length ? <EmptyMessage title="No administrative changes" body="Audited actions will appear here." /> : null}</div></section><section className="bg-[#FFFFFF] border border-[#DADDD8] rounded-2xl overflow-hidden"><div className="p-5 border-b border-[#DADDD8]"><h2 className="text-2xl font-black">Notification history</h2><p className="text-sm text-slate-500 mt-1">Operational messages stored for customer and provider inboxes.</p></div><div className="divide-y divide-[#E3E5E1] max-h-[540px] overflow-y-auto">{notificationHistory.map((item) => <div key={item.id} className="p-5 flex items-start justify-between gap-4"><div><p className="font-black">{item.title}</p><p className="text-sm mt-1">{item.body}</p><p className="text-xs text-slate-500 mt-2">{item.user.fullName || item.user.phone} · {label(item.user.role)}</p></div><div className="text-right shrink-0"><Status value={item.readAt ? "READ" : "UNREAD"} /><p className="text-xs text-slate-500 mt-2">{new Date(item.createdAt).toLocaleString("en-NG")}</p></div></div>)}</div></section></div>}
         {activeView === "support" && adminRole !== "FINANCE" && (
           <section className="mt-8 bg-[#FFFFFF] border border-[#DADDD8] rounded-2xl overflow-hidden">

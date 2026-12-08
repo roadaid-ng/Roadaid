@@ -1,8 +1,9 @@
 import { useEffect, useState } from "react";
-import { AppState } from "react-native";
+import { AppState, Platform } from "react-native";
 import * as Location from "expo-location";
 import { OnboardingStatus } from "@roadaid/shared";
 import { request } from "../api/client";
+import { showDialog } from "../Dialog";
 import { flushLocationBuffer, LOCATION_TASK } from "./locationTask";
 import type { Act, AppMode, Job, MapPoint, Profile, TrackingState } from "./types";
 
@@ -10,6 +11,20 @@ import type { Act, AppMode, Job, MapPoint, Profile, TrackingState } from "./type
  * Background location tracking, the foreground heartbeat and on-screen position for a provider,
  * plus going online and offline.
  */
+/** Resolves true when the provider chooses to continue to the system's location prompt. */
+function explainBackgroundLocation() {
+  return new Promise<boolean>((resolve) => {
+    showDialog(
+      "RoadAid uses your location in the background",
+      "While you are online, RoadAid collects your location to send you nearby roadside requests and to show the customer where you are during a job, even when the app is closed or not in use. It stops when you go offline. On the next screen, choose " + (Platform.OS === "ios" ? "“Allow While Using App”, then “Change to Always Allow” when asked." : "“Allow all the time”."),
+      [
+        { text: "Not now", style: "cancel", onPress: () => resolve(false) },
+        { text: "Continue", onPress: () => resolve(true) },
+      ],
+    );
+  });
+}
+
 export function useProviderLocation({ token, mode, profile, job, act, load }: {
   token?: string;
   mode: AppMode;
@@ -99,6 +114,9 @@ export function useProviderLocation({ token, mode, profile, job, act, load }: {
       const permission = await Location.requestForegroundPermissionsAsync();
       if (!permission.granted)
         throw new Error("Location permission is required to receive jobs.");
+      // Google Play's prominent disclosure: explain background location in the app before the system prompt.
+      if (!(await Location.getBackgroundPermissionsAsync()).granted && !(await explainBackgroundLocation()))
+        throw new Error("You stay offline. RoadAid needs your location while you are online to send you jobs.");
       const background = await Location.requestBackgroundPermissionsAsync();
       if (!background.granted) throw new Error("Choose ‘Allow all the time’ in location settings so customers can track active jobs when your phone is locked.");
       const point = await Location.getCurrentPositionAsync({

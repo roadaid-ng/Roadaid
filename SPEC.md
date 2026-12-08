@@ -120,6 +120,7 @@ JWT_ACCESS_TTL=15m
 JWT_REFRESH_TTL=30d
 OTP_TTL_SECONDS=600
 OTP_DEV_FIXED_CODE=123456          # honoured ONLY when NODE_ENV != production
+STORE_REVIEW_LOGINS=               # App Store / Play reviewer numbers "+234...:<6-digit code>,..."; no SMS sent for these, works in production
 SMS_PROVIDER=console               # console | termii
 TERMII_API_KEY=
 TERMII_SENDER_ID=                  # approved sender ID, 3-11 chars
@@ -449,6 +450,7 @@ Paystack code remains available, but customer online collection is disabled whil
 - Customer ↔ provider contact: provider sees the customer's phone only while the request is active (ASSIGNED→IN_PROGRESS); customer sees provider phone likewise. After completion the API stops returning it.
 - Audit logging for all admin mutations. Data retention: location history 30 days; configurable.
 - Compliance note for `docs/HANDOVER.md`: NDPA (Nigeria Data Protection Act) considerations — consent screen for location and data collection, privacy policy link, data deletion request path (admin tool: anonymise user).
+- **Store submission (added 8 Dec 2026, required by Apple 5.1.1(v), Google Play account deletion policy and NDPA):** customers and providers delete their own account in the app (`POST /auth/account/delete`). It erases name, phone, PIN, sessions, devices, vehicles and notifications, plus provider documents (files too), bank accounts and location history; completed requests, payments, ledger and support cases stay as records with contact details removed. Refused with `409 ACCOUNT_HAS_ACTIVE_REQUEST` while a request is in progress or a provider holds an offer or job. A SUPER_ADMIN can do the same on a user's emailed request (`POST /admin/users/:id/delete-account`). The public site serves `/privacy` and `/delete-account`. The first launch shows the consent screen (§12); before the background-location prompt the provider app explains the background use in its own dialog (Google Play prominent disclosure). Reviewers sign in with `STORE_REVIEW_LOGINS` numbers.
 
 ---
 
@@ -456,6 +458,7 @@ Paystack code remains available, but customer online collection is disabled whil
 
 ### Auth
 - `POST /auth/otp/request`, `POST /auth/otp/verify`, `POST /auth/refresh`, `POST /auth/logout`, `POST /auth/profile`
+- `POST /auth/account/delete` (signed in; customer or provider deletes their own account, see §10)
 - `POST /auth/pin` `{pin}` (signed in) · `POST /auth/pin/login` `{phone, pin, deviceKey}` (errors `INVALID_PIN` with `attemptsLeft`, `PIN_LOCKED`, `PIN_LOGIN_UNAVAILABLE` → use an SMS code)
 - `POST /admin/auth/login`
 
@@ -490,6 +493,7 @@ Paystack code remains available, but customer online collection is disabled whil
 - `POST /devices`
 
 ### Admin (all audited)
+- `POST /admin/users/:id/delete-account` (SUPER_ADMIN; account deletion on request, same erasure as the app)
 - `GET /admin/dashboard` (KPIs: requests today, active jobs, avg time-to-accept, completion rate, online providers, escalated count, revenue today)
 - `GET /admin/requests?status=&service=&from=&to=&q=` `GET /admin/requests/:id` (with events timeline, offers, payments)
 - `POST /admin/requests/:id/redispatch`, `/assign` `{providerId}`, `/cancel`, `/mark-paid`, `/refund`

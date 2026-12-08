@@ -19,8 +19,11 @@
           "location",
           "remote-notification"
         ],
-        "NSLocationWhenInUseUsageDescription": "RoadAid uses your location to assign nearby roadside requests while you are online.",
-        "NSLocationAlwaysAndWhenInUseUsageDescription": "RoadAid tracks your location in the background during active jobs to provide real-time updates and accurate ETA to the customer."
+        "NSLocationWhenInUseUsageDescription": "RoadAid uses your location to set your pickup point when you request help and, for providers, to send you nearby requests while you are online.",
+        "NSLocationAlwaysAndWhenInUseUsageDescription": "While you are online as a provider, RoadAid uses your location in the background to send you nearby requests and show the customer your live position and arrival time during a job. It stops when you go offline."
+      },
+      "config": {
+        "usesNonExemptEncryption": false
       }
     },
     "android": {
@@ -37,6 +40,13 @@
         "ACCESS_BACKGROUND_LOCATION",
         "FOREGROUND_SERVICE",
         "FOREGROUND_SERVICE_LOCATION"
+      ],
+      "blockedPermissions": [
+        "android.permission.RECORD_AUDIO",
+        "android.permission.SYSTEM_ALERT_WINDOW",
+        "android.permission.READ_EXTERNAL_STORAGE",
+        "android.permission.WRITE_EXTERNAL_STORAGE",
+        "android.permission.CAMERA"
       ]
     },
     "plugins": [

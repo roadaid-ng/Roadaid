@@ -5,6 +5,7 @@ import { Check, ExternalLink, FileText, MapPin, Search, Truck } from "lucide-rea
 
 export type ReviewCheck = "LOCATION" | "EQUIPMENT" | "PHONE";
 type CheckRecord = { by: string; byName?: string | null; at: string };
+export type ToggleCheck = (providerId: string, check: ReviewCheck, done: boolean) => Promise<void>;
 export type ReviewDocument = { id: string; docType: string; status: string; note?: string | null; mimeType?: string; signedUrl?: string; createdAt?: string };
 export type ReviewService = { id: string; serviceType: string; status: string; rejectionReason?: string | null; details?: Record<string, unknown> | null };
 export type ReviewProvider = {
@@ -61,12 +62,16 @@ export function ProviderReview({
   busy,
   onOpen,
   onPost,
+  onToggleCheck,
+  canDeleteAccounts = false,
 }: {
   providers: ReviewProvider[];
   selected?: ReviewProvider;
   busy: boolean;
   onOpen: (id: string) => void;
   onPost: (path: string, body?: object) => Promise<void>;
+  onToggleCheck: ToggleCheck;
+  canDeleteAccounts?: boolean;
 }) {
   const [filter, setFilter] = useState<Filter>("WAITING");
   const [query, setQuery] = useState("");
@@ -112,7 +117,7 @@ export function ProviderReview({
         </div>
       </section>
       <section className="flex-[999_1_560px] min-w-0">
-        {selected ? <ProviderFile key={selected.userId} provider={selected} busy={busy} onPost={onPost} /> : (
+        {selected ? <ProviderFile key={selected.userId} provider={selected} busy={busy} onPost={onPost} onToggleCheck={onToggleCheck} canDeleteAccounts={canDeleteAccounts} /> : (
           <div className="bg-white border border-[#DADDD8] rounded-2xl p-10 text-center">
             <p className="font-bold text-lg">Pick an application</p>
             <p className="text-slate-600 mt-1">Check the documents, the base location and the gear, then make one decision.</p>
@@ -123,19 +128,37 @@ export function ProviderReview({
   );
 }
 
-function ProviderFile({ provider, busy, onPost }: { provider: ReviewProvider; busy: boolean; onPost: (path: string, body?: object) => Promise<void> }) {
+function ProviderFile({ provider, busy, onPost, onToggleCheck, canDeleteAccounts }: { provider: ReviewProvider; busy: boolean; onPost: (path: string, body?: object) => Promise<void>; onToggleCheck: ToggleCheck; canDeleteAccounts: boolean }) {
   const [asking, setAsking] = useState<string>();
   const [reason, setReason] = useState("");
   const [decision, setDecision] = useState<"reject" | "suspend">();
   const [decisionReason, setDecisionReason] = useState("");
   const checks = provider.reviewChecks ?? {};
+  // Each tick shows at once and saves on its own; other boxes stay usable while it saves.
+  const [saving, setSaving] = useState<Partial<Record<ReviewCheck, boolean>>>({});
+  const isDone = (check: ReviewCheck) => saving[check] ?? Boolean(checks[check]);
+  const anySaving = Object.keys(saving).length > 0;
+  async function toggle(check: ReviewCheck) {
+    if (saving[check] !== undefined) return;
+    const done = !checks[check];
+    setSaving((current) => ({ ...current, [check]: done }));
+    try {
+      await onToggleCheck(provider.userId, check, done);
+    } finally {
+      setSaving((current) => {
+        const next = { ...current };
+        delete next[check];
+        return next;
+      });
+    }
+  }
   const documents = provider.documents ?? [];
   const waitingDocs = documents.filter((doc) => doc.status === "REJECTED");
   const hasId = documents.some((doc) => doc.docType === "NATIONAL_ID" || doc.docType === "DRIVERS_LICENCE");
   const documentsOk = hasId && !waitingDocs.length;
-  const manualDone = CHECKS.every((check) => checks[check.id]);
+  const manualDone = CHECKS.every((check) => isDone(check.id));
   const submitted = provider.onboardingStatus === "SUBMITTED";
-  const canApprove = submitted && documentsOk && manualDone && !busy;
+  const canApprove = submitted && documentsOk && manualDone && !busy && !anySaving;
   const service = provider.services[0];
   const id = provider.userId;
 
@@ -236,13 +259,14 @@ function ProviderFile({ provider, busy, onPost }: { provider: ReviewProvider; bu
               <CheckRow done={documentsOk} label="Documents are clear and valid" note={!hasId ? "No ID document uploaded" : waitingDocs.length ? `${waitingDocs.length} new upload${waitingDocs.length > 1 ? "s" : ""} requested` : "Use “Ask for new upload” if one is wrong"} />
               {CHECKS.map((check) => {
                 const record = checks[check.id];
+                const pending = saving[check.id] !== undefined;
                 return (
                   <CheckRow
                     key={check.id}
-                    done={Boolean(record)}
+                    done={isDone(check.id)}
                     label={check.label}
-                    note={record ? `${record.byName ?? "An admin"} · ${when(record.at)}` : check.hint}
-                    onToggle={busy ? undefined : () => void onPost(`/admin/providers/${id}/checks/${check.id}`, { done: !record })}
+                    note={pending ? "Saving…" : record ? `${record.byName ?? "An admin"} · ${when(record.at)}` : check.hint}
+                    onToggle={() => void toggle(check.id)}
                   />
                 );
               })}
@@ -281,6 +305,9 @@ function ProviderFile({ provider, busy, onPost }: { provider: ReviewProvider; bu
                 <button type="button" onClick={() => setDecision(undefined)} className="h-11 px-4 rounded-xl font-bold hover:bg-black/5">Cancel</button>
               </div>
             </form>
+          ) : null}
+          {canDeleteAccounts ? (
+            <button disabled={busy} onClick={() => { if (window.confirm(`Delete ${name(provider)}'s account on their request? Their name, phone number, documents, bank details and location history are erased; job and payment records stay without their details. This cannot be undone.`)) void onPost(`/admin/users/${id}/delete-account`); }} className="mt-4 w-full min-h-10 text-sm font-bold text-red-800 underline underline-offset-2 disabled:opacity-50">Delete account on request</button>
           ) : null}
         </aside>
       </div>

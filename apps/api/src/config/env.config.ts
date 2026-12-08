@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { parseStoreReviewLogins } from '../auth/store-review-logins';
 
 export const envSchema = z.object({
   NODE_ENV: z.enum(['development', 'production', 'test']).default('development'),
@@ -14,6 +15,7 @@ export const envSchema = z.object({
   JWT_REFRESH_TTL: z.string().default('30d'),
   OTP_TTL_SECONDS: z.coerce.number().default(600),
   OTP_DEV_FIXED_CODE: z.string().optional(),
+  STORE_REVIEW_LOGINS: z.string().optional(),
   SMS_PROVIDER: z.enum(['console', 'termii']).default('console'),
   TERMII_API_KEY: z.string().optional(),
   TERMII_SENDER_ID: z.string().min(3).max(11, 'TERMII_SENDER_ID must be 3-11 characters (Termii rule)').default('RoadAid'),
@@ -37,6 +39,11 @@ export const envSchema = z.object({
   PAYMENT_MODE: z.enum(['ONLINE_AFTER_ACCEPT', 'ONLINE_ON_COMPLETION']).default('ONLINE_AFTER_ACCEPT'),
   CUSTOMER_ONLINE_PAYMENTS_ENABLED: z.enum(['true', 'false']).default('false').transform((value) => value === 'true'),
 }).superRefine((env, ctx) => {
+  try {
+    parseStoreReviewLogins(env.STORE_REVIEW_LOGINS);
+  } catch (error) {
+    ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['STORE_REVIEW_LOGINS'], message: (error as Error).message });
+  }
   if (env.NODE_ENV !== 'production') return;
 
   const required = (key: keyof typeof env, message: string) => {

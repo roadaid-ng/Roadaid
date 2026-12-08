@@ -9,9 +9,10 @@ import { RequestStateModule } from '../requests/request-state.module';
 import { PaymentsModule } from '../payments/payments.module';
 import { WalletModule } from '../wallet/wallet.module';
 import { NotificationsModule } from '../notifications/notifications.module';
+import { AuthModule } from '../auth/auth.module';
 
 @Module({
-  imports: [DispatchModule, RequestStateModule, PaymentsModule, WalletModule, NotificationsModule],
+  imports: [DispatchModule, RequestStateModule, PaymentsModule, WalletModule, NotificationsModule, AuthModule],
   controllers: [AdminController, AdminUsersController],
   providers: [AdminService, ProviderReviewService, AdminUsersService],
   exports: [AdminService],

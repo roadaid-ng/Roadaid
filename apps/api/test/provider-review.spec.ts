@@ -13,6 +13,7 @@ function setup(profile: Record<string, unknown> | null) {
     providerService: { updateMany: jest.fn().mockReturnValue('services-update') },
     user: { findUnique: jest.fn().mockResolvedValue({ fullName: 'Ada Admin' }) },
     $transaction: jest.fn().mockResolvedValue([]),
+    $queryRaw: jest.fn().mockResolvedValue([{ review_checks: {} }]),
   };
   const audit = { log: jest.fn() };
   const notifications = { send: jest.fn() };
@@ -77,8 +78,25 @@ describe('Provider review: one decision', () => {
   it('rejects unknown checks and records who ticked a check', async () => {
     const { service, prisma } = setup(submitted({ reviewChecks: {} }));
     await expect(service.setCheck('prov-1', 'VIBES', true, admin)).rejects.toBeInstanceOf(BadRequestException);
-    await service.setCheck('prov-1', 'EQUIPMENT', true, admin);
-    expect(prisma.providerProfile.update).toHaveBeenCalledWith({ where: { userId: 'prov-1' }, data: { reviewChecks: { EQUIPMENT: expect.objectContaining({ by: 'admin-1', byName: 'Ada Admin' }) } } });
+    prisma.$queryRaw.mockResolvedValueOnce([{ review_checks: { LOCATION: allChecks.LOCATION, EQUIPMENT: { by: 'admin-1', byName: 'Ada Admin', at: 'now' } } }]);
+    const result = await service.setCheck('prov-1', 'EQUIPMENT', true, admin);
+    // One key is written in the database (never the whole object), and the saved checks come back.
+    expect(prisma.providerProfile.update).not.toHaveBeenCalled();
+    const [, key, record] = prisma.$queryRaw.mock.calls[0];
+    expect(key).toBe('EQUIPMENT');
+    expect(JSON.parse(record)).toMatchObject({ by: 'admin-1', byName: 'Ada Admin' });
+    expect(result.reviewChecks).toMatchObject({ LOCATION: expect.anything(), EQUIPMENT: expect.objectContaining({ by: 'admin-1' }) });
+  });
+
+  it('clears one check without touching the others', async () => {
+    const { service, prisma, audit } = setup(submitted());
+    prisma.$queryRaw.mockResolvedValueOnce([{ review_checks: { LOCATION: allChecks.LOCATION, PHONE: allChecks.PHONE } }]);
+    const result = await service.setCheck('prov-1', 'EQUIPMENT', false, admin);
+    const [sql, key] = prisma.$queryRaw.mock.calls[0];
+    expect(sql.join('')).toContain(' - ');
+    expect(key).toBe('EQUIPMENT');
+    expect(result.reviewChecks).toEqual({ LOCATION: allChecks.LOCATION, PHONE: allChecks.PHONE });
+    expect(audit.log).toHaveBeenCalledWith(expect.objectContaining({ action: 'PROVIDER_CHECK_CLEARED' }));
   });
 });
 

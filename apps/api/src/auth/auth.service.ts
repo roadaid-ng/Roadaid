@@ -11,12 +11,16 @@ import type { SignOptions } from 'jsonwebtoken';
 import * as crypto from 'crypto';
 import { PrismaService } from '../prisma/prisma.service';
 import { SmsService } from './sms/sms.service';
+import { parseStoreReviewLogins } from './store-review-logins';
+
+export { parseStoreReviewLogins } from './store-review-logins';
 import { Role, UserStatus, DeviceTokenDto } from '@roadaid/shared';
 
 /** Wrong PINs allowed before PIN sign-in stops and an SMS code is needed. */
 export const PIN_MAX_ATTEMPTS = 5;
 /** How long after rotation the previous refresh token may still be exchanged (concurrent refresh, lost response). */
 export const REFRESH_ROTATION_GRACE_MS = 2 * 60 * 1000;
+
 
 @Injectable()
 export class AuthService {
@@ -48,9 +52,10 @@ export class AuthService {
     }
 
     // Determine code
+    const reviewCode = parseStoreReviewLogins(process.env.STORE_REVIEW_LOGINS).get(phone);
     const isDev = process.env.NODE_ENV !== 'production';
     const devFixedCode = process.env.OTP_DEV_FIXED_CODE || '123456';
-    const otp = isDev ? devFixedCode : crypto.randomInt(100000, 1000000).toString();
+    const otp = reviewCode ?? (isDev ? devFixedCode : crypto.randomInt(100000, 1000000).toString());
 
     const codeHash = await argon2.hash(otp);
     const ttlSeconds = parseInt(process.env.OTP_TTL_SECONDS || '600', 10);
@@ -65,6 +70,12 @@ export class AuthService {
         attempts: 0,
       },
     });
+
+    // A store-review number has no phone behind it: its code is in the review notes, so send nothing.
+    if (reviewCode) {
+      this.logger.log('OTP requested for a store-review number; no SMS sent');
+      return { success: true, message: 'OTP sent successfully' };
+    }
 
     const delivered = await this.smsService.sendOtp(phone, otp);
     if (!delivered) {

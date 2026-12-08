@@ -39,6 +39,7 @@ export default function CustomerExperience({
   onProviderMode,
   onSignOut,
   onSessionExpired,
+  onDeleteAccount,
   notice,
 }: {
   accessToken: string;
@@ -47,6 +48,7 @@ export default function CustomerExperience({
   onProviderMode?: () => void;
   onSignOut: () => void;
   onSessionExpired: () => void;
+  onDeleteAccount: () => void;
   notice?: string;
 }) {
   const request = apiRequest;
@@ -359,7 +361,7 @@ export default function CustomerExperience({
           />
         )}
         {screen === "support" && (
-          <Support support={support} onChange={setSupport} busy={busy} onSend={() => void createSupportCase()} />
+          <Support support={support} onChange={setSupport} busy={busy} onSend={() => void createSupportCase()} onDeleteAccount={onDeleteAccount} />
         )}
         {screen === "quote" && quote && service && (
           <QuoteReview service={service} quote={quote} fuel={fuel} pickupAddress={pickup.address} bookingForOther={bookingForOther} beneficiary={beneficiary} onChangeDetails={() => setScreen("details")} />

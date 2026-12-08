@@ -8,6 +8,7 @@ import {
   HttpStatus,
 } from '@nestjs/common';
 import { AuthService } from './auth.service';
+import { AccountDeletionService } from './account-deletion.service';
 import { Public } from '../common/decorators/public.decorator';
 import { CurrentUser } from '../common/decorators/current-user.decorator';
 import { JwtAuthGuard } from '../common/guards/jwt-auth.guard';
@@ -35,7 +36,16 @@ export class AuthController {
   constructor(
     private readonly authService: AuthService,
     private readonly prisma: PrismaService,
+    private readonly accountDeletion: AccountDeletionService,
   ) {}
+
+  /** Delete the signed-in customer or provider account from the app (store and NDPA requirement). */
+  @UseGuards(JwtAuthGuard)
+  @Post('account/delete')
+  @HttpCode(HttpStatus.OK)
+  async deleteAccount(@CurrentUser('id') userId: string, @Req() req: any) {
+    return this.accountDeletion.deleteAccount(userId, req.ip);
+  }
 
   @Public()
   @Post('otp/request')

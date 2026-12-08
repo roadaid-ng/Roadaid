@@ -12,6 +12,8 @@ const REQUEST_TIMEOUT_MS = 15000;
 
 let currentSession: Session | undefined;
 let refreshInFlight: Promise<Session> | undefined;
+// Bumped on every sign-out, so a refresh that was already on its way cannot write the session back.
+let sessionGeneration = 0;
 
 /** Adopt a session restored from secure storage without writing it back. */
 export function setCurrentSession(session: Session | undefined) {
@@ -36,11 +38,35 @@ export async function saveSession(session: Session) {
 }
 
 export async function clearSession() {
+  sessionGeneration += 1;
   currentSession = undefined;
+  refreshInFlight = undefined;
   await Promise.all([
     SecureStore.deleteItemAsync(ACCESS_TOKEN_KEY),
     SecureStore.deleteItemAsync(REFRESH_TOKEN_KEY),
   ]);
+}
+
+/** Tell the API to revoke a refresh token. Best effort: the local session is already gone either way. */
+function revokeOnServer(refreshToken: string | null | undefined) {
+  if (!refreshToken) return;
+  void fetchWithTimeout(`${API}/auth/logout`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ refreshToken }),
+  }).catch(() => undefined);
+}
+
+/**
+ * Sign out on this phone: forget the session locally first, then revoke it on the server, so neither a
+ * refresh still in flight nor a later app launch can bring the signed-out account back.
+ */
+export async function signOutSession() {
+  const stored = await SecureStore.getItemAsync(REFRESH_TOKEN_KEY).catch(() => null);
+  const refreshToken = currentSession?.refreshToken ?? stored;
+  await clearSession();
+  revokeOnServer(refreshToken);
+  if (stored && stored !== refreshToken) revokeOnServer(stored);
 }
 
 const TRUSTED_PHONE_KEY = "roadaid-trusted-phone";
@@ -103,7 +129,8 @@ export async function refreshSession(): Promise<Session> {
   if (!currentSession?.refreshToken)
     throw new Error("Your session has expired. Please sign in again.");
   if (!refreshInFlight) {
-    refreshInFlight = (async () => {
+    const generation = sessionGeneration;
+    const inFlight: Promise<Session> = (async () => {
       const response = await fetchWithTimeout(`${API}/auth/refresh`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -119,11 +146,17 @@ export async function refreshSession(): Promise<Session> {
       if (!response.ok || !data.accessToken || !data.refreshToken)
         throw new ApiError("RoadAid is briefly unavailable. Please try again in a moment.", "SERVICE_UNAVAILABLE");
       const session = data as Session;
+      // Signed out while this refresh was on its way: drop the new session and revoke it, never save it.
+      if (generation !== sessionGeneration) {
+        revokeOnServer(session.refreshToken);
+        throw new ApiError("Your session has expired. Please sign in again.", "SESSION_EXPIRED");
+      }
       await saveSession(session);
       return session;
     })().finally(() => {
-      refreshInFlight = undefined;
+      if (refreshInFlight === inFlight) refreshInFlight = undefined;
     });
+    refreshInFlight = inFlight;
   }
   return refreshInFlight;
 }

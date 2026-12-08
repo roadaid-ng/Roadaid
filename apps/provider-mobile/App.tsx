@@ -4,10 +4,13 @@ import Constants from "expo-constants";
 import { File } from "expo-file-system";
 import * as Notifications from "expo-notifications";
 import * as SecureStore from "expo-secure-store";
-import { OnboardingStatus, Role, ServiceType } from "@roadaid/shared";
-import { ACCESS_TOKEN_KEY, ApiError, clearSession, connectRealtime, forgetTrustedDevice, loadTrustedDevice, refreshSession, REFRESH_TOKEN_KEY, request, roleFromToken, saveSession, saveTrustedDevice, setCurrentSession, type TrustedDevice } from "./api/client";
+import { OnboardingStatus, PRIVACY_POLICY_URL, Role, ServiceType } from "@roadaid/shared";
+import * as Location from "expo-location";
+import { ACCESS_TOKEN_KEY, ApiError, connectRealtime, forgetTrustedDevice, loadTrustedDevice, refreshSession, REFRESH_TOKEN_KEY, request, roleFromToken, saveSession, saveTrustedDevice, setCurrentSession, signOutSession, type TrustedDevice } from "./api/client";
+import { LOCATION_TASK } from "./provider/locationTask";
+import { ConsentScreen, hasAcceptedConsent } from "./ConsentScreen";
 import CustomerExperience from "./CustomerExperience";
-import { DialogHost } from "./Dialog";
+import { DialogHost, showDialog } from "./Dialog";
 import { LaunchIntro } from "./LaunchIntro";
 import { JobHistoryPanel, NotificationsPanel } from "./provider/AccountPanels";
 import { OtpStep, PhoneStep, PinCreateStep, PinStep } from "./provider/AuthSteps";
@@ -32,9 +35,13 @@ export default function App() {
   const [sessionReady, setSessionReady] = useState(false);
   const [introDone, setIntroDone] = useState(false);
   const finishIntro = useCallback(() => setIntroDone(true), []);
+  // undefined while reading; asked once on this phone before anything else.
+  const [consented, setConsented] = useState<boolean>();
+  useEffect(() => { void hasAcceptedConsent().then(setConsented); }, []);
   return (
     <>
       <RoadAidApp onSessionRestored={() => setSessionReady(true)} />
+      {consented === false ? <ConsentScreen onAccept={() => setConsented(true)} /> : null}
       <DialogHost />
       {introDone ? null : <LaunchIntro ready={sessionReady} onDone={finishIntro} />}
     </>
@@ -363,7 +370,11 @@ function RoadAidApp({ onSessionRestored }: { onSessionRestored: () => void }) {
     });
   }
   async function signOut() {
-    await clearSession();
+    await signOutSession();
+    // Stop sharing location (and the "You're online" notification) for the account that just signed out.
+    void Location.hasStartedLocationUpdatesAsync(LOCATION_TASK)
+      .then((started) => (started ? Location.stopLocationUpdatesAsync(LOCATION_TASK) : undefined))
+      .catch(() => undefined);
     setToken(undefined);
     setRole(undefined);
     setProfile(undefined);
@@ -386,12 +397,43 @@ function RoadAidApp({ onSessionRestored }: { onSessionRestored: () => void }) {
     setShowProviderAccount(false);
   }
 
+  /** Store requirement: delete the account from inside the app. Asks first, then signs out and forgets this phone. */
+  function deleteAccount() {
+    if (!token) return;
+    showDialog(
+      "Delete your RoadAid account?",
+      "This removes your name, phone number, PIN, saved vehicles and notifications" + (role === Role.PROVIDER ? ", and your documents, bank details and location history" : "") + ". Records of finished requests and payments are kept without your details, as the law requires. This cannot be undone.",
+      [
+        { text: "Keep my account", style: "cancel" },
+        {
+          text: "Delete account",
+          style: "destructive",
+          // Errors go in a dialog: customer mode does not show this screen's error line.
+          onPress: () => void (async () => {
+            try {
+              await request("/auth/account/delete", { method: "POST" }, token);
+            } catch (e) {
+              showDialog("Your account was not deleted", e instanceof Error ? e.message : "Please try again.");
+              return;
+            }
+            await forgetTrustedDevice();
+            setTrusted(undefined);
+            await signOut();
+            setPhone("+234");
+            setStep("phone");
+            showDialog("Account deleted", "Your RoadAid account and personal details have been removed.");
+          })(),
+        },
+      ],
+    );
+  }
+
   if (sessionLoading) {
     return <View style={{ flex: 1, backgroundColor: "#191D23", justifyContent: "center", alignItems: "center" }}><StatusBar barStyle="light-content" /><ActivityIndicator color="#F8B13D" accessibilityLabel="Restoring your session" /></View>;
   }
 
   if (token && mode === "CUSTOMER") {
-    return <CustomerExperience accessToken={token} apiRequest={request} connectRealtime={connectRealtime} notice={error} onSignOut={() => void signOut()} onSessionExpired={() => void signOut()} onProviderMode={role === Role.PROVIDER ? () => { setError(""); setMode("PROVIDER"); void load(token); } : undefined} />;
+    return <CustomerExperience accessToken={token} apiRequest={request} connectRealtime={connectRealtime} notice={error} onSignOut={() => void signOut()} onSessionExpired={() => void signOut()} onDeleteAccount={deleteAccount} onProviderMode={role === Role.PROVIDER ? () => { setError(""); setMode("PROVIDER"); void load(token); } : undefined} />;
   }
 
   const { wallet } = account;
@@ -431,7 +473,7 @@ function RoadAidApp({ onSessionRestored }: { onSessionRestored: () => void }) {
     <UiToneContext.Provider value="provider">
       <PageShell>
         {token && role === Role.PROVIDER ? (
-          <><Link label="Switch to Customer mode" onPress={() => setMode("CUSTOMER")} />{showProviderAccount ? <Link label="Back to job center" onPress={() => setShowProviderAccount(false)} /> : null}<Link label="Sign out" onPress={() => void signOut()} /></>
+          <><Link label="Switch to Customer mode" onPress={() => setMode("CUSTOMER")} />{showProviderAccount ? <Link label="Back to job center" onPress={() => setShowProviderAccount(false)} /> : null}<Link label="Sign out" onPress={() => void signOut()} /><Link label="Privacy policy" onPress={() => void Linking.openURL(PRIVACY_POLICY_URL)} /><Link label="Delete my account" onPress={deleteAccount} /></>
         ) : null}
         <VerificationProgress step={step} />
         {error ? (

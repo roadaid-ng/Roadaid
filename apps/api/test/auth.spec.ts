@@ -6,7 +6,7 @@ import {
 } from '@nestjs/common';
 import * as argon2 from 'argon2';
 import { createHash } from 'crypto';
-import { AuthService, PIN_MAX_ATTEMPTS } from '../src/auth/auth.service';
+import { AuthService, parseStoreReviewLogins, PIN_MAX_ATTEMPTS } from '../src/auth/auth.service';
 import { PrismaService } from '../src/prisma/prisma.service';
 import { SmsService } from '../src/auth/sms/sms.service';
 import { pinSchema, Role, UserStatus } from '@roadaid/shared';
@@ -93,6 +93,32 @@ describe('AuthService (Phase 1)', () => {
       expect(prisma.otpCode.delete).toHaveBeenCalledWith({
         where: { id: 'otp-failed' },
       });
+    });
+
+    it('uses the listed code for a store-review number and sends no SMS', async () => {
+      process.env.STORE_REVIEW_LOGINS = '+2348000000001:482913';
+      try {
+        prisma.otpCode.count.mockResolvedValue(0);
+        prisma.otpCode.create.mockResolvedValue({ id: 'otp-review' });
+
+        await expect(authService.requestOtp('+2348000000001')).resolves.toMatchObject({ success: true });
+        expect(smsService.sendOtp).not.toHaveBeenCalled();
+        const { codeHash } = prisma.otpCode.create.mock.calls[0][0].data;
+        await expect(argon2.verify(codeHash, '482913')).resolves.toBe(true);
+
+        // Any other number still gets a normal SMS.
+        await authService.requestOtp('+2348012345678');
+        expect(smsService.sendOtp).toHaveBeenCalledWith('+2348012345678', '123456');
+      } finally {
+        delete process.env.STORE_REVIEW_LOGINS;
+      }
+    });
+
+    it('refuses badly formed or guessable store-review codes', () => {
+      expect(parseStoreReviewLogins(' +2348000000001:482913 , +2348000000002:735204 ').get('+2348000000002')).toBe('735204');
+      expect(parseStoreReviewLogins(undefined).size).toBe(0);
+      for (const bad of ['08000000001:482913', '+2348000000001:4829', '+2348000000001:111111', '+2348000000001:123456', '+2348000000001'])
+        expect(() => parseStoreReviewLogins(bad)).toThrow(/STORE_REVIEW_LOGINS/);
     });
 
     it('rejects OTP request when rate limit exceeded (>= 3 per 10m)', async () => {

@@ -3,6 +3,9 @@ import { ServiceType } from './enums';
 export const APP_NAME = 'RoadAid';
 export const APP_TAGLINE = 'BUILT FOR CERTAINTY';
 export const APP_TIMEZONE = 'Africa/Lagos';
+/** Public pages the app links to and the store listings point at (served by apps/admin-web). */
+export const PRIVACY_POLICY_URL = 'https://roadaid.ng/privacy';
+export const ACCOUNT_DELETION_URL = 'https://roadaid.ng/delete-account';
 
 // Default Pricing in Kobo (NGN minor units: 100 kobo = ₦1)
 export const DEFAULT_PRICING = {

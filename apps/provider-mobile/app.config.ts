@@ -25,7 +25,7 @@ export default ({ config }: ConfigContext): ExpoConfig => {
     ...base,
     ios: {
       ...base.ios,
-      ...(iosMapsKey ? { config: { googleMapsApiKey: iosMapsKey } } : {}),
+      config: { ...base.ios?.config, ...(iosMapsKey ? { googleMapsApiKey: iosMapsKey } : {}) },
     },
     android: {
       ...base.android,

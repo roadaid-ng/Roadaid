@@ -15,6 +15,7 @@ import {
 import { Response } from 'express';
 import { AdminService } from './admin.service';
 import { ProviderReviewService } from './provider-review.service';
+import { AccountDeletionService } from '../auth/account-deletion.service';
 import { AuditService } from '../audit/audit.service';
 import { JwtAuthGuard } from '../common/guards/jwt-auth.guard';
 import { RolesGuard } from '../common/guards/roles.guard';
@@ -43,7 +44,16 @@ export class AdminController {
     private readonly adminService: AdminService,
     private readonly auditService: AuditService,
     private readonly review: ProviderReviewService,
+    private readonly accountDeletion: AccountDeletionService,
   ) {}
+
+  /** Deletes a customer or provider account on their request (privacy email); same erasure as in the app. */
+  @Post('users/:id/delete-account')
+  @AdminRoles(AdminRole.SUPER_ADMIN)
+  @HttpCode(HttpStatus.OK)
+  deleteUserAccount(@Param('id') userId: string, @CurrentUser() admin: AuthenticatedUser, @Req() req: any) {
+    return this.accountDeletion.deleteAccount(userId, req.ip, { id: admin.id, role: admin.adminRole || 'ADMIN' });
+  }
 
   @Get('pricing')
   @AdminRoles(AdminRole.SUPER_ADMIN, AdminRole.OPERATIONS)

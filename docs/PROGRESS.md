@@ -1127,3 +1127,30 @@ Two phones over USB (Metro via `adb reverse`), hosted test API `roadaid-test-api
 - `CustomerExperience.tsx` (1,748 → 398 lines) is now the container for the booking flow. Screens live in `customer/`: `HomeScreen`, `ServiceDetails`, `QuoteReview`, `RequestHistory` (with `RatingForm`, receipt and `ActiveTracking`), `ActiveTrip` (`CustomerActiveMap`), `Notifications`, `Support`. `useCustomerRequests` owns history polling, realtime, payment confirmation, cancel, pay, rate and dispute. `create()` stays in the container, unchanged (idempotency key and `ACTIVE_REQUEST_EXISTS` handling).
 - `App.tsx` (1,901 → 372 lines) keeps session, sign-in and onboarding state. `api/` holds the API client and session refresh; `provider/` holds the auth and onboarding steps, `StatusScreen` with the account and earnings panels, `ProviderCommandCenter` and its sheet panels, the background location task, and the `useProviderJobs` (offers, one current job), `useProviderAccount` and `useProviderLocation` hooks.
 - Verification: mobile typecheck and lint PASS; `expo export --platform android` bundles; a script compared every StyleSheet entry and colour prop before and after (only unused styles were dropped). Not yet checked: a manual smoke test on the dev build.
+
+### Store-submission blockers, sign-out and admin checklist fixes — 8 Dec 2026
+- **Account deletion:** `POST /v1/auth/account/delete` (`AccountDeletionService`). "Delete my account" sits in customer Help and on the provider pages, behind a confirmation. A SUPER_ADMIN can delete on request from the Customers table or a provider's file. See SPEC §10 and DECISIONS 15.
+- **Privacy:** `/privacy` and `/delete-account` pages on the public site. The privacy text is a draft from what the app really collects, for the client to approve. A one-time consent screen (`ConsentScreen.tsx`) appears before sign-in, with privacy policy links in the app.
+- **Background location notice:** before "Allow all the time", providers see what is collected and when it stops, and can choose "Not now".
+- **Reviewer sign-in:** `STORE_REVIEW_LOGINS` env (`+234…:code`). No SMS is sent for those numbers, and it works in production.
+- **Sign-out kept the account after a restart:** a token refresh still in flight when Sign out was tapped wrote a new session back to secure storage. Sign-out now:
+  - invalidates in-flight refreshes, and revokes any session they return;
+  - revokes the refresh token on the server (`/auth/logout`, which the app never called);
+  - stops background location updates.
+- **Admin review checklist:** every tick reloaded the whole dashboard (about 13 API calls) behind the shared busy lock, so each box took tens of seconds and froze the others. Now:
+  - a tick shows at once and saves only that check;
+  - other boxes stay usable;
+  - Approve waits for pending saves.
+- **Concurrent ticks:** the server wrote the whole checklist object back, so two quick ticks could overwrite each other. It now changes one key atomically in SQL.
+- **Build config:**
+  - `ios.config.usesNonExemptEncryption: false` (merged in `app.config.ts`);
+  - clearer iOS location purpose strings;
+  - unused Android permissions removed;
+  - `expo-image-picker` removed.
+- Verification: see the turn's test run (API tests, typechecks, lint). Not yet checked on a device:
+  - the consent screen;
+  - the delete flow;
+  - the location notice;
+  - sign-out after restart;
+  - the merged Android manifest. These need a new build.
+

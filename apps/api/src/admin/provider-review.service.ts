@@ -40,12 +40,25 @@ export class ProviderReviewService {
     const profile = await this.prisma.providerProfile.findUnique({ where: { userId: providerId }, select: { reviewChecks: true } });
     if (!profile) throw new NotFoundException({ code: 'PROVIDER_NOT_FOUND', message: 'Provider not found' });
     const before = this.checks(profile.reviewChecks);
-    const after = { ...before };
+    // Change only this one key in the database: admins tick several checks in quick succession, and a
+    // read-modify-write of the whole object would let one tick overwrite another.
+    let rows: Array<{ review_checks: Prisma.JsonValue }>;
     if (done) {
       const actor = await this.prisma.user.findUnique({ where: { id: admin.id }, select: { fullName: true } });
-      after[check as ReviewCheck] = { by: admin.id, byName: actor?.fullName ?? null, at: new Date().toISOString() };
-    } else delete after[check as ReviewCheck];
-    await this.prisma.providerProfile.update({ where: { userId: providerId }, data: { reviewChecks: after as Prisma.InputJsonValue } });
+      const record: CheckRecord = { by: admin.id, byName: actor?.fullName ?? null, at: new Date().toISOString() };
+      rows = await this.prisma.$queryRaw<Array<{ review_checks: Prisma.JsonValue }>>`
+        UPDATE provider_profiles
+        SET review_checks = jsonb_set(COALESCE(review_checks, '{}'::jsonb), ARRAY[${check}]::text[], ${JSON.stringify(record)}::jsonb, true), updated_at = now()
+        WHERE user_id = ${providerId}::uuid
+        RETURNING review_checks`;
+    } else {
+      rows = await this.prisma.$queryRaw<Array<{ review_checks: Prisma.JsonValue }>>`
+        UPDATE provider_profiles
+        SET review_checks = COALESCE(review_checks, '{}'::jsonb) - ${check}::text, updated_at = now()
+        WHERE user_id = ${providerId}::uuid
+        RETURNING review_checks`;
+    }
+    const after = this.checks(rows[0]?.review_checks ?? null);
     await this.audit.log({ actorId: admin.id, actorRole: admin.role, action: done ? 'PROVIDER_CHECK_DONE' : 'PROVIDER_CHECK_CLEARED', entityType: 'PROVIDER_PROFILE', entityId: providerId, before: { check, done: Boolean(before[check as ReviewCheck]) }, after: { check, done }, ip: admin.ip });
     this.realtime.emitProviderUpdated(providerId);
     return { reviewChecks: after };
