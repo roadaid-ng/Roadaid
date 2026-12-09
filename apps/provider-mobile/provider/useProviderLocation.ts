@@ -77,6 +77,21 @@ export function useProviderLocation({ token, mode, profile, job, act, load }: {
     const subscription = AppState.addEventListener("change", (state) => { if (state === "active") void configure().catch(() => setTrackingState("OFF")); });
     return () => subscription.remove();
   }, [token, profile?.onboardingStatus, profile?.availability, job?.status]);
+  // Offline providers are not tracked, so read the position once on open to centre the map on them.
+  // Only when location is already allowed: the permission prompt stays with "Go online". Nothing is sent to the server.
+  useEffect(() => {
+    if (!token || mode !== "PROVIDER" || profile?.onboardingStatus !== OnboardingStatus.APPROVED) return;
+    let active = true;
+    const locate = async () => {
+      if (!(await Location.getForegroundPermissionsAsync()).granted) return;
+      const last = await Location.getLastKnownPositionAsync();
+      if (active && last) setProviderPoint((current) => current ?? { latitude: last.coords.latitude, longitude: last.coords.longitude, accuracy: last.coords.accuracy, recordedAt: new Date(last.timestamp).toISOString() });
+      const fresh = await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced });
+      if (active) setProviderPoint({ latitude: fresh.coords.latitude, longitude: fresh.coords.longitude, accuracy: fresh.coords.accuracy, recordedAt: new Date(fresh.timestamp).toISOString() });
+    };
+    void locate().catch(() => undefined);
+    return () => { active = false; };
+  }, [token, mode, profile?.onboardingStatus]);
   useEffect(() => {
     if (!token || !["ONLINE", "RESERVED", "BUSY"].includes(profile?.availability || "")) return;
     let active = true;

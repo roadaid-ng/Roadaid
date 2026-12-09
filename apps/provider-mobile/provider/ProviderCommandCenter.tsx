@@ -77,24 +77,27 @@ export function ProviderCommandCenter({ serviceType, jobNotice, onDismissJobNoti
     return () => clearTimeout(timer);
   }, [mapReady, offer?.id, Boolean(offerPickup)]);
   const routeOriginKey = point ? `${point.latitude.toFixed(3)}:${point.longitude.toFixed(3)}` : "waiting";
+  // Road routes are fetched only for an accepted job. An offer shows just the two pins (no line): its card already
+  // has the road distance and ETA, and many offers are declined, so a route per offer would waste Google calls.
+  const target = pickup;
   useEffect(() => {
     hasFittedRoute.current = false;
   }, [job?.id]);
   // Fit only after the map is ready: Google Maps ignores camera moves made before that.
   useEffect(() => {
-    if (!mapReady || hasFittedRoute.current || !point || !pickup || route.length < 2) return;
+    if (!mapReady || hasFittedRoute.current || !point || !target || route.length < 2) return;
     hasFittedRoute.current = true;
     fitRoute(mapRef.current, point ? [...route, point] : route, sheetHeight.current, windowHeight);
   }, [mapReady, route]);
   useEffect(() => {
-    if (!point || !pickup) { setRoute([]); return; }
+    if (!point || !target) { setRoute([]); return; }
     let active = true;
     let retry: ReturnType<typeof setTimeout> | undefined;
     const straight = () => {
       setRouteOnRoads(false);
       retry = setTimeout(() => setRouteAttempt((value) => value + 1), ROUTE_RETRY_MS);
     };
-    void request<RouteResponse>("/maps/route", { method: "POST", body: JSON.stringify({ origin: { lat: point.latitude, lng: point.longitude }, destination: { lat: pickup.latitude, lng: pickup.longitude } }) }, token)
+    void request<RouteResponse>("/maps/route", { method: "POST", body: JSON.stringify({ origin: { lat: point.latitude, lng: point.longitude }, destination: { lat: target.latitude, lng: target.longitude } }) }, token)
       .then((value) => {
         if (!active) return;
         setRoute(value.points.map((item) => ({ latitude: item.lat, longitude: item.lng })));
@@ -102,11 +105,11 @@ export function ProviderCommandCenter({ serviceType, jobNotice, onDismissJobNoti
       })
       .catch(() => {
         if (!active) return;
-        setRoute([point, pickup]);
+        setRoute([point, target]);
         straight();
       });
     return () => { active = false; if (retry) clearTimeout(retry); };
-  }, [job?.id, routeOriginKey, pickup?.latitude, pickup?.longitude, token, routeAttempt]);
+  }, [job?.id, routeOriginKey, target?.latitude, target?.longitude, token, routeAttempt]);
   // Without a job there is no route to fit, so follow the provider's first GPS fix instead of the default view.
   const hasCenteredOnPoint = useRef(false);
   // When a job ends (completed, cancelled or returned), go back to following the provider.
@@ -137,7 +140,6 @@ export function ProviderCommandCenter({ serviceType, jobNotice, onDismissJobNoti
         <MapView userInterfaceStyle="light" ref={mapRef} style={StyleSheet.absoluteFill} initialRegion={{ ...center, latitudeDelta: 0.05, longitudeDelta: 0.05 }} loadingEnabled loadingBackgroundColor={colors.mapBackground} loadingIndicatorColor={colors.amberDeep} showsUserLocation showsMyLocationButton={false} toolbarEnabled={false} onMapReady={() => setMapReady(true)}>
           {point ? <ResponderMarker coordinate={point} serviceType={serviceType} title="Your live position" /> : null}
           {pickup ?? offerPickup ? <Marker coordinate={(pickup ?? offerPickup)!} title="Customer pickup" anchor={{ x: 0.5, y: 0.5 }}><PickupPin /></Marker> : null}
-          {offerPickup && point ? <Polyline coordinates={[point, offerPickup]} strokeColor={colors.ink} strokeWidth={2} lineDashPattern={[6, 6]} /> : null}
           {route.length > 1 ? <Polyline coordinates={route} strokeColor={colors.ink} strokeWidth={routeOnRoads ? 5 : 3} lineDashPattern={routeOnRoads ? undefined : [10, 8]} /> : null}
         </MapView>
         <SafeAreaView style={s.providerMapTop} edges={["top", "right", "left"]} pointerEvents="box-none">
@@ -167,7 +169,11 @@ export function ProviderCommandCenter({ serviceType, jobNotice, onDismissJobNoti
                 onToggleDetails={() => setJobDetailsExpanded((value) => !value)}
                 pickupPin={pickupPin}
                 onPickupPinChange={onPickupPinChange}
-                onShowRoute={pickup ? () => fitRoute(mapRef.current, route.length > 1 ? [...route, ...(point ? [point] : [])] : [point ?? pickup, pickup], sheetHeight.current, windowHeight) : undefined}
+                onShowRoute={pickup ? () => {
+                  fitRoute(mapRef.current, route.length > 1 ? [...route, ...(point ? [point] : [])] : [point ?? pickup, pickup], sheetHeight.current, windowHeight);
+                  // Still only a straight line: ask for the road route now and fit it when it arrives.
+                  if (!routeOnRoads) { hasFittedRoute.current = false; setRouteAttempt((value) => value + 1); }
+                } : undefined}
                 onProgress={onProgress}
                 onCollectCash={onCollectCash}
                 onCancelJob={onCancelJob}

@@ -1211,3 +1211,10 @@ Two phones over USB (Metro via `adb reverse`), hosted test API `roadaid-test-api
 - `eas.json`: new `production-apk` profile (production settings as an installable APK). The HTTPS API check now covers every EAS build except `development`.
 - Live checks: `https://api.roadaid.ng/health` and `/ready` OK, the deployed API includes the bank-transfer commission routes; roadaid.ng still serves the old homepage until this change is deployed.
 - New `docs/BUILD_TEST_APPS.md`: building and installing preview / production APKs from scratch, plus the preview test checklist.
+
+### Production maps and provider map fixes — 8 Dec 2026
+- Production (`api.roadaid.ng`) was falling back to straight lines and failing address search: the server key's IP restriction did not include the Droplet's outgoing IP (`188.166.169.0`, different from the public `188.166.136.40`), and Routes API was not permitted. Fixed in Google Cloud; road routes confirmed by the client on a phone. DEPLOYMENT.md now says to restrict the key to the outgoing IP (`curl -4 ifconfig.me` on the Droplet).
+- Provider incoming offer: the map shows only the provider and pickup pins (no line); no Google route call is made per offer, since the card already shows road distance and ETA. The road route is fetched after Accept.
+- Provider map now centres on the provider after sign-in even while offline: the position is read once if location is already allowed (no prompt, nothing sent to the server).
+- "Show pickup route on map" also requests the road route again when only a straight line is shown.
+- Typecheck passes; not yet tested on a phone.
