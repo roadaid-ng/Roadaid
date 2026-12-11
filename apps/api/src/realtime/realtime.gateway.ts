@@ -133,7 +133,25 @@ export class RealtimeGateway implements OnGatewayConnection, OnGatewayDisconnect
   }
 
   emitRequestUpdated(requestId: string, payload: unknown) {
-    this.server.to(`request:${requestId}`).to('admin').emit('request.updated', this.serializable(payload));
+    this.server.to(`request:${requestId}`).to('admin').emit('request.updated', this.serializable(this.withoutRequestSecrets(payload)));
+  }
+
+  /**
+   * Callers pass whole service_requests rows. The pickup PIN verifier, its encrypted value and the private
+   * share token must never reach the provider or admin sockets in that room (SPEC 8.2 items 12 and 16).
+   */
+  private withoutRequestSecrets(payload: unknown) {
+    if (!payload || typeof payload !== 'object' || Array.isArray(payload)) return payload;
+    const safe = { ...(payload as Record<string, unknown>) };
+    delete safe.pickupPinHash;
+    delete safe.pickupPinEncrypted;
+    delete safe.shareToken;
+    return safe;
+  }
+
+  /** Takes every socket of a user out of a request room, e.g. a provider who handed the job back. */
+  removeFromRequestRoom(userId: string, requestId: string) {
+    this.server?.in(`user:${userId}`).socketsLeave(`request:${requestId}`);
   }
 
   emitJobCancelled(providerId: string, payload: { requestId: string; code: string; cancelledBy: string }) {

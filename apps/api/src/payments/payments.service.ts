@@ -80,7 +80,12 @@ export class PaymentsService {
     const actualBuffer = Buffer.from(signature, 'utf8');
     const expectedBuffer = Buffer.from(expected, 'utf8');
     if (actualBuffer.length !== expectedBuffer.length || !timingSafeEqual(actualBuffer, expectedBuffer)) throw new UnauthorizedException({ code: 'INVALID_WEBHOOK_SIGNATURE', message: 'Invalid webhook signature' });
-    const payload = JSON.parse(rawBody.toString('utf8')) as { event?: string; data?: { id?: number | string; reference?: string } };
+    let payload: { event?: string; data?: { id?: number | string; reference?: string } };
+    try {
+      payload = JSON.parse(rawBody.toString('utf8'));
+    } catch {
+      throw new BadRequestException({ code: 'INVALID_WEBHOOK_PAYLOAD', message: 'Webhook body is not valid JSON' });
+    }
     const eventId = String(payload.data?.id || `${payload.event}:${payload.data?.reference}`);
     try { await this.prisma.webhookEvent.create({ data: { gateway: 'PAYSTACK', eventId, payload: payload as Prisma.InputJsonValue } }); }
     catch (error) { if ((error as { code?: string }).code === 'P2002') return { received: true, duplicate: true }; throw error; }
@@ -149,20 +154,32 @@ export class PaymentsService {
   async markPaidManually(requestId: string, adminId: string, reason: string) {
     if (!reason?.trim()) throw new BadRequestException({ code: 'MANUAL_PAYMENT_REASON_REQUIRED', message: 'A reason is required' });
     return this.prisma.$transaction(async (tx) => {
-      const [locked] = await tx.$queryRaw<Array<{ id: string; customer_id: string; provider_id: string | null; service_type: ServiceType; status: RequestStatus; price_kobo: bigint; price_breakdown: unknown; commission_bps: number; payment_status: PaymentStatus; code: string }>>`
-        SELECT id, customer_id, provider_id, service_type, status, price_kobo, price_breakdown, commission_bps, payment_status, code FROM service_requests WHERE id=${requestId}::uuid FOR UPDATE`;
+      const [locked] = await tx.$queryRaw<Array<{ id: string; customer_id: string; provider_id: string | null; service_type: ServiceType; status: RequestStatus; price_kobo: bigint; price_breakdown: unknown; commission_bps: number; payment_status: PaymentStatus; payment_mode: string; code: string }>>`
+        SELECT id, customer_id, provider_id, service_type, status, price_kobo, price_breakdown, commission_bps, payment_status, payment_mode, code FROM service_requests WHERE id=${requestId}::uuid FOR UPDATE`;
       if (!locked) throw new NotFoundException({ code: 'REQUEST_NOT_FOUND', message: 'Request not found' });
       if (locked.payment_status === PaymentStatus.PAID) throw new BadRequestException({ code: 'REQUEST_ALREADY_PAID', message: 'Request has already been paid' });
+      const cash = locked.payment_mode === 'CASH';
+      if (cash && !locked.provider_id) throw new BadRequestException({ code: 'CASH_REQUEST_HAS_NO_PROVIDER', message: 'No responder took this cash request, so nobody holds the cash to mark it paid' });
       const reference = `RA-MANUAL-${randomUUID()}`;
       const payment = await tx.payment.create({ data: { requestId, customerId: locked.customer_id, gateway: PaymentGateway.MANUAL, reference, amountKobo: locked.price_kobo, status: PaymentStatus.PAID, paidAt: new Date(), gatewayResponse: { reason } } });
       const split = lockedCommercialSplit(locked.service_type, locked.price_kobo, locked.price_breakdown, locked.commission_bps);
       const commission = split.platformFeeKobo;
       await tx.serviceRequest.update({ where: { id: requestId }, data: { paymentStatus: PaymentStatus.PAID } });
-      await tx.ledgerEntry.createMany({ data: [
-        { type: LedgerEntryType.CUSTOMER_PAYMENT, requestId, paymentId: payment.id, amountKobo: locked.price_kobo, description: `Manual customer payment ${reference}`, createdBy: adminId },
-        { type: LedgerEntryType.PLATFORM_COMMISSION, requestId, paymentId: payment.id, amountKobo: commission, description: `Platform commission ${locked.commission_bps} bps`, createdBy: adminId },
-      ] });
-      if (locked.status === RequestStatus.COMPLETED && locked.provider_id) {
+      if (cash) {
+        // The customer paid the responder in cash: like collectCash, the provider owes RoadAid the commission and
+        // is credited no earning (RoadAid does not pay providers).
+        await tx.ledgerEntry.createMany({ data: [
+          { type: LedgerEntryType.CUSTOMER_PAYMENT, requestId, paymentId: payment.id, amountKobo: locked.price_kobo, description: `Cash collected by provider for ${locked.code} (recorded by Operations)`, createdBy: adminId },
+          { type: LedgerEntryType.PLATFORM_COMMISSION, requestId, paymentId: payment.id, providerId: locked.provider_id, amountKobo: -commission, description: `Cash commission owed for ${locked.code}`, createdBy: adminId },
+        ] });
+        await tx.providerProfile.update({ where: { userId: locked.provider_id! }, data: { walletBalanceKobo: { decrement: commission } } });
+      } else {
+        await tx.ledgerEntry.createMany({ data: [
+          { type: LedgerEntryType.CUSTOMER_PAYMENT, requestId, paymentId: payment.id, amountKobo: locked.price_kobo, description: `Manual customer payment ${reference}`, createdBy: adminId },
+          { type: LedgerEntryType.PLATFORM_COMMISSION, requestId, paymentId: payment.id, amountKobo: commission, description: `Platform commission ${locked.commission_bps} bps`, createdBy: adminId },
+        ] });
+      }
+      if (!cash && locked.status === RequestStatus.COMPLETED && locked.provider_id) {
         const earning = split.providerPayoutKobo;
         await tx.ledgerEntry.create({ data: { type: LedgerEntryType.PROVIDER_EARNING, requestId, paymentId: payment.id, providerId: locked.provider_id, amountKobo: earning, description: `Provider earning for ${locked.code}` } });
         await tx.providerProfile.update({ where: { userId: locked.provider_id }, data: { walletBalanceKobo: { increment: earning }, completedJobs: { increment: 1 } } });

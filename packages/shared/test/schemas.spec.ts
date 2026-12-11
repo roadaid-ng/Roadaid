@@ -1,5 +1,6 @@
 import {
   phoneSchema,
+  requestOtpSchema,
   verifyOtpSchema,
   createServiceRequestSchema,
   DEFAULT_PRICING,
@@ -7,6 +8,20 @@ import {
 } from '../src';
 
 describe('Shared Schemas & Enums', () => {
+  it('sends sign-in codes only to Nigerian mobile numbers', () => {
+    for (const phone of ['+2348012345678', '+2349012345678', '+2347012345678', '+2348112345678', ' +2349112345678 '])
+      expect(requestOtpSchema.safeParse({ phone }).success).toBe(true);
+    for (const phone of ['+447911123456', '+12025550123', '+2346012345678', '+234801234567', '+23480123456789', '+2348212345678'])
+      expect(requestOtpSchema.safeParse({ phone }).success).toBe(false);
+  });
+
+  it('accepts an optional install ID with sign-in code requests', () => {
+    expect(requestOtpSchema.parse({ phone: '+2348012345678' }).deviceId).toBeUndefined();
+    expect(requestOtpSchema.parse({ phone: '+2348012345678', deviceId: 'a1b2c3d4-e5f6-4a7b-8c9d-0e1f2a3b4c5d' }).deviceId).toBe('a1b2c3d4-e5f6-4a7b-8c9d-0e1f2a3b4c5d');
+    for (const deviceId of ['short', 'x'.repeat(65), 'has spaces in it here', '<script>alert(1)</script>'])
+      expect(requestOtpSchema.safeParse({ phone: '+2348012345678', deviceId }).success).toBe(false);
+  });
+
   it('validates E.164 phone numbers correctly', () => {
     expect(() => phoneSchema.parse('+2348012345678')).not.toThrow();
     expect(() => phoneSchema.parse('08012345678')).toThrow();

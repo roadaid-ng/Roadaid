@@ -13,8 +13,24 @@ async function readLocationBuffer(): Promise<LocationPoint[]> {
   catch { return []; }
 }
 async function writeLocationBuffer(points: LocationPoint[]) { await SecureStore.setItemAsync(LOCATION_BUFFER_KEY, JSON.stringify(points.slice(-200))); }
+
+// The background task and the foreground flush both read, change and save the buffer. Running them one at a
+// time stops one save from overwriting points the other just added (M3).
+let bufferQueue: Promise<unknown> = Promise.resolve();
+function withBuffer<T>(work: () => Promise<T>): Promise<T> {
+  const next = bufferQueue.then(work, work);
+  bufferQueue = next.catch(() => undefined);
+  return next;
+}
+
+/** Sign-out: drop unsent points, so they are never uploaded under the next account on this phone (M2). */
+export function clearLocationBuffer() {
+  return withBuffer(() => SecureStore.deleteItemAsync(LOCATION_BUFFER_KEY).catch(() => undefined));
+}
+
 async function postLocationPoints(points: LocationPoint[], accessToken: string) {
-  const send = (bearer: string) => fetch(`${API}/provider/location/batch`, { method: "POST", headers: { "Content-Type": "application/json", Authorization: `Bearer ${bearer}` }, body: JSON.stringify({ points }) });
+  // sentAt is this phone's clock at sending: the server uses it to correct a phone whose clock is wrong (M1).
+  const send = (bearer: string) => fetch(`${API}/provider/location/batch`, { method: "POST", headers: { "Content-Type": "application/json", Authorization: `Bearer ${bearer}` }, body: JSON.stringify({ points, sentAt: new Date().toISOString() }) });
   let response = await send(accessToken);
   if (response.status === 401) {
     // Access tokens live ~15 minutes. A provider driving with RoadAid in the background would
@@ -25,12 +41,14 @@ async function postLocationPoints(points: LocationPoint[], accessToken: string) 
   }
   if (!response.ok) throw new Error(`Location delivery failed (${response.status})`);
 }
-export async function flushLocationBuffer(accessToken: string, additions: LocationPoint[] = []) {
-  const cutoff = Date.now() - 5 * 60_000;
-  const points = [...await readLocationBuffer(), ...additions].filter((point) => Date.parse(point.recordedAt) >= cutoff).sort((a, b) => Date.parse(a.recordedAt) - Date.parse(b.recordedAt)).slice(-200);
-  if (!points.length) return;
-  try { await postLocationPoints(points, accessToken); await writeLocationBuffer([]); }
-  catch { await writeLocationBuffer(points); }
+export function flushLocationBuffer(accessToken: string, additions: LocationPoint[] = []) {
+  return withBuffer(async () => {
+    const cutoff = Date.now() - 5 * 60_000;
+    const points = [...await readLocationBuffer(), ...additions].filter((point) => Date.parse(point.recordedAt) >= cutoff).sort((a, b) => Date.parse(a.recordedAt) - Date.parse(b.recordedAt)).slice(-200);
+    if (!points.length) return;
+    try { await postLocationPoints(points, accessToken); await writeLocationBuffer([]); }
+    catch { await writeLocationBuffer(points); }
+  });
 }
 // Registered at module load: the background task must exist before the OS delivers locations.
 TaskManager.defineTask(LOCATION_TASK, async ({ data, error }) => {
@@ -39,5 +57,5 @@ TaskManager.defineTask(LOCATION_TASK, async ({ data, error }) => {
   const locations = (data as { locations?: Location.LocationObject[] }).locations || [];
   const points = locations.map((location) => ({ lat: location.coords.latitude, lng: location.coords.longitude, accuracy: location.coords.accuracy ?? 0, heading: location.coords.heading ?? undefined, speed: location.coords.speed ?? undefined, recordedAt: new Date(location.timestamp).toISOString() }));
   if (accessToken) await flushLocationBuffer(accessToken, points);
-  else await writeLocationBuffer([...await readLocationBuffer(), ...points]);
+  else await withBuffer(async () => writeLocationBuffer([...await readLocationBuffer(), ...points]));
 });

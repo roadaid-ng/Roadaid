@@ -2,22 +2,17 @@ import { useEffect, useState } from "react";
 import { request } from "../api/client";
 import type { Act, InboxNotification, Payout, ProviderJobHistory, Wallet } from "./types";
 
-const EMPTY_BANK = { bankName: "", accountNumber: "", accountName: "" };
-
-/** Wallet, cash commission, payouts, bank account, job history and notifications for an approved provider. */
-export function useProviderAccount({ token, approved, isProvider, showAccount, jobStatus, act, setError }: {
+/** Wallet, cash commission, past payouts, job history and notifications for an approved provider. */
+export function useProviderAccount({ token, approved, isProvider, showAccount, jobStatus, act }: {
   token?: string;
   approved: boolean;
   isProvider: boolean;
   showAccount: boolean;
   jobStatus?: string;
   act: Act;
-  setError: (message: string) => void;
 }) {
   const [wallet, setWallet] = useState<Wallet>();
   const [payouts, setPayouts] = useState<Payout[]>([]);
-  const [bank, setBank] = useState(EMPTY_BANK);
-  const [payoutNaira, setPayoutNaira] = useState("");
   const [providerJobs, setProviderJobs] = useState<ProviderJobHistory[]>([]);
   const [providerNotifications, setProviderNotifications] = useState<InboxNotification[]>([]);
   useEffect(() => {
@@ -37,13 +32,6 @@ export function useProviderAccount({ token, approved, isProvider, showAccount, j
   async function refreshWallet() {
     setWallet(await request<Wallet>("/provider/wallet", {}, token));
   }
-  /** Resolves true once the bank account is saved, so the screen can close its form. */
-  async function saveBank() {
-    if (!token) return false;
-    let saved = false;
-    await act(async () => { await request("/provider/bank-account", { method: "PUT", body: JSON.stringify(bank) }, token); saved = true; });
-    return saved;
-  }
   /** Pull to refresh on the account page: wallet, payouts, jobs and notifications. */
   async function refreshAll() {
     if (!token) return;
@@ -57,16 +45,6 @@ export function useProviderAccount({ token, approved, isProvider, showAccount, j
     if (nextPayouts) setPayouts(nextPayouts);
     if (jobs) setProviderJobs(jobs);
     if (notifications) setProviderNotifications(notifications);
-  }
-  /** Resolves true once the payout request is sent. */
-  async function requestPayout() {
-    if (!token) return false;
-    if (!/^\d+$/.test(payoutNaira)) { setError("Enter a whole-naira payout amount greater than zero."); return false; }
-    const amountKobo = BigInt(payoutNaira) * 100n;
-    if (amountKobo <= 0n) { setError("Enter a whole-naira payout amount greater than zero."); return false; }
-    let sent = false;
-    await act(async () => { await request("/provider/payouts", { method: "POST", body: JSON.stringify({ amountKobo: amountKobo.toString() }) }, token); setPayouts(await request<Payout[]>("/provider/payouts", {}, token)); setPayoutNaira(""); sent = true; });
-    return sent;
   }
   async function rateCustomer(requestId: string, rating: number) {
     if (!token) return;
@@ -85,14 +63,12 @@ export function useProviderAccount({ token, approved, isProvider, showAccount, j
   function reset() {
     setWallet(undefined);
     setPayouts([]);
-    setBank(EMPTY_BANK);
-    setPayoutNaira("");
     setProviderJobs([]);
     setProviderNotifications([]);
   }
 
   return {
-    wallet, payouts, bank, setBank, payoutNaira, setPayoutNaira, providerJobs, providerNotifications,
-    refreshWallet, refreshAll, saveBank, requestPayout, rateCustomer, markAllNotificationsRead, readNotification, reset,
+    wallet, payouts, providerJobs, providerNotifications,
+    refreshWallet, refreshAll, rateCustomer, markAllNotificationsRead, readNotification, reset,
   };
 }

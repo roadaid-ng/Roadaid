@@ -170,10 +170,14 @@ model OtpCode {
   expiresAt  DateTime  @map("expires_at") @db.Timestamptz
   attempts   Int       @default(0)
   consumedAt DateTime? @map("consumed_at") @db.Timestamptz
+  /// Install ID the app sent, so codes can be counted per phone as well as per number.
+  deviceId   String?   @map("device_id") @db.VarChar(64)
   createdAt  DateTime  @default(now()) @map("created_at") @db.Timestamptz
   updatedAt  DateTime  @updatedAt @map("updated_at") @db.Timestamptz
 
   @@index([phone, purpose])
+  @@index([deviceId, createdAt])
+  @@index([createdAt])
   @@map("otp_codes")
 }
 

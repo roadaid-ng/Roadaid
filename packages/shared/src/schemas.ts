@@ -8,8 +8,21 @@ export const phoneSchema = z
   .trim()
   .regex(/^\+[1-9]\d{7,14}$/, 'Phone number must be valid E.164 format (e.g. +2348012345678)');
 
+/**
+ * Sign-in codes go by SMS, so only to Nigerian mobile numbers (+234 then 70x, 80x, 81x, 90x, 91x): every RoadAid
+ * user is in Abuja, and codes sent abroad are the costliest SMS abuse. Other phone fields keep the general format.
+ */
+export const nigerianMobileSchema = z
+  .string()
+  .trim()
+  .regex(/^\+234[789][01]\d{8}$/, 'Enter a Nigerian mobile number (e.g. +2348012345678)');
+
+/** A random ID the app creates once per install, so sign-in codes can also be counted per phone. */
+export const installIdSchema = z.string().trim().regex(/^[A-Za-z0-9-]{16,64}$/, 'Invalid device');
+
 export const requestOtpSchema = z.object({
-  phone: phoneSchema,
+  phone: nigerianMobileSchema,
+  deviceId: installIdSchema.optional(),
 });
 
 export const verifyOtpSchema = z.object({
@@ -140,10 +153,13 @@ export const locationUpdateSchema = z.object({
   heading: z.number().min(0).max(360).optional(),
   speed: z.number().nonnegative().optional(),
   recordedAt: z.string().datetime(),
+  /** The phone's clock when it sent the update, so the server can correct a phone whose clock is wrong. */
+  sentAt: z.string().datetime().optional(),
 });
 
 export const locationBatchSchema = z.object({
   points: z.array(locationUpdateSchema).min(1).max(200),
+  sentAt: z.string().datetime().optional(),
 });
 
 export const providerAvailabilitySchema = z.object({

@@ -6,11 +6,20 @@ export const envSchema = z.object({
   PORT: z.coerce.number().default(3000),
   PUBLIC_API_URL: z.string().url().default('http://localhost:3000'),
   CORS_ORIGINS: z.string().optional(),
+  // Proxies in front of the API that append X-Forwarded-For (Caddy = 1). Rate limits key on the client IP
+  // this yields: too low and every user shares the proxy's address, too high and clients can fake theirs.
+  TRUST_PROXY_HOPS: z.coerce.number().int().min(0).max(5).default(1),
+  OTP_MAX_PER_NUMBER_PER_DAY: z.preprocess((value) => (value === '' ? undefined : value), z.coerce.number().int().positive().optional()),
+  OTP_MAX_PER_DEVICE_PER_DAY: z.preprocess((value) => (value === '' ? undefined : value), z.coerce.number().int().positive().optional()),
+  OTP_MAX_PER_DAY_TOTAL: z.preprocess((value) => (value === '' ? undefined : value), z.coerce.number().int().positive().optional()),
   APP_TZ: z.string().default('Africa/Lagos'),
   DATABASE_URL: z.string().min(1, 'DATABASE_URL is required'),
   REDIS_URL: z.string().default('redis://localhost:6379'),
   JWT_ACCESS_SECRET: z.string().min(32, 'JWT_ACCESS_SECRET must be at least 32 characters'),
   JWT_REFRESH_SECRET: z.string().min(32, 'JWT_REFRESH_SECRET must be at least 32 characters'),
+  // Key for customers' pickup PINs. Unset, JWT_ACCESS_SECRET is used, so rotating that secret would make every
+  // stored PIN unreadable. Set it once (to the current JWT_ACCESS_SECRET value, so existing PINs keep working).
+  REQUEST_SECRET_KEY: z.preprocess((value) => (value === '' ? undefined : value), z.string().min(32, 'REQUEST_SECRET_KEY must be at least 32 characters').optional()),
   JWT_ACCESS_TTL: z.string().default('15m'),
   JWT_REFRESH_TTL: z.string().default('30d'),
   OTP_TTL_SECONDS: z.coerce.number().default(600),

@@ -16,6 +16,9 @@ async function bootstrap() {
   // Validate environment config
   const env = validateEnv(process.env);
   logger.log(`Starting RoadAid API in ${env.NODE_ENV} mode on port ${env.PORT}...`);
+  if (env.NODE_ENV === 'production' && !env.REQUEST_SECRET_KEY) {
+    logger.warn('REQUEST_SECRET_KEY is not set: pickup PINs use JWT_ACCESS_SECRET, so rotating it makes stored PINs unreadable. Set REQUEST_SECRET_KEY to the current JWT_ACCESS_SECRET value (docs/RUNBOOK.md).');
+  }
 
   const allowedOrigins = env.CORS_ORIGINS?.split(',').map((origin) => origin.trim()).filter(Boolean) ?? [];
   const app = await NestFactory.create(AppModule, {
@@ -34,6 +37,8 @@ async function bootstrap() {
   // Prisma returns PostgreSQL BIGINT columns as bigint. JSON has no bigint
   // primitive, while the public API contract requires exact integer kobo.
   app.getHttpAdapter().getInstance().set('json replacer', jsonBigIntReplacer);
+  // Real client IP behind Caddy, for per-IP rate limits (see TRUST_PROXY_HOPS).
+  app.getHttpAdapter().getInstance().set('trust proxy', env.TRUST_PROXY_HOPS);
 
   // Security headers
   app.use(helmet());

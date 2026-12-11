@@ -16,7 +16,7 @@ export async function hasAcceptedConsent() {
 const POINTS: Array<[string, string]> = [
   ["Your phone number and name", "To sign you in and so you and your responder can call each other during a job."],
   ["Your location", "Customers: the pickup point for a request. Providers: your position while you are online, including when the phone is locked or RoadAid is in the background, so we can send you nearby jobs and show customers your arrival."],
-  ["Provider documents and bank details", "To verify providers before they take jobs and to pay their earnings."],
+  ["Provider documents", "To verify providers before they take jobs."],
   ["Requests and payments", "Kept as service and financial records."],
 ];
 

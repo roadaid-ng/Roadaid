@@ -1,4 +1,8 @@
 import { Module } from '@nestjs/common';
+import { APP_GUARD } from '@nestjs/core';
+import { ThrottlerModule } from '@nestjs/throttler';
+import { AppThrottlerGuard } from './common/guards/app-throttler.guard';
+import { throttlerOptions } from './common/throttling/rate-limits';
 import { PrismaModule } from './prisma/prisma.module';
 import { HealthModule } from './health/health.module';
 import { RealtimeModule } from './realtime/realtime.module';
@@ -17,6 +21,7 @@ import { SupportModule } from './support/support.module';
 
 @Module({
   imports: [
+    ThrottlerModule.forRoot(throttlerOptions()),
     PrismaModule,
     HealthModule,
     RealtimeModule,
@@ -33,5 +38,6 @@ import { SupportModule } from './support/support.module';
     MapsModule,
     SupportModule,
   ],
+  providers: [{ provide: APP_GUARD, useClass: AppThrottlerGuard }],
 })
 export class AppModule {}

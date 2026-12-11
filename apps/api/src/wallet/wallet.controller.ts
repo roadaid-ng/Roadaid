@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Post, Put, UseGuards } from '@nestjs/common';
+import { Controller, Get, UseGuards } from '@nestjs/common';
 import { JwtAuthGuard } from '../common/guards/jwt-auth.guard';
 import { CurrentUser } from '../common/decorators/current-user.decorator';
 import { WalletService } from './wallet.service';
@@ -10,7 +10,7 @@ export class WalletController {
   constructor(private readonly service: WalletService) {}
   @Get('wallet') wallet(@CurrentUser('id') id: string) { return this.service.wallet(id); }
   @Get('earnings') earnings(@CurrentUser('id') id: string) { return this.service.earnings(id); }
-  @Put('bank-account') bank(@CurrentUser('id') id: string, @Body() body: { bankName: string; accountNumber: string; accountName: string }) { return this.service.setBankAccount(id, body); }
-  @Post('payouts') payout(@CurrentUser('id') id: string, @Body('amountKobo') amount: string | number) { return this.service.requestPayout(id, BigInt(amount)); }
+  // RoadAid does not pay providers (client decision 11 Dec 2026): providers keep the cash and pay RoadAid its
+  // commission. There is no payout request or bank-account route; past payouts stay readable.
   @Get('payouts') payouts(@CurrentUser('id') id: string) { return this.service.payouts(id); }
 }

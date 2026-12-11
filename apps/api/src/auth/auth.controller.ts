@@ -30,6 +30,7 @@ import {
 } from '@roadaid/shared';
 import { ZodValidationPipe } from '../common/pipes/zod-validation.pipe';
 import { PrismaService } from '../prisma/prisma.service';
+import { HOUR, MINUTE, Limit, LimitPerIp, emailTracker, refreshTokenTracker } from '../common/throttling/rate-limits';
 
 @Controller('auth')
 export class AuthController {
@@ -41,6 +42,7 @@ export class AuthController {
 
   /** Delete the signed-in customer or provider account from the app (store and NDPA requirement). */
   @UseGuards(JwtAuthGuard)
+  @Limit(5, HOUR)
   @Post('account/delete')
   @HttpCode(HttpStatus.OK)
   async deleteAccount(@CurrentUser('id') userId: string, @Req() req: any) {
@@ -48,13 +50,18 @@ export class AuthController {
   }
 
   @Public()
+  // At most 3 codes a day per number and per app install, and 600 a day to numbers with no account: AuthService.requestOtp.
+  // The per-IP limit is loose on purpose (many phones share one carrier address): a real address rarely sees
+  // 30 brand-new sign-ups in an hour, a script reaches it in seconds.
+  @LimitPerIp(30, HOUR)
   @Post('otp/request')
   @HttpCode(HttpStatus.OK)
   async requestOtp(@Body(new ZodValidationPipe(requestOtpSchema)) dto: RequestOtpDto) {
-    return this.authService.requestOtp(dto.phone);
+    return this.authService.requestOtp(dto.phone, dto.deviceId);
   }
 
   @Public()
+  @LimitPerIp(20, 10 * MINUTE) // per code: 5 tries in AuthService
   @Post('otp/verify')
   @HttpCode(HttpStatus.OK)
   async verifyOtp(
@@ -66,6 +73,7 @@ export class AuthController {
   }
 
   @Public()
+  @LimitPerIp(20, 10 * MINUTE) // per account: 5 wrong PINs in AuthService
   @Post('pin/login')
   @HttpCode(HttpStatus.OK)
   async pinLogin(@Body(new ZodValidationPipe(pinLoginSchema)) dto: PinLoginDto, @Req() req: any) {
@@ -73,6 +81,7 @@ export class AuthController {
   }
 
   @UseGuards(JwtAuthGuard)
+  @Limit(10, 15 * MINUTE)
   @Post('pin')
   @HttpCode(HttpStatus.OK)
   async setPin(@CurrentUser('id') userId: string, @Body(new ZodValidationPipe(setPinSchema)) dto: SetPinDto) {
@@ -80,6 +89,8 @@ export class AuthController {
   }
 
   @Public()
+  @Limit(30, MINUTE, refreshTokenTracker)
+  @LimitPerIp(300, MINUTE) // flood cap only: many phones share one carrier address
   @Post('refresh')
   @HttpCode(HttpStatus.OK)
   async refresh(@Body('refreshToken') refreshToken: string, @Req() req: any) {
@@ -90,8 +101,8 @@ export class AuthController {
   @Public()
   @Post('logout')
   @HttpCode(HttpStatus.OK)
-  async logout(@Body('refreshToken') refreshToken: string) {
-    return this.authService.logout(refreshToken);
+  async logout(@Body('refreshToken') refreshToken: string, @Body('pushToken') pushToken?: unknown) {
+    return this.authService.logout(refreshToken, pushToken);
   }
 
   @UseGuards(JwtAuthGuard)
@@ -124,6 +135,8 @@ export class AdminAuthController {
   constructor(private readonly authService: AuthService) {}
 
   @Public()
+  @Limit(5, 15 * MINUTE, emailTracker) // per admin email, from any address
+  @LimitPerIp(20, 15 * MINUTE)
   @Post('login')
   @HttpCode(HttpStatus.OK)
   async adminLogin(

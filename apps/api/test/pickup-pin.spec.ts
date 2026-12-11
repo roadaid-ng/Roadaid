@@ -24,6 +24,10 @@ describe('pickup PIN protection', () => {
 
   it('detects tampering with encrypted customer data', () => {
     const protectedPin = protectPickupPin('4821');
-    expect(() => revealPickupPin(`${protectedPin.encrypted.slice(0, -1)}x`)).toThrow();
+    // Flip one real byte of the ciphertext. (Replacing the last base64url character was flaky: it carries only
+    // 2 real bits, so about 1 run in 16 decoded to the same bytes and nothing was tampered with.)
+    const bytes = Buffer.from(protectedPin.encrypted, 'base64url');
+    bytes[bytes.length - 1] ^= 0x01;
+    expect(() => revealPickupPin(bytes.toString('base64url'))).toThrow();
   });
 });

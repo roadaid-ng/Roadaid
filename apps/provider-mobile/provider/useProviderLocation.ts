@@ -3,6 +3,7 @@ import { AppState } from "react-native";
 import * as Location from "expo-location";
 import { OnboardingStatus } from "@roadaid/shared";
 import { request } from "../api/client";
+import { showDialog } from "../Dialog";
 import { flushLocationBuffer, LOCATION_TASK } from "./locationTask";
 import type { Act, AppMode, Job, MapPoint, Profile, TrackingState } from "./types";
 
@@ -111,6 +112,7 @@ export function useProviderLocation({ token, mode, profile, job, act, load }: {
             heading: point.coords.heading ?? undefined,
             speed: point.coords.speed ?? undefined,
             recordedAt,
+            sentAt: new Date().toISOString(),
           }),
         }, token);
       } catch {
@@ -143,7 +145,7 @@ export function useProviderLocation({ token, mode, profile, job, act, load }: {
         accuracy: Location.Accuracy.High,
       });
       setProviderPoint({ latitude: point.coords.latitude, longitude: point.coords.longitude, accuracy: point.coords.accuracy, recordedAt: new Date(point.timestamp).toISOString() });
-      await request(
+      const sent = await request<{ clockSkewSeconds?: number }>(
         "/provider/location",
         {
           method: "POST",
@@ -154,10 +156,15 @@ export function useProviderLocation({ token, mode, profile, job, act, load }: {
             heading: point.coords.heading ?? undefined,
             speed: point.coords.speed ?? undefined,
             recordedAt: new Date(point.timestamp).toISOString(),
+            // This phone's clock now: the server corrects for a phone whose clock is wrong.
+            sentAt: new Date().toISOString(),
           }),
         },
         token,
       );
+      // RoadAid copes with a wrong clock, but other apps and the offer countdown are easier with the right time.
+      if (Math.abs(sent?.clockSkewSeconds ?? 0) > 3600)
+        showDialog("Your phone's clock is wrong", "Turn on automatic date and time in your phone's settings. RoadAid will keep working meanwhile.");
       await request(
         "/provider/availability",
         { method: "POST", body: JSON.stringify({ state: "ONLINE" }) },

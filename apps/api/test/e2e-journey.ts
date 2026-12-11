@@ -8,7 +8,7 @@ const otp = process.env.OTP_DEV_FIXED_CODE || '123456';
 const suffix = String(Date.now()).slice(-8);
 const customerPhone = `+23481${suffix}`;
 const services = [ServiceType.FUEL, ServiceType.TOWING, ServiceType.LOCKOUT];
-const providerPhones = [...services.map((_, index) => `+23482${suffix.slice(0, 7)}${index}`), `+23482${suffix.slice(0, 7)}9`];
+const providerPhones = [...services.map((_, index) => `+23490${suffix.slice(0, 7)}${index}`), `+23490${suffix.slice(0, 7)}9`];
 const createdUserIds: string[] = [];
 const openSockets: Socket[] = [];
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));

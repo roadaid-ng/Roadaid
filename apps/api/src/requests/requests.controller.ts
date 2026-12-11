@@ -6,13 +6,14 @@ import { Roles } from '../common/decorators/roles.decorator';
 import { CurrentUser } from '../common/decorators/current-user.decorator';
 import { ZodValidationPipe } from '../common/pipes/zod-validation.pipe';
 import { RequestsService } from './requests.service';
+import { MINUTE, Limit } from '../common/throttling/rate-limits';
 
 @Controller('requests')
 @UseGuards(JwtAuthGuard, RolesGuard)
 @Roles(Role.CUSTOMER, Role.PROVIDER)
 export class RequestsController {
   constructor(private readonly requests: RequestsService) {}
-  @Post() create(@CurrentUser('id') id: string, @Headers('idempotency-key') idempotencyKey: string | undefined, @Body(new ZodValidationPipe(createServiceRequestSchema)) dto: CreateServiceRequestDto) { return this.requests.create(id, dto, idempotencyKey); }
+  @Limit(10, MINUTE) @Post() create(@CurrentUser('id') id: string, @Headers('idempotency-key') idempotencyKey: string | undefined, @Body(new ZodValidationPipe(createServiceRequestSchema)) dto: CreateServiceRequestDto) { return this.requests.create(id, dto, idempotencyKey); }
   @Get() list(@CurrentUser('id') id: string) { return this.requests.listOwned(id); }
   @Get(':id') detail(@CurrentUser('id') customerId: string, @Param('id') id: string) { return this.requests.getOwned(customerId, id); }
   @Post(':id/search-again') searchAgain(@CurrentUser('id') customerId: string, @Param('id') id: string) { return this.requests.searchAgainOwned(customerId, id); }

@@ -4,13 +4,12 @@ import { SafeAreaProvider, SafeAreaView } from "react-native-safe-area-context";
 import { ArrowLeft, ChevronRight, ExternalLink, FileText, LogOut, MessageCircle, Phone, ShieldCheck, User } from "lucide-react-native";
 import { PRIVACY_POLICY_URL, SUPPORT_PHONE_DISPLAY, SUPPORT_PHONE_E164, SUPPORT_WHATSAPP_URL } from "@roadaid/shared";
 import { showDialog } from "../Dialog";
-import { Button, Field, NewsOptIn, Notice, Summary } from "../ui";
+import { NewsOptIn, Notice, Summary } from "../ui";
 import { colors } from "../ui/theme";
 import { DOCUMENT_NAMES, isOnline, money, readable, SERVICE_NAMES } from "./helpers";
-import type { BankAccount, InboxNotification, Payout, Profile, ProviderJobHistory, Wallet } from "./types";
+import type { InboxNotification, Payout, Profile, ProviderJobHistory, Wallet } from "./types";
 
 type Tab = "earnings" | "jobs" | "inbox" | "account";
-type Bank = { bankName: string; accountNumber: string; accountName: string };
 
 const TABS: Array<{ id: Tab; label: string }> = [
   { id: "earnings", label: "Earnings" },
@@ -36,14 +35,10 @@ export function AccountPage(props: {
   payouts: Payout[];
   jobs: ProviderJobHistory[];
   notifications: InboxNotification[];
-  bank: Bank; onBank: (value: Bank) => void;
-  payoutNaira: string; onPayoutNaira: (value: string) => void;
   busy: boolean;
   error?: string;
   onBack: () => void;
   onRefresh: () => Promise<void>;
-  onSaveBank: () => Promise<boolean>;
-  onRequestPayout: () => Promise<boolean>;
   onRateCustomer: (requestId: string, rating: number) => void;
   onReadAll: () => void;
   onRead: (item: InboxNotification) => void;
@@ -103,34 +98,19 @@ export function AccountPage(props: {
   );
 }
 
-function EarningsTab({ profile, wallet, payouts, bank, onBank, payoutNaira, onPayoutNaira, busy, onSaveBank, onRequestPayout }: React.ComponentProps<typeof AccountPage>) {
-  const [editingBank, setEditingBank] = useState(false);
-  const [askingPayout, setAskingPayout] = useState(false);
-  const [savedBank, setSavedBank] = useState<BankAccount | undefined>(profile.bankAccounts?.[0]);
+/** RoadAid does not pay providers (client decision 11 Dec 2026): no payout request or bank account here. */
+function EarningsTab({ wallet, payouts }: React.ComponentProps<typeof AccountPage>) {
   const todayKey = lagosDay(new Date());
   const today = wallet?.entries.filter((entry) => entry.amountKobo > 0 && lagosDay(new Date(entry.createdAt)) === todayKey) ?? [];
   const todayKobo = today.reduce((total, entry) => total + entry.amountKobo, 0);
   const due = wallet?.cashCommissionDueKobo ?? 0;
   const limit = wallet?.cashCommissionLimitKobo ?? 0;
   const usedPercent = limit > 0 ? Math.min(100, Math.round((due * 100) / limit)) : 0;
-  const payoutWaiting = payouts.some((payout) => payout.status === "REQUESTED");
-  // Activity: ledger entries and payout requests together, newest first.
+  // Activity: ledger entries and any past payouts together, newest first.
   const activity = [
     ...(wallet?.entries ?? []).map((entry) => ({ id: entry.id, title: entry.description, meta: shortDate(entry.createdAt), at: entry.createdAt, amount: signed(entry.amountKobo), negative: entry.amountKobo < 0 })),
     ...payouts.map((payout) => ({ id: payout.id, title: "Payout request", meta: `${shortDate(payout.requestedAt)} · ${readable(payout.status)}`, at: payout.requestedAt, amount: money(payout.amountKobo), negative: false })),
   ].sort((a, b) => Date.parse(b.at) - Date.parse(a.at)).slice(0, 6);
-
-  async function saveBank() {
-    if (await onSaveBank()) { setSavedBank({ ...bank }); setEditingBank(false); }
-  }
-  async function sendPayout() {
-    if (await onRequestPayout()) setAskingPayout(false);
-  }
-  function startPayout() {
-    if (!savedBank) { setEditingBank(true); showDialog("Add your bank account first", "Payouts go to the bank account saved below."); return; }
-    if (payoutWaiting) { showDialog("A payout is already waiting", "RoadAid Operations reviews one payout request at a time."); return; }
-    setAskingPayout(true);
-  }
 
   return (
     <>
@@ -139,15 +119,7 @@ function EarningsTab({ profile, wallet, payouts, bank, onBank, payoutNaira, onPa
         <Text style={s.balanceValue}>{signed(wallet?.balanceKobo ?? 0)}</Text>
         <View style={s.balanceRow}>
           <Text style={s.balanceMeta}>Today {money(todayKobo)} · {today.length} {today.length === 1 ? "job" : "jobs"}</Text>
-          <Pressable accessibilityRole="button" onPress={startPayout} hitSlop={8}><Text style={s.balanceAction}>Request payout ›</Text></Pressable>
         </View>
-        {askingPayout ? (
-          <View style={s.inlineForm}>
-            <Field label="Amount (whole naira)" value={payoutNaira} onChangeText={(value) => onPayoutNaira(value.replace(/\D/g, ""))} keyboardType="number-pad" />
-            <Button label="Send payout request" onPress={() => void sendPayout()} busy={busy} disabled={!payoutNaira} />
-            <Pressable accessibilityRole="button" onPress={() => setAskingPayout(false)} style={s.textButton}><Text style={s.balanceMeta}>Cancel</Text></Pressable>
-          </View>
-        ) : null}
       </View>
 
       {due > 0 || wallet?.commissionBlocked ? (
@@ -183,25 +155,7 @@ function EarningsTab({ profile, wallet, payouts, bank, onBank, payoutNaira, onPa
             <View style={s.flex}><Text style={s.rowTitle} numberOfLines={1}>{item.title}</Text><Text style={s.muted}>{item.meta}</Text></View>
             <Text style={[s.amount, item.negative && s.negative]}>{item.amount}</Text>
           </View>
-        )) : <Text style={[s.muted, s.empty]}>Completed jobs and payouts will appear here.</Text>}
-      </View>
-
-      <Text style={s.section}>PAYOUT ACCOUNT</Text>
-      <View style={s.card}>
-        {editingBank || !savedBank ? (
-          <>
-            <Field label="Bank name" value={bank.bankName} onChangeText={(bankName) => onBank({ ...bank, bankName })} maxLength={100} />
-            <Field label="10-digit account number" value={bank.accountNumber} onChangeText={(accountNumber) => onBank({ ...bank, accountNumber: accountNumber.replace(/\D/g, "").slice(0, 10) })} keyboardType="number-pad" />
-            <Field label="Account name" value={bank.accountName} onChangeText={(accountName) => onBank({ ...bank, accountName })} maxLength={255} />
-            <Button label="Save bank account" onPress={() => void saveBank()} busy={busy} disabled={!bank.bankName.trim() || bank.accountNumber.length !== 10 || !bank.accountName.trim()} />
-            {savedBank ? <Pressable accessibilityRole="button" onPress={() => setEditingBank(false)} style={s.textButton}><Text style={s.muted}>Cancel</Text></Pressable> : null}
-          </>
-        ) : (
-          <View style={s.row}>
-            <View style={s.flex}><Text style={s.strong}>{savedBank.bankName} ·· {savedBank.accountNumber.slice(-4)}</Text><Text style={s.muted}>{savedBank.accountName}</Text></View>
-            <Pressable accessibilityRole="button" accessibilityLabel="Change bank account" onPress={() => { onBank({ bankName: savedBank.bankName, accountNumber: savedBank.accountNumber, accountName: savedBank.accountName }); setEditingBank(true); }} style={s.ghost}><Text style={s.ghostText}>Change</Text></Pressable>
-          </View>
-        )}
+        )) : <Text style={[s.muted, s.empty]}>Completed jobs will appear here.</Text>}
       </View>
     </>
   );
@@ -352,8 +306,6 @@ const s = StyleSheet.create({
   balanceValue: { color: colors.white, fontSize: 30, fontWeight: "800", marginTop: 2, marginBottom: 10, fontVariant: ["tabular-nums"] },
   balanceRow: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", gap: 12 },
   balanceMeta: { color: "#B9BEC6", fontSize: 13, flexShrink: 1 },
-  balanceAction: { color: colors.amber, fontSize: 14, fontWeight: "800" },
-  inlineForm: { marginTop: 12, padding: 12, borderRadius: 12, backgroundColor: colors.white },
   row: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 12 },
   flex: { flex: 1, minWidth: 0 },
   alignEnd: { alignItems: "flex-end" },
@@ -384,7 +336,6 @@ const s = StyleSheet.create({
   empty: { paddingVertical: 16 },
   ghost: { borderWidth: 1, borderColor: colors.border, borderRadius: 10, paddingHorizontal: 12, minHeight: 38, justifyContent: "center", backgroundColor: colors.white },
   ghostText: { color: colors.ink, fontWeight: "700", fontSize: 14 },
-  textButton: { minHeight: 40, alignItems: "center", justifyContent: "center" },
   stars: { flexDirection: "row", gap: 2 },
   star: { width: 34, height: 34, alignItems: "center", justifyContent: "center" },
   starText: { fontSize: 22, color: colors.amberDeep },

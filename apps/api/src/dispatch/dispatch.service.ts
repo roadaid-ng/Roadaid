@@ -14,6 +14,8 @@ import { MapsService } from '../maps/maps.service';
 type LockedRequest = { id: string; status: RequestStatus; service_type: ServiceType; offers_made_count: number; search_started_at: Date; dispatch_round: number };
 type Candidate = { user_id: string; dist_m: number; completed_jobs: number; lat: number; lng: number; pickup_lat: number; pickup_lng: number };
 // Fallback when Google Routes has no answer: straight-line distance at about 30 km/h (SPEC §7).
+const PICKUP_PIN_MAX_FAILURES = 5;
+const PICKUP_PIN_WINDOW_MS = 15 * 60_000;
 const straightLineEta = (distanceM: number) => Math.max(60, Math.round(Number(distanceM) / 8.3));
 
 @Injectable()
@@ -90,7 +92,15 @@ export class DispatchService implements OnModuleInit, OnModuleDestroy {
       const cause = error instanceof Error ? error : new Error(String(error));
       this.logger.error(`Failed to enqueue dispatch:next for request ${requestId}; running inline`, cause.stack);
     }
-    await this.dispatchNext(requestId);
+    // The caller's own change (new request, decline, returned job, search again) is already committed.
+    // A failed matching attempt must not turn that into an error for the app: the queued job, its
+    // retries and the 15 s sweeper are the durable path and will match the request.
+    try {
+      await this.dispatchNext(requestId);
+    } catch (error) {
+      const cause = error instanceof Error ? error : new Error(String(error));
+      this.logger.error(`Inline dispatch:next failed for request ${requestId}; the queue and sweeper will retry`, cause.stack);
+    }
   }
 
   async dispatchNext(requestId: string) {
@@ -116,6 +126,7 @@ export class DispatchService implements OnModuleInit, OnModuleDestroy {
         JOIN users u ON u.id=pp.user_id AND u.status='ACTIVE'
         JOIN provider_locations pl ON pl.provider_id=pp.user_id
         WHERE sr.id=${requestId}::uuid AND pp.onboarding_status='APPROVED' AND pp.availability='ONLINE' AND pp.current_request_id IS NULL
+          AND pp.user_id <> sr.customer_id
           AND COALESCE((SELECT -SUM(le.amount_kobo) FROM ledger_entries le WHERE le.provider_id=pp.user_id AND (le.type='PLATFORM_COMMISSION' OR (le.type='ADJUSTMENT' AND le.description LIKE 'Cash commission settlement%'))), 0) < ${cashCommissionLimit}
           AND pl.received_at > now() - make_interval(secs => ${settings.staleLocationSeconds}) AND pl.accuracy_m <= 200
           AND ST_DWithin(pl.location, sr.pickup_location, ${settings.searchRadiusKm * 1000})
@@ -130,6 +141,7 @@ export class DispatchService implements OnModuleInit, OnModuleDestroy {
           JOIN provider_locations pl ON pl.provider_id=pp.user_id
           JOIN users u ON u.id=pp.user_id AND u.status='ACTIVE'
           WHERE sr.id=${requestId}::uuid AND pl.received_at > now() - make_interval(secs => ${settings.staleLocationSeconds}) AND pl.accuracy_m <= 200
+          AND pp.user_id <> sr.customer_id
           AND COALESCE((SELECT -SUM(le.amount_kobo) FROM ledger_entries le WHERE le.provider_id=pp.user_id AND (le.type='PLATFORM_COMMISSION' OR (le.type='ADJUSTMENT' AND le.description LIKE 'Cash commission settlement%'))), 0) < ${cashCommissionLimit}
           AND ST_DWithin(pl.location, sr.pickup_location, ${settings.searchRadiusKm * 1000})
           AND NOT EXISTS (SELECT 1 FROM dispatch_offers o WHERE o.request_id=sr.id AND o.provider_id=pp.user_id AND o.round=${request.dispatch_round})`;
@@ -304,7 +316,7 @@ export class DispatchService implements OnModuleInit, OnModuleDestroy {
     if (!request) throw new ConflictException({ code: 'JOB_NOT_ASSIGNED', message: 'This job is not assigned to you' });
     if (!(new Set<RequestStatus>([RequestStatus.EN_ROUTE, RequestStatus.ARRIVED, RequestStatus.IN_PROGRESS, RequestStatus.COMPLETED])).has(to)) throw new ConflictException({ code: 'INVALID_PROVIDER_STATUS', message: 'Provider cannot set this request status' });
     if (to === RequestStatus.ARRIVED) {
-      if (!request.pickupPinHash || !pickupPin || !/^\d{4}$/.test(pickupPin) || !verifyPickupPin(pickupPin, request.pickupPinHash)) throw new ConflictException({ code: 'INVALID_PICKUP_PIN', message: 'Ask the customer for the correct 4-digit pickup PIN' });
+      await this.checkPickupPin(providerId, requestId, request.pickupPinHash, pickupPin);
       const updated = await this.states.transition(requestId, to, { type: 'PROVIDER', id: providerId }, {}, { pickupVerifiedAt: new Date() });
       await this.notifyCustomerStatus(updated.customerId, requestId, to);
       return updated;
@@ -312,6 +324,25 @@ export class DispatchService implements OnModuleInit, OnModuleDestroy {
     const updated = await this.states.transition(requestId, to, { type: 'PROVIDER', id: providerId });
     await this.notifyCustomerStatus(updated.customerId, requestId, to);
     return updated;
+  }
+
+  /**
+   * A 4-digit PIN has only 10,000 values: allow PICKUP_PIN_MAX_FAILURES wrong guesses per request in a
+   * rolling PICKUP_PIN_WINDOW_MS, counted from append-only PICKUP_PIN_FAILED events under the request lock.
+   */
+  private async checkPickupPin(providerId: string, requestId: string, pinHash: string | null, pin?: string) {
+    const outcome = await this.prisma.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT id FROM service_requests WHERE id=${requestId}::uuid FOR UPDATE`;
+      const failures = await tx.requestEvent.count({ where: { requestId, type: 'PICKUP_PIN_FAILED', createdAt: { gte: new Date(Date.now() - PICKUP_PIN_WINDOW_MS) } } });
+      if (failures >= PICKUP_PIN_MAX_FAILURES) return 'LOCKED' as const;
+      if (pinHash && pin && /^\d{4}$/.test(pin) && verifyPickupPin(pin, pinHash)) return 'OK' as const;
+      await tx.requestEvent.create({ data: { requestId, type: 'PICKUP_PIN_FAILED', actorType: 'PROVIDER', actorId: providerId, payload: { attempt: failures + 1 } } });
+      return failures + 1 >= PICKUP_PIN_MAX_FAILURES ? 'LOCKED_NOW' as const : 'INVALID' as const;
+    });
+    if (outcome === 'OK') return;
+    if (outcome === 'LOCKED_NOW') this.realtime.emitAdminAlert('PICKUP_PIN_LOCKED', requestId, 'A responder entered the wrong pickup PIN too many times');
+    if (outcome === 'INVALID') throw new ConflictException({ code: 'INVALID_PICKUP_PIN', message: 'Ask the customer for the correct 4-digit pickup PIN' });
+    throw new ConflictException({ code: 'PICKUP_PIN_LOCKED', message: 'Too many wrong PINs. Wait 15 minutes or contact RoadAid Operations.' });
   }
 
   private async notifyCustomerStatus(customerId: string, requestId: string, status: RequestStatus) {
@@ -340,6 +371,8 @@ export class DispatchService implements OnModuleInit, OnModuleDestroy {
       await tx.requestEvent.create({ data: { requestId, type: 'CANCELLED', actorType: 'PROVIDER', actorId: providerId, payload: { reason, previousStatus: request.status, action: 'RETURNED_TO_SEARCH', previousOffersMade: request.offers_made_count } } });
       return { count: 0, customerId: request.customer_id };
     });
+    // The returning provider must stop receiving the next responder's live location and updates.
+    this.realtime.removeFromRequestRoom(providerId, requestId);
     this.realtime.emitRequestUpdated(requestId, { status: RequestStatus.SEARCHING, providerId: null });
     await this.notifications.send(resumed.customerId, { title: 'Finding another responder', body: 'Your previous responder could not continue. RoadAid is matching the next eligible responder now.', data: { type: 'PROVIDER_RETURNED_JOB', requestId }, priority: 'high' });
     await this.triggerNext(requestId, resumed.count);
@@ -392,31 +425,46 @@ export class DispatchService implements OnModuleInit, OnModuleDestroy {
       JOIN provider_profiles pp ON pp.user_id=ps.provider_id AND pp.onboarding_status='APPROVED' AND pp.availability='ONLINE' AND pp.current_request_id IS NULL
       JOIN provider_locations pl ON pl.provider_id=pp.user_id AND pl.received_at > now() - interval '90 seconds' AND pl.accuracy_m <= 200
       JOIN users u ON u.id=pp.user_id AND u.status='ACTIVE'
-      WHERE sr.id=${requestId}::uuid
+      WHERE sr.id=${requestId}::uuid AND pp.user_id <> sr.customer_id
         AND COALESCE((SELECT -SUM(le.amount_kobo) FROM ledger_entries le WHERE le.provider_id=pp.user_id AND (le.type='PLATFORM_COMMISSION' OR (le.type='ADJUSTMENT' AND le.description LIKE 'Cash commission settlement%'))), 0) < ${cashCommissionLimit}
       ORDER BY ST_Distance(pl.location, sr.pickup_location) LIMIT 50`;
   }
 
   async manualAssign(requestId: string, providerId: string, adminId: string) {
     const cashCommissionLimit = WalletService.commissionLimitKobo();
-    const assigned = await this.prisma.$transaction(async (tx) => {
+    const { assigned, cancelledOffers } = await this.prisma.$transaction(async (tx) => {
       const rows = await tx.$queryRaw<Array<{ status: RequestStatus; service_type: ServiceType; dispatch_round: number }>>`SELECT status, service_type, dispatch_round FROM service_requests WHERE id=${requestId}::uuid FOR UPDATE`;
       const request = rows[0];
       if (!request || !(new Set<RequestStatus>([RequestStatus.ESCALATED, RequestStatus.SEARCHING])).has(request.status)) throw new ConflictException({ code: 'REQUEST_NOT_ASSIGNABLE', message: 'Request cannot be manually assigned' });
+      // Eligible: ONLINE, or RESERVED only by this very request's pending offer (Ops assigning the provider
+      // who is looking at the offer). Never the customer themself (a provider account asking for help).
       const providers = await tx.$queryRaw<Array<{ user_id: string }>>`
         SELECT pp.user_id FROM provider_profiles pp JOIN provider_services ps ON ps.provider_id=pp.user_id
-        JOIN users u ON u.id=pp.user_id WHERE pp.user_id=${providerId}::uuid AND pp.onboarding_status='APPROVED'
-        AND pp.availability='ONLINE' AND pp.current_request_id IS NULL AND ps.service_type=${request.service_type}::"ServiceType" AND ps.status='APPROVED' AND u.status='ACTIVE'
+        JOIN users u ON u.id=pp.user_id JOIN service_requests sr ON sr.id=${requestId}::uuid
+        WHERE pp.user_id=${providerId}::uuid AND pp.onboarding_status='APPROVED' AND pp.user_id <> sr.customer_id
+        AND (pp.availability='ONLINE' OR (pp.availability='RESERVED' AND EXISTS (SELECT 1 FROM dispatch_offers po WHERE po.provider_id=pp.user_id AND po.request_id=sr.id AND po.status='PENDING')))
+        AND pp.current_request_id IS NULL AND ps.service_type=${request.service_type}::"ServiceType" AND ps.status='APPROVED' AND u.status='ACTIVE'
         AND COALESCE((SELECT -SUM(le.amount_kobo) FROM ledger_entries le WHERE le.provider_id=pp.user_id AND (le.type='PLATFORM_COMMISSION' OR (le.type='ADJUSTMENT' AND le.description LIKE 'Cash commission settlement%'))), 0) < ${cashCommissionLimit}
         FOR UPDATE OF pp`;
       if (!providers.length) throw new ConflictException({ code: 'PROVIDER_NOT_ELIGIBLE', message: 'Provider is no longer eligible or available' });
-      await tx.dispatchOffer.updateMany({ where: { requestId, status: OfferStatus.PENDING }, data: { status: OfferStatus.CANCELLED, respondedAt: new Date() } });
-      const offer = await tx.dispatchOffer.create({ data: { requestId, providerId, sequenceNo: 1, round: request.dispatch_round, status: OfferStatus.ACCEPTED, offeredAt: new Date(), expiresAt: new Date(), respondedAt: new Date() } });
-      const updated = await tx.serviceRequest.update({ where: { id: requestId }, data: { status: RequestStatus.ASSIGNED, providerId, currentOfferId: offer.id, acceptedAt: new Date() } });
+      const now = new Date();
+      const pending = await tx.dispatchOffer.findMany({ where: { requestId, status: OfferStatus.PENDING }, select: { id: true, providerId: true } });
+      if (pending.length) await tx.dispatchOffer.updateMany({ where: { id: { in: pending.map((offer) => offer.id) }, status: OfferStatus.PENDING }, data: { status: OfferStatus.CANCELLED, respondedAt: now } });
+      // Anyone else whose pending offer was just cancelled goes back to ONLINE now, not at the next sweep.
+      const released = pending.filter((offer) => offer.providerId !== providerId);
+      for (const offer of released) await tx.providerProfile.updateMany({ where: { userId: offer.providerId, availability: ProviderAvailability.RESERVED }, data: { availability: ProviderAvailability.ONLINE } });
+      // One offer row per (request, provider, round): reuse it if this provider already had one this round
+      // (declined, expired, returned the job), otherwise the insert hits the unique key.
+      const existing = await tx.dispatchOffer.findUnique({ where: { requestId_providerId_round: { requestId, providerId, round: request.dispatch_round } } });
+      const offer = existing
+        ? await tx.dispatchOffer.update({ where: { id: existing.id }, data: { status: OfferStatus.ACCEPTED, respondedAt: now, declineReason: null } })
+        : await tx.dispatchOffer.create({ data: { requestId, providerId, sequenceNo: 1, round: request.dispatch_round, status: OfferStatus.ACCEPTED, offeredAt: now, expiresAt: now, respondedAt: now } });
+      const updated = await tx.serviceRequest.update({ where: { id: requestId }, data: { status: RequestStatus.ASSIGNED, providerId, currentOfferId: offer.id, acceptedAt: now } });
       await tx.providerProfile.update({ where: { userId: providerId }, data: { availability: ProviderAvailability.BUSY, currentRequestId: requestId } });
-      await tx.requestEvent.create({ data: { requestId, type: 'ADMIN_ACTION', actorType: 'ADMIN', actorId: adminId, payload: { action: 'MANUAL_ASSIGN', providerId, offerId: offer.id } } });
-      return updated;
+      await tx.requestEvent.create({ data: { requestId, type: 'ADMIN_ACTION', actorType: 'ADMIN', actorId: adminId, payload: { action: 'MANUAL_ASSIGN', providerId, offerId: offer.id, reusedOffer: Boolean(existing) } } });
+      return { assigned: updated, cancelledOffers: released };
     });
+    for (const offer of cancelledOffers) this.realtime.emitOfferCancelled(offer.providerId, offer.id);
     this.realtime.emitRequestUpdated(requestId, assigned);
     return assigned;
   }

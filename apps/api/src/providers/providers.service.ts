@@ -5,6 +5,7 @@ import {
   ConflictException,
   ForbiddenException,
   Inject,
+  Logger,
   Optional,
 } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
@@ -22,9 +23,24 @@ import {
 } from '@roadaid/shared';
 import { WalletService } from '../wallet/wallet.service';
 import { MapsService } from '../maps/maps.service';
+import { DispatchService } from '../dispatch/dispatch.service';
+
+/**
+ * Gap between the server clock and the phone's (`sentAt` is the phone's time when it sent the update), M1.
+ * Only applied beyond 60 s: normal phones are untouched, and a phone with a wrong clock still has its points
+ * placed on the server's timeline, which is the source of truth for time (SPEC §0 rule 7).
+ */
+export function clockCorrectionMs(sentAt: unknown, now = Date.now()) {
+  if (typeof sentAt !== 'string') return 0;
+  const sent = Date.parse(sentAt);
+  if (!Number.isFinite(sent)) return 0;
+  const gap = now - sent;
+  return Math.abs(gap) > 60_000 ? gap : 0;
+}
 
 @Injectable()
 export class ProvidersService {
+  private readonly logger = new Logger(ProvidersService.name);
   private readonly lastEtaRefresh = new Map<string, number>();
   constructor(
     private readonly prisma: PrismaService,
@@ -32,6 +48,7 @@ export class ProvidersService {
     private readonly realtimeGateway: RealtimeGateway,
     @Optional() private readonly wallet?: WalletService,
     @Optional() private readonly maps?: MapsService,
+    @Optional() private readonly dispatch?: DispatchService,
   ) {}
 
   async getProfile(userId: string) {
@@ -353,6 +370,19 @@ export class ProvidersService {
         });
       }
 
+      // A provider account that asked for help in Customer mode must not be matched to that same request.
+      const ownRequest = await this.prisma.serviceRequest.findFirst({
+        where: { customerId: providerId, status: { in: ['REQUESTED', 'SEARCHING', 'ASSIGNED', 'EN_ROUTE', 'ARRIVED', 'IN_PROGRESS', 'ESCALATED'] } },
+        select: { id: true, code: true },
+      });
+      if (ownRequest) {
+        throw new ConflictException({
+          code: 'PROVIDER_HAS_OPEN_CUSTOMER_REQUEST',
+          message: `Finish or cancel your own request (${ownRequest.code}) before going online.`,
+          details: { requestId: ownRequest.id },
+        });
+      }
+
       // Check fresh location (<90s)
       if (!profile.location) {
         throw new BadRequestException({
@@ -370,21 +400,44 @@ export class ProvidersService {
       }
     }
 
-    const updated = await this.prisma.providerProfile.update({
-      where: { userId: providerId },
-      data: { availability: state },
+    const { updated, next, declineOfferId } = await this.prisma.$transaction(async (tx) => {
+      // Lock the provider row first: dispatch reserves providers and accepts offers under the same lock, so
+      // nothing can slip in between the checks below and the write (S2).
+      const [locked] = await tx.$queryRaw<Array<{ current_request_id: string | null }>>`
+        SELECT current_request_id FROM provider_profiles WHERE user_id=${providerId}::uuid FOR UPDATE`;
+      // No going offline or pausing mid-job (client decision 11 Dec 2026): finish or hand the job back first (S1).
+      if (locked?.current_request_id)
+        throw new ConflictException({ code: 'PROVIDER_HAS_ACTIVE_JOB', message: 'Finish or hand back your current job before changing your availability.' });
+      const pending = await tx.dispatchOffer.findFirst({ where: { providerId, status: 'PENDING' }, select: { id: true } });
+      // Going online (or un-pausing) while an offer is still pending keeps the reservation: an ONLINE provider with
+      // a pending offer would be picked for a second request and break the one-pending-offer rule (B3).
+      const nextState = state === ProviderAvailability.ONLINE && pending ? ProviderAvailability.RESERVED : state;
+      const row = await tx.providerProfile.update({ where: { userId: providerId }, data: { availability: nextState } });
+      return { updated: row, next: nextState, declineOfferId: state !== ProviderAvailability.ONLINE ? pending?.id : undefined };
     });
 
+    // Going offline or pausing with an offer waiting declines it, so the customer's search moves on at once.
+    // The provider is already OFFLINE/UNAVAILABLE, so the decline's RESERVED→ONLINE release does not apply to them.
+    if (declineOfferId) {
+      await this.dispatch?.respond(providerId, declineOfferId, false, 'Provider went offline').catch((error: unknown) => {
+        // Usually the offer ran out or the request ended meanwhile: its expiry handles the rest.
+        this.logger.warn(`Could not decline offer ${declineOfferId} when provider ${providerId} went ${next}: ${error instanceof Error ? error.message : 'unknown error'}`);
+      });
+    }
+
     // Realtime notification to admin
-    this.realtimeGateway.emitProviderAvailability(providerId, state);
+    this.realtimeGateway.emitProviderAvailability(providerId, next);
 
     return updated;
   }
 
-  async updateLocation(providerId: string, dto: LocationUpdateDto, emitRealtime = true) {
+  async updateLocation(providerId: string, input: LocationUpdateDto, emitRealtime = true) {
     const profile = await this.prisma.providerProfile.findUnique({ where: { userId: providerId } });
     if (!profile) throw new NotFoundException({ code: 'PROVIDER_PROFILE_NOT_FOUND', message: 'Provider profile not found' });
-    const recordedAt = new Date(dto.recordedAt);
+    const correction = clockCorrectionMs(input.sentAt);
+    const recordedAt = new Date(Date.parse(input.recordedAt) + correction);
+    const dto: LocationUpdateDto = { ...input, recordedAt: recordedAt.toISOString() };
+    delete dto.sentAt;
     const now = Date.now();
     if (recordedAt.getTime() > now + 60_000 || recordedAt.getTime() < now - 5 * 60_000) {
       throw new BadRequestException({ code: 'INVALID_LOCATION_TIME', message: 'Location timestamp is outside the accepted range' });
@@ -415,19 +468,22 @@ export class ProvidersService {
     });
     const receivedAt = new Date().toISOString();
     if (latestAccepted && profile.currentRequestId && emitRealtime) await this.publishLocation(providerId, profile.currentRequestId, dto, receivedAt);
-    return { success: true, accepted: latestAccepted, receivedAt, warning: dto.accuracy > 200 ? 'LOW_ACCURACY' : undefined };
+    return { success: true, accepted: latestAccepted, receivedAt, warning: dto.accuracy > 200 ? 'LOW_ACCURACY' : undefined, clockSkewSeconds: correction ? Math.round(-correction / 1000) : undefined /* phone ahead of the server: positive */ };
   }
 
-  async updateLocationBatch(providerId: string, points: LocationUpdateDto[]) {
+  async updateLocationBatch(providerId: string, points: LocationUpdateDto[], sentAt?: unknown) {
     if (!Array.isArray(points) || points.length === 0 || points.length > 200) throw new BadRequestException({ code: 'INVALID_LOCATION_BATCH', message: 'Location batch must contain between 1 and 200 points' });
+    const correction = clockCorrectionMs(sentAt);
     const deduplicated = new Map<string, LocationUpdateDto>();
     for (const point of points) {
       const parsed = locationUpdateSchema.safeParse(point);
       if (!parsed.success) throw new BadRequestException({ code: 'INVALID_LOCATION_POINT', message: 'Location batch contains an invalid point' });
-      const recordedAt = new Date(parsed.data.recordedAt);
+      const recordedAt = new Date(Date.parse(parsed.data.recordedAt) + correction);
       const now = Date.now();
       if (recordedAt.getTime() > now + 60_000 || recordedAt.getTime() < now - 5 * 60_000) throw new BadRequestException({ code: 'INVALID_LOCATION_TIME', message: 'Location timestamp is outside the accepted range' });
-      deduplicated.set(parsed.data.recordedAt, parsed.data);
+      const corrected = { ...parsed.data, recordedAt: recordedAt.toISOString() };
+      delete corrected.sentAt;
+      deduplicated.set(corrected.recordedAt, corrected);
     }
     const ordered = [...deduplicated.values()].sort((a, b) => Date.parse(a.recordedAt) - Date.parse(b.recordedAt));
     const profile = await this.prisma.providerProfile.findUnique({ where: { userId: providerId } });
@@ -461,7 +517,7 @@ export class ProvidersService {
     if (latestAccepted && profile.currentRequestId) {
       await this.publishLocation(providerId, profile.currentRequestId, newest, new Date().toISOString());
     }
-    return { success: true, accepted: ordered.length, latestAccepted };
+    return { success: true, accepted: ordered.length, latestAccepted, clockSkewSeconds: correction ? Math.round(-correction / 1000) : undefined /* phone ahead of the server: positive */ };
   }
 
   private async publishLocation(providerId: string, requestId: string, point: LocationUpdateDto, receivedAt: string) {

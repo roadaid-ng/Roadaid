@@ -4,6 +4,7 @@ import {
   ConflictException,
   ForbiddenException,
   Injectable,
+  Logger,
   NotFoundException,
 } from "@nestjs/common";
 import { Prisma, RequestStatus } from "@prisma/client";
@@ -14,8 +15,20 @@ import { DispatchService } from "../dispatch/dispatch.service";
 import { RequestStateService } from "./request-state.service";
 import { protectPickupPin, revealPickupPin } from "./pickup-pin";
 
+/** The customer may call the responder only while the job is active (SPEC 10); afterwards the API stops returning the number. */
+const PHONE_VISIBLE_STATUSES = new Set<string>([RequestStatus.ASSIGNED, RequestStatus.EN_ROUTE, RequestStatus.ARRIVED, RequestStatus.IN_PROGRESS]);
+function withoutInactiveProviderPhone<T>(request: T): T {
+  const source = request as T & { status?: string; provider?: { phone?: string | null } | null };
+  if (!source.provider || PHONE_VISIBLE_STATUSES.has(source.status ?? "")) return request;
+  return { ...source, provider: { ...source.provider, phone: null } };
+}
+
+/** The customer needs the pickup PIN only until the job ends (P2). */
+const PIN_HIDDEN_STATUSES = new Set<string>([RequestStatus.COMPLETED, RequestStatus.CANCELLED]);
+
 @Injectable()
 export class RequestsService {
+  private readonly logger = new Logger(RequestsService.name);
   constructor(
     private readonly prisma: PrismaService,
     private readonly pricing: PricingService,
@@ -200,13 +213,27 @@ export class RequestsService {
   }
   private async withCustomerSecrets<T extends { pickupPinEncrypted?: string | null }>(requests: T[]) {
     return requests.map((request) => {
-      const source = request as T & { pickupPinHash?: string | null };
+      const source = request as T & { id?: string; status?: string; pickupPinHash?: string | null };
       const pickupPinEncrypted = source.pickupPinEncrypted;
       const safe = { ...source };
       delete safe.pickupPinEncrypted;
       delete safe.pickupPinHash;
-      return { ...safe, pickupPin: pickupPinEncrypted ? revealPickupPin(pickupPinEncrypted) : null };
+      const pickupPin = pickupPinEncrypted && !PIN_HIDDEN_STATUSES.has(source.status ?? "") ? this.revealPinOrNull(source.id, pickupPinEncrypted) : null;
+      return { ...withoutInactiveProviderPhone(safe), pickupPin };
     });
+  }
+
+  /**
+   * A PIN that no longer decrypts (its key changed: REQUEST_SECRET_KEY, or JWT_ACCESS_SECRET when that is unset)
+   * must not break the customer's whole request list (K1). The customer then sees no PIN; Ops can help.
+   */
+  private revealPinOrNull(requestId: string | undefined, encrypted: string) {
+    try {
+      return revealPickupPin(encrypted);
+    } catch {
+      this.logger.warn(`Pickup PIN for request ${requestId ?? "unknown"} could not be decrypted; was REQUEST_SECRET_KEY changed?`);
+      return null;
+    }
   }
   /** The customer starts a new search after nobody accepted (status ESCALATED). */
   searchAgainOwned(customerId: string, id: string) {

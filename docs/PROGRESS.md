@@ -1,5 +1,38 @@
 # ROADAID — BUILD PROGRESS TRACKER
 
+## QA round 2 fixes — 11 Dec 2026
+
+Catalog: `docs/qa/EDGE_CASE_CATALOG.md` section 7. Client decisions: DECISIONS item 19. Tests: `apps/api/test/qa-round2.spec.ts` (30 tests, written failing first) plus updated `auth`, `rate-limits`, `providers`, `qa-hardening`, `wallet` and `pickup-pin` specs.
+- **No provider payouts (W1/C3):** `PUT /provider/bank-account` and `POST /provider/payouts` removed with the app's payout form and bank-account section; payout history stays readable. Ops "mark paid" on a cash request now charges the provider the commission (no earning credited) and is refused when no provider took the request. Consent screen and privacy page no longer mention bank details or paying providers.
+- **Sign-in codes (X1):** the 600/day ceiling counts and blocks only numbers with no account; an early warning is logged at half; `otp/request` is also limited to 30 per client address per hour.
+- **Pickup PIN (K1/P2):** new optional `REQUEST_SECRET_KEY` (env examples, runbook, start-up warning when unset in production); a PIN that cannot be decrypted is returned as `null` instead of failing `GET /requests`; the PIN is no longer returned for completed or cancelled requests.
+- **Share links (P1):** `/public/requests/:token` returns 404 two hours after completion or cancellation.
+- **Availability (S1/S2):** the change runs under the provider row lock; OFFLINE/UNAVAILABLE refused with 409 `PROVIDER_HAS_ACTIVE_JOB` during a job; going offline with an offer waiting declines it.
+- **Clock (M1):** location updates accept `sentAt`; beyond a 60 s gap the points are shifted onto server time and the response returns `clockSkewSeconds`. The app sends `sentAt` and asks the provider to fix a clock more than an hour off.
+- **Sign-out (A8/M2):** the app sends its push token with `POST /auth/logout`, and the API removes it for the owner of that refresh token. Unsent location points are cleared at sign-out. The location buffer is read and written one operation at a time (M3).
+- **Small:** concurrent payout decisions are refused, not overwritten (W2); mark-paid without a reference is a 400 (W3); the pickup-PIN tamper test flipped a character that sometimes changed nothing (349 misses in 5,000 runs before, 0 after; T1).
+- Verification: workspace `pnpm lint`, `pnpm typecheck` and `pnpm test` PASS (API 281/281, shared 8/8). Not run: live Postgres suites (Docker not running); nothing tried on a phone (needs a new app build): the clock-wrong dialog, sign-out push removal, the Earnings tab without payouts.
+
+## Rate limits across the API — 11 Dec 2026
+
+- Before: `@nestjs/throttler` was a dependency but no guard was registered. Nothing limited sign-in guesses, SMS sends, admin password guesses or Google-billed maps calls (QA catalog A1, A4, A5).
+- API: a global `AppThrottlerGuard` with the limits in `common/throttling/rate-limits.ts` (listed in DECISIONS item 18). It counts per signed-in user, or per client IP when signed out. Sign-in routes are also capped per IP, admin sign-in per email, refresh per refresh token, and all maps calls share one hourly budget. A refused call returns 429 `RATE_LIMITED` with `retryAfterSeconds` and `Retry-After`. Webhooks and health checks are exempt; the existing 1/s location limit is unchanged.
+- SMS codes (client decision): only to Nigerian mobile numbers; at most 3 per phone number (`OTP_DAILY_LIMIT_REACHED`) and 3 per app install (`OTP_DEVICE_DAILY_LIMIT_REACHED`) in any 24 hours, with the time the next code is possible; 600 for the whole app (`OTP_DAILY_CEILING_REACHED`, logged as an error). Checked in the database under one lock; migration `20261211090000_otp_device_limits` adds `otp_codes.device_id`. Replaces the 3-per-10-minutes rule; never per IP. The app sends its install ID with each code request (needs a new app build).
+- Config: `TRUST_PROXY_HOPS` (default 1, Caddy), `OTP_MAX_PER_NUMBER_PER_DAY` (3), `OTP_MAX_PER_DEVICE_PER_DAY` (3) and `OTP_MAX_PER_DAY_TOTAL` (600), added to both env examples. Runbook section "Rate limits".
+- Apps: no change needed. On a 429 the mobile app shows the server's message; a refused refresh keeps the person signed in; refused location points stay buffered and are resent.
+- Verification: workspace lint, typecheck and tests PASS (API 243/243, 31 new in `test/rate-limits.spec.ts`: real HTTP requests through the guard, plus the configured limit on each endpoint). Not checked against a deployed API: the real client IP behind Render or Caddy (see Runbook).
+
+## QA hardening pass (edge cases) — 10 Dec 2026
+
+- Recon and catalog: `docs/qa/EDGE_CASE_CATALOG.md` (architecture map, about 70 edge cases, results). Tests: `apps/api/test/qa-hardening.spec.ts` plus additions to `auth.spec.ts`. Each new test failed before its fix.
+- Sign-in: the 5-try limit on SMS codes and PINs is now taken atomically before the code is checked, so parallel guesses cannot get extra tries. A missing or non-string refresh token is a 401, not a 500.
+- Dispatch: Ops can manually assign a provider who already had an offer this round (it is reused instead of failing with a 500), including the provider currently holding the offer. Providers whose pending offer the assignment cancels are released at once and told. A provider is never offered their own customer request and cannot go online while one is open. Going online or un-pausing while an offer is pending keeps them RESERVED. A failed matching attempt no longer turns a committed create, decline or returned job into an error; the queue and sweeper retry it.
+- Pickup PIN: at most 5 wrong PINs per request in 15 minutes (`PICKUP_PIN_FAILED` events). The fifth locks it (`PICKUP_PIN_LOCKED`) and alerts Operations.
+- Privacy: `request.updated` socket payloads no longer carry the PIN hash, the encrypted PIN or the share token. The customer API returns the responder's phone only while the job is active. A provider who hands a job back leaves its socket room.
+- Errors: a malformed id is a 404 (was 500). A record that disappeared is a 404 and a duplicate key is a 409. A signed but malformed Paystack webhook is a 400.
+- Verification: workspace lint, typecheck and tests PASS (API 212/212, 30 new; shared 6/6). Not run: the Testcontainers/live suites (Docker not running here). No migration and no app change.
+- Open, needs a client decision: rate limiting (`@nestjs/throttler` is installed but not wired), a provider handing back a job after cash was collected, a late second online payment, admin "mark paid" on cash jobs, and refunds after the provider was paid.
+
 ## Shortest route for towing prices and maps — 7 Dec 2026
 
 - Before: the route was Google's fastest in current traffic, which could detour (Durumi → Jabi came back as 17.8 km) and made towing quotes depend on traffic.

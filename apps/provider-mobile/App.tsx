@@ -6,8 +6,8 @@ import * as Notifications from "expo-notifications";
 import * as SecureStore from "expo-secure-store";
 import { OnboardingStatus, PRIVACY_POLICY_URL, Role, ServiceType } from "@roadaid/shared";
 import * as Location from "expo-location";
-import { ACCESS_TOKEN_KEY, ApiError, connectRealtime, forgetTrustedDevice, loadTrustedDevice, refreshSession, REFRESH_TOKEN_KEY, request, roleFromToken, saveSession, saveTrustedDevice, setCurrentSession, signOutSession, type TrustedDevice } from "./api/client";
-import { LOCATION_TASK } from "./provider/locationTask";
+import { ACCESS_TOKEN_KEY, ApiError, connectRealtime, forgetTrustedDevice, getInstallId, loadTrustedDevice, refreshSession, REFRESH_TOKEN_KEY, request, roleFromToken, saveSession, rememberPushToken, saveTrustedDevice, setCurrentSession, signOutSession, type TrustedDevice } from "./api/client";
+import { clearLocationBuffer, LOCATION_TASK } from "./provider/locationTask";
 import { ConsentScreen, hasAcceptedConsent } from "./ConsentScreen";
 import CustomerExperience from "./CustomerExperience";
 import { DialogHost, showDialog } from "./Dialog";
@@ -74,7 +74,7 @@ function RoadAidApp({ onSessionRestored }: { onSessionRestored: () => void }) {
   const signingIn = useRef(false);
   const approved = profile?.onboardingStatus === OnboardingStatus.APPROVED;
   const jobs = useProviderJobs({ token, approved, act, setError, onCashCollected: () => account.refreshWallet() });
-  const account = useProviderAccount({ token, approved, isProvider: role === Role.PROVIDER, showAccount: showProviderAccount, jobStatus: jobs.job?.status, act, setError });
+  const account = useProviderAccount({ token, approved, isProvider: role === Role.PROVIDER, showAccount: showProviderAccount, jobStatus: jobs.job?.status, act });
   const location = useProviderLocation({ token, mode, profile, job: jobs.job, act, load });
 
   useEffect(() => {
@@ -119,6 +119,7 @@ function RoadAidApp({ onSessionRestored }: { onSessionRestored: () => void }) {
       if (!permission.granted) return;
       const push = await Notifications.getExpoPushTokenAsync({ projectId: EAS_PROJECT_ID });
       await request("/devices", { method: "POST", body: JSON.stringify({ platform: Platform.OS === "ios" ? "IOS" : "ANDROID", token: push.data, app: role === Role.PROVIDER ? "PROVIDER" : "CUSTOMER" }) }, token);
+      await rememberPushToken(push.data);
     };
     void register().catch(() => undefined);
   }, [role, token]);
@@ -193,7 +194,7 @@ function RoadAidApp({ onSessionRestored }: { onSessionRestored: () => void }) {
     await act(async () => {
       await request("/auth/otp/request", {
         method: "POST",
-        body: JSON.stringify({ phone }),
+        body: JSON.stringify({ phone, deviceId: await getInstallId() }),
       });
       setStep("otp");
     });
@@ -378,7 +379,9 @@ function RoadAidApp({ onSessionRestored }: { onSessionRestored: () => void }) {
     // Stop sharing location (and the "You're online" notification) for the account that just signed out.
     void Location.hasStartedLocationUpdatesAsync(LOCATION_TASK)
       .then((started) => (started ? Location.stopLocationUpdatesAsync(LOCATION_TASK) : undefined))
-      .catch(() => undefined);
+      .catch(() => undefined)
+      // Unsent points belong to the account that just signed out: never upload them under the next one.
+      .then(() => clearLocationBuffer());
     setToken(undefined);
     setRole(undefined);
     setProfile(undefined);
@@ -482,14 +485,10 @@ function RoadAidApp({ onSessionRestored }: { onSessionRestored: () => void }) {
           payouts={account.payouts}
           jobs={account.providerJobs}
           notifications={account.providerNotifications}
-          bank={account.bank} onBank={account.setBank}
-          payoutNaira={account.payoutNaira} onPayoutNaira={account.setPayoutNaira}
           busy={busy}
           error={error}
           onBack={() => { setError(""); setShowProviderAccount(false); }}
           onRefresh={async () => { await Promise.all([account.refreshAll(), request<Profile>("/provider/profile", {}, token).then(setProfile).catch(() => undefined)]); }}
-          onSaveBank={account.saveBank}
-          onRequestPayout={account.requestPayout}
           onRateCustomer={(requestId, rating) => void account.rateCustomer(requestId, rating)}
           onReadAll={() => void account.markAllNotificationsRead()}
           onRead={(item) => void account.readNotification(item)}

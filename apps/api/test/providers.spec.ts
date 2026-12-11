@@ -34,7 +34,8 @@ describe('ProvidersService & Availability Invariants (Phase 1)', () => {
         upsert: jest.fn(),
         update: jest.fn(),
       },
-      serviceRequest: { update: jest.fn() },
+      serviceRequest: { update: jest.fn(), findFirst: jest.fn().mockResolvedValue(null) },
+      dispatchOffer: { count: jest.fn().mockResolvedValue(0), findFirst: jest.fn().mockResolvedValue(null) },
       providerService: {
         findFirst: jest.fn().mockResolvedValue(null),
         findMany: jest.fn(),

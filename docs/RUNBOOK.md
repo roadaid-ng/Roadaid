@@ -21,6 +21,20 @@ For first-time account, Droplet, DNS, Google Maps, storage and EAS setup, follow
 7. Verify `/health`, `/ready`, admin login, one OTP request, one quote and a non-charging smoke request.
 8. Monitor API errors, BullMQ failures, Redis memory and PostgreSQL connections for at least 15 minutes.
 
+## Rate limits (429 RATE_LIMITED)
+
+- Limits and reasons: `apps/api/src/common/throttling/rate-limits.ts` and `docs/DECISIONS.md` item 18. Counters are in memory, so restarting the API clears them.
+- **After any change of proxy or host, check the client IP the API sees.** With the wrong `TRUST_PROXY_HOPS`, every user shares the proxy's address and the per-IP limits (20 code checks or PIN sign-ins per 10 minutes) apply to everyone at once. Caddy in front of the API is one hop (`TRUST_PROXY_HOPS=1`). On another host (e.g. Render) count the proxies that add `X-Forwarded-For` and set it to that number. Too high lets clients fake their address.
+- Quick check: the `X-RateLimit-Remaining-ip` header on `POST /v1/auth/pin/login` should count down only for your own attempts; if it is already low on a fresh network, the API is seeing one shared address.
+- SMS codes go only to Nigerian mobile numbers and are limited to 3 per phone number and 3 per app install in any 24 hours (`OTP_MAX_PER_NUMBER_PER_DAY`, `OTP_MAX_PER_DEVICE_PER_DAY`), 30 code requests per client address per hour, and 600 codes in 24 hours to **numbers with no RoadAid account** (`OTP_MAX_PER_DAY_TOTAL`). Numbers that already have an account are never stopped by the 600 ceiling.
+- **"Sign-in codes to new numbers reached half the daily ceiling"** in the API logs is the early warning (logged once, at 300). Check Termii's delivery report for many unknown numbers.
+- **"Sign-in code ceiling reached" in the API logs** means 600 codes went to new numbers in 24 hours and new sign-ups are paused; existing customers and providers still get codes. Many unknown numbers in Termii means abuse, so leave the pause until it clears. If it is real growth, raise `OTP_MAX_PER_DAY_TOTAL` and restart the API. A customer who calls support because they ran out: tell them the time in the app message, or temporarily raise the setting and restart the API.
+
+## Pickup PIN key (`REQUEST_SECRET_KEY`)
+
+- Set it **once** on each server, to the **current** `JWT_ACCESS_SECRET` value, then restart the API. Existing pickup PINs keep working, and from then on `JWT_ACCESS_SECRET` can be rotated (e.g. after a leak) without touching PINs. The API logs a warning at start-up while it is unset in production.
+- Never change `REQUEST_SECRET_KEY` itself while requests are open: their PINs would stop verifying. If it happens anyway, customers see no PIN (instead of an error), the log says "Pickup PIN … could not be decrypted", and Ops must help the responder confirm the handoff.
+
 ## Rollback
 
 1. Stop new deployments; do not reverse a database migration blindly.

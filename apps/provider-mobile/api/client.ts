@@ -47,13 +47,23 @@ export async function clearSession() {
   ]);
 }
 
-/** Tell the API to revoke a refresh token. Best effort: the local session is already gone either way. */
-function revokeOnServer(refreshToken: string | null | undefined) {
+const PUSH_TOKEN_KEY = "roadaid-push-token";
+
+/** The Expo push token this phone registered, so sign-out can ask the API to stop pushes to it. */
+export async function rememberPushToken(token: string) {
+  await SecureStore.setItemAsync(PUSH_TOKEN_KEY, token).catch(() => undefined);
+}
+
+/**
+ * Tell the API to revoke a refresh token and, when given, to stop sending this account's pushes to this
+ * phone. Best effort: the local session is already gone either way.
+ */
+function revokeOnServer(refreshToken: string | null | undefined, pushToken?: string | null) {
   if (!refreshToken) return;
   void fetchWithTimeout(`${API}/auth/logout`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ refreshToken }),
+    body: JSON.stringify(pushToken ? { refreshToken, pushToken } : { refreshToken }),
   }).catch(() => undefined);
 }
 
@@ -62,15 +72,34 @@ function revokeOnServer(refreshToken: string | null | undefined) {
  * refresh still in flight nor a later app launch can bring the signed-out account back.
  */
 export async function signOutSession() {
-  const stored = await SecureStore.getItemAsync(REFRESH_TOKEN_KEY).catch(() => null);
+  const [stored, pushToken] = await Promise.all([
+    SecureStore.getItemAsync(REFRESH_TOKEN_KEY).catch(() => null),
+    SecureStore.getItemAsync(PUSH_TOKEN_KEY).catch(() => null),
+  ]);
   const refreshToken = currentSession?.refreshToken ?? stored;
   await clearSession();
-  revokeOnServer(refreshToken);
-  if (stored && stored !== refreshToken) revokeOnServer(stored);
+  await SecureStore.deleteItemAsync(PUSH_TOKEN_KEY).catch(() => undefined);
+  // The push token goes with sign-out, so a signed-out phone stops getting this account's notifications.
+  revokeOnServer(refreshToken, pushToken);
+  if (stored && stored !== refreshToken) revokeOnServer(stored, pushToken);
 }
 
 const TRUSTED_PHONE_KEY = "roadaid-trusted-phone";
 const DEVICE_KEY_KEY = "roadaid-device-key";
+const INSTALL_ID_KEY = "roadaid-install-id";
+
+/**
+ * A random ID made once per install and sent with SMS code requests, so the API can limit codes per phone
+ * (someone swapping SIM cards in one phone) as well as per number. It identifies nothing about the person.
+ */
+export async function getInstallId(): Promise<string> {
+  const saved = await SecureStore.getItemAsync(INSTALL_ID_KEY).catch(() => null);
+  if (saved) return saved;
+  const random = () => Math.floor(Math.random() * 0x100000000).toString(16).padStart(8, "0");
+  const id = `${Date.now().toString(16)}-${random()}-${random()}-${random()}`;
+  await SecureStore.setItemAsync(INSTALL_ID_KEY, id).catch(() => undefined);
+  return id;
+}
 export type TrustedDevice = { phone: string; deviceKey: string };
 
 /**

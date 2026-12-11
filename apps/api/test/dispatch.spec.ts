@@ -16,7 +16,7 @@ describe('DispatchService offer responses', () => {
     $queryRaw: jest.fn(),
     dispatchOffer: { findMany: jest.fn() },
   };
-  const realtime: any = { emitRequestUpdated: jest.fn(), emitOfferExpired: jest.fn() };
+  const realtime: any = { emitRequestUpdated: jest.fn(), emitOfferExpired: jest.fn(), removeFromRequestRoom: jest.fn() };
   const notifications: any = { send: jest.fn() };
   let service: DispatchService;
 

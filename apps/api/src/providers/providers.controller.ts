@@ -16,6 +16,7 @@ import {
 } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
 import { ProvidersService } from './providers.service';
+import { HOUR, Limit } from '../common/throttling/rate-limits';
 import { JwtAuthGuard } from '../common/guards/jwt-auth.guard';
 import { CurrentUser } from '../common/decorators/current-user.decorator';
 import {
@@ -91,6 +92,7 @@ export class ProvidersController {
 
   @Post('documents')
   @Roles(Role.PROVIDER)
+  @Limit(30, HOUR) // up to 8 MB each
   @UseInterceptors(FileInterceptor('file', {
     limits: { fileSize: MAX_DOCUMENT_BYTES, files: 1 },
     fileFilter: (_request, file, callback) => {
@@ -155,9 +157,9 @@ export class ProvidersController {
   @Post('location/batch')
   @Roles(Role.PROVIDER)
   @HttpCode(HttpStatus.OK)
-  async updateLocationBatch(@CurrentUser('id') providerId: string, @Body() body: { points: LocationUpdateDto[] }) {
+  async updateLocationBatch(@CurrentUser('id') providerId: string, @Body() body: { points: LocationUpdateDto[]; sentAt?: unknown }) {
     this.enforceLocationRate(providerId);
-    return this.providersService.updateLocationBatch(providerId, body.points);
+    return this.providersService.updateLocationBatch(providerId, body?.points, body?.sentAt);
   }
 
   private enforceLocationRate(providerId: string) {

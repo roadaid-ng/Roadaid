@@ -3,6 +3,7 @@ import {
   NotFoundException,
   BadRequestException,
   Inject,
+  ConflictException,
 } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { AuditService } from '../audit/audit.service';
@@ -413,7 +414,10 @@ export class AdminService {
     if (!before) throw new NotFoundException({ code: 'PAYOUT_NOT_FOUND', message: 'Payout request not found' });
     if (before.status !== PayoutStatus.REQUESTED) throw new BadRequestException({ code: 'PAYOUT_ALREADY_REVIEWED', message: 'Payout request has already been reviewed' });
     const status = approve ? PayoutStatus.APPROVED : PayoutStatus.REJECTED;
-    const after = await this.prisma.payoutRequest.update({ where: { id }, data: { status, note: note?.trim() || null, reviewedBy: adminId, reviewedAt: new Date() } });
+    // Only if still REQUESTED: two admins deciding at once must not both win (the second gets the error below).
+    const decided = await this.prisma.payoutRequest.updateMany({ where: { id, status: PayoutStatus.REQUESTED }, data: { status, note: note?.trim() || null, reviewedBy: adminId, reviewedAt: new Date() } });
+    if (decided.count !== 1) throw new ConflictException({ code: 'PAYOUT_ALREADY_REVIEWED', message: 'Another admin has just reviewed this payout request. Refresh to see the decision.' });
+    const after = await this.prisma.payoutRequest.findUnique({ where: { id } });
     await this.auditService.log({ actorId: adminId, actorRole: adminRole, action: `PAYOUT_${status}`, entityType: 'PAYOUT_REQUEST', entityId: id, before, after, ip });
     return after;
   }

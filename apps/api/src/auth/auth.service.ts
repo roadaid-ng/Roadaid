@@ -5,6 +5,7 @@ import {
   UnauthorizedException,
   Logger,
 } from '@nestjs/common';
+import { Prisma } from '@prisma/client';
 import * as argon2 from 'argon2';
 import * as jwt from 'jsonwebtoken';
 import type { SignOptions } from 'jsonwebtoken';
@@ -14,10 +15,27 @@ import { SmsService } from './sms/sms.service';
 import { parseStoreReviewLogins } from './store-review-logins';
 
 export { parseStoreReviewLogins } from './store-review-logins';
-import { Role, UserStatus, DeviceTokenDto } from '@roadaid/shared';
+import { Role, UserStatus, DeviceTokenDto, SUPPORT_PHONE_DISPLAY } from '@roadaid/shared';
 
 /** Wrong PINs allowed before PIN sign-in stops and an SMS code is needed. */
 export const PIN_MAX_ATTEMPTS = 5;
+/** Sign-in codes (SMS) per phone number in any 24 hours. OTP_MAX_PER_NUMBER_PER_DAY can raise it in an emergency. */
+export const OTP_LIMIT_WINDOW_MS = 24 * 60 * 60 * 1000;
+export function otpDailyLimit() {
+  return positiveIntFromEnv('OTP_MAX_PER_NUMBER_PER_DAY', 3);
+}
+/** Sign-in codes per app install in any 24 hours: stops one phone cycling through SIM cards. */
+export function otpDeviceDailyLimit() {
+  return positiveIntFromEnv('OTP_MAX_PER_DEVICE_PER_DAY', 3);
+}
+/** Sign-in codes for the whole app in any 24 hours: a fuse that caps the SMS bill whatever trick is used. */
+export function otpDailyCeiling() {
+  return positiveIntFromEnv('OTP_MAX_PER_DAY_TOTAL', 600);
+}
+function positiveIntFromEnv(name: string, fallback: number) {
+  const configured = Number(process.env[name]);
+  return Number.isInteger(configured) && configured > 0 ? configured : fallback;
+}
 /** How long after rotation the previous refresh token may still be exchanged (concurrent refresh, lost response). */
 export const REFRESH_ROTATION_GRACE_MS = 2 * 60 * 1000;
 
@@ -32,25 +50,8 @@ export class AuthService {
   ) {}
 
   // Request OTP
-  async requestOtp(phone: string): Promise<{ success: boolean; message: string }> {
+  async requestOtp(phone: string, deviceId?: string): Promise<{ success: boolean; message: string }> {
     const now = new Date();
-    const tenMinutesAgo = new Date(now.getTime() - 10 * 60 * 1000);
-
-    // Rate-limit: 3 requests per 10 min per phone
-    const recentCount = await this.prisma.otpCode.count({
-      where: {
-        phone,
-        createdAt: { gte: tenMinutesAgo },
-      },
-    });
-
-    if (recentCount >= 3) {
-      throw new BadRequestException({
-        code: 'OTP_RATE_LIMIT_EXCEEDED',
-        message: 'Too many OTP requests. Please wait 10 minutes before requesting again.',
-      });
-    }
-
     // Determine code
     const reviewCode = parseStoreReviewLogins(process.env.STORE_REVIEW_LOGINS).get(phone);
     const isDev = process.env.NODE_ENV !== 'production';
@@ -61,14 +62,63 @@ export class AuthService {
     const ttlSeconds = parseInt(process.env.OTP_TTL_SECONDS || '600', 10);
     const expiresAt = new Date(now.getTime() + ttlSeconds * 1000);
 
-    const otpRecord = await this.prisma.otpCode.create({
-      data: {
-        phone,
-        codeHash,
-        purpose: 'LOGIN',
-        expiresAt,
-        attempts: 0,
-      },
+    const otpRecord = await this.prisma.$transaction(async (tx) => {
+      // One code request at a time across the app (a few hundred a day at most), so parallel requests cannot
+      // all pass the per-number, per-install and overall counts below.
+      await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtext('roadaid-otp-request'))::text`;
+      // Limits (client decision 11 Dec 2026). Store-review numbers send no SMS and reviewers may sign in many
+      // times, so they are not capped.
+      if (!reviewCode) {
+        const since = new Date(now.getTime() - OTP_LIMIT_WINDOW_MS);
+        const oldestOfLast = async (where: Prisma.OtpCodeWhereInput, limit: number) => {
+          const recent = await tx.otpCode.findMany({ where: { ...where, createdAt: { gte: since } }, orderBy: { createdAt: 'asc' }, select: { createdAt: true }, take: limit });
+          return recent.length >= limit ? new Date(recent[0].createdAt.getTime() + OTP_LIMIT_WINDOW_MS) : undefined;
+        };
+        const refuse = (code: string, message: string, retryAt: Date) => {
+          const at = retryAt.toLocaleTimeString('en-GB', { timeZone: 'Africa/Lagos', hour: '2-digit', minute: '2-digit' });
+          return new BadRequestException({ code, message: `${message} Try again after ${at}, or call RoadAid on ${SUPPORT_PHONE_DISPLAY}.`, details: { retryAt: retryAt.toISOString() } });
+        };
+        const numberLimit = otpDailyLimit();
+        const numberRetryAt = await oldestOfLast({ phone }, numberLimit);
+        if (numberRetryAt)
+          throw refuse('OTP_DAILY_LIMIT_REACHED', `You can get ${numberLimit} sign-in codes a day on this number.`, numberRetryAt);
+        if (deviceId) {
+          const deviceLimit = otpDeviceDailyLimit();
+          const deviceRetryAt = await oldestOfLast({ deviceId }, deviceLimit);
+          if (deviceRetryAt)
+            throw refuse('OTP_DEVICE_DAILY_LIMIT_REACHED', `This phone has had ${deviceLimit} sign-in codes today.`, deviceRetryAt);
+        }
+        // The overall ceiling only covers numbers with no RoadAid account. Someone pumping random numbers then
+        // uses up the budget for new sign-ups only: existing customers and providers can always get a code.
+        const knownAccount = await tx.user.findUnique({ where: { phone }, select: { id: true } });
+        if (!knownAccount) {
+          const ceiling = otpDailyCeiling();
+          const [row] = await tx.$queryRaw<Array<{ sent: number }>>`
+            SELECT count(*)::int AS sent FROM otp_codes o
+            WHERE o.created_at >= ${since} AND NOT EXISTS (SELECT 1 FROM users u WHERE u.phone = o.phone)`;
+          const sentToday = Number(row?.sent ?? 0);
+          if (sentToday >= ceiling) {
+            this.logger.error(`Sign-in code ceiling reached: ${sentToday} codes to new numbers in 24 hours (limit ${ceiling}). Codes for new numbers are paused; check Termii for abuse.`);
+            throw new ServiceUnavailableException({
+              code: 'OTP_DAILY_CEILING_REACHED',
+              message: `We can't send sign-in codes to new numbers right now. Please try again later, or call RoadAid on ${SUPPORT_PHONE_DISPLAY}.`,
+            });
+          }
+          // Early warning, logged once as the count crosses half (requests are serialised by the lock above).
+          if (sentToday === Math.floor(ceiling / 2))
+            this.logger.error(`Sign-in codes to new numbers reached half the daily ceiling: ${sentToday} of ${ceiling} in 24 hours. Check Termii for abuse.`);
+        }
+      }
+      return tx.otpCode.create({
+        data: {
+          phone,
+          codeHash,
+          purpose: 'LOGIN',
+          expiresAt,
+          attempts: 0,
+          deviceId: deviceId ?? null,
+        },
+      });
     });
 
     // A store-review number has no phone behind it: its code is in the review notes, so send nothing.
@@ -126,12 +176,21 @@ export class AuthService {
       });
     }
 
+    // Take one of the five tries before checking the code. The conditional increment is atomic, so parallel
+    // guesses cannot all read attempts=0 and each get a free try (the old read-then-increment allowed that).
+    const reserved = await this.prisma.otpCode.updateMany({
+      where: { id: otpRecord.id, consumedAt: null, attempts: { lt: 5 } },
+      data: { attempts: { increment: 1 } },
+    });
+    if (reserved.count !== 1) {
+      throw new BadRequestException({
+        code: 'OTP_MAX_ATTEMPTS_EXCEEDED',
+        message: 'Maximum OTP verification attempts exceeded. Please request a new code.',
+      });
+    }
+
     const isValid = await argon2.verify(otpRecord.codeHash, code);
     if (!isValid) {
-      await this.prisma.otpCode.update({
-        where: { id: otpRecord.id },
-        data: { attempts: { increment: 1 } },
-      });
       throw new UnauthorizedException({
         code: 'INVALID_OTP_CODE',
         message: 'Incorrect verification code. Please try again.',
@@ -232,14 +291,19 @@ export class AuthService {
     }
     if (user.pinFailedAttempts >= PIN_MAX_ATTEMPTS) throw this.pinLocked();
 
+    // Count the try before checking the PIN (atomic conditional increment), so parallel guesses cannot
+    // slip past the limit. A right PIN resets the counter below.
+    const reserved = await this.prisma.user.updateMany({
+      where: { id: user.id, pinFailedAttempts: { lt: PIN_MAX_ATTEMPTS } },
+      data: { pinFailedAttempts: { increment: 1 } },
+    });
+    if (reserved.count !== 1) throw this.pinLocked();
+
     if (!(await argon2.verify(user.pinHash, pin))) {
-      const updated = await this.prisma.user.update({
-        where: { id: user.id },
-        data: { pinFailedAttempts: { increment: 1 } },
-        select: { pinFailedAttempts: true },
-      });
-      if (updated.pinFailedAttempts >= PIN_MAX_ATTEMPTS) throw this.pinLocked();
-      const attemptsLeft = PIN_MAX_ATTEMPTS - updated.pinFailedAttempts;
+      const updated = await this.prisma.user.findUnique({ where: { id: user.id }, select: { pinFailedAttempts: true } });
+      const failed = updated?.pinFailedAttempts ?? PIN_MAX_ATTEMPTS;
+      if (failed >= PIN_MAX_ATTEMPTS) throw this.pinLocked();
+      const attemptsLeft = PIN_MAX_ATTEMPTS - failed;
       throw new UnauthorizedException({
         code: 'INVALID_PIN',
         message: `Wrong PIN. ${attemptsLeft} ${attemptsLeft === 1 ? 'try' : 'tries'} left.`,
@@ -340,6 +404,9 @@ export class AuthService {
 
   // Token refresh with reuse detection
   async refreshToken(rawRefreshToken: string, deviceInfo?: string) {
+    if (typeof rawRefreshToken !== 'string' || !rawRefreshToken) {
+      throw new UnauthorizedException({ code: 'INVALID_REFRESH_TOKEN', message: 'Invalid refresh token' });
+    }
     const now = new Date();
     const tokenHash = crypto.createHash('sha256').update(rawRefreshToken).digest('hex');
 
@@ -424,9 +491,15 @@ export class AuthService {
   }
 
   // Logout
-  async logout(rawRefreshToken: string) {
-    if (!rawRefreshToken) return { success: true };
+  async logout(rawRefreshToken: string, pushToken?: unknown) {
+    if (typeof rawRefreshToken !== 'string' || !rawRefreshToken) return { success: true };
     const tokenHash = crypto.createHash('sha256').update(rawRefreshToken).digest('hex');
+    // The app sends this phone's push token with sign-out (A8). The refresh token proves whose session it was,
+    // and still works when the 15-minute access token has just expired.
+    if (typeof pushToken === 'string' && pushToken) {
+      const session = await this.prisma.refreshToken.findFirst({ where: { tokenHash }, select: { userId: true } });
+      if (session) await this.unregisterDevice(session.userId, pushToken);
+    }
     await this.prisma.refreshToken.updateMany({
       where: { tokenHash, revokedAt: null },
       data: { revokedAt: new Date() },
@@ -451,6 +524,13 @@ export class AuthService {
         app: dto.app,
       },
     });
+  }
+
+  /** Signing out on a phone stops this user's pushes to it (A8). Only this user's copy of the token is removed. */
+  async unregisterDevice(userId: string, token: unknown) {
+    if (typeof token !== 'string' || !token) return { success: true };
+    await this.prisma.deviceToken.deleteMany({ where: { userId, token } });
+    return { success: true };
   }
 
   // Helper: Token generation
