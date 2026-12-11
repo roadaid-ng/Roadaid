@@ -3,7 +3,7 @@
  * Everything inside the stage is sized in em, and the stage font size is a share of the box width (cqw),
  * so the whole picture scales with the box. Phone = 30em wide.
  */
-.wrap { container-type: inline-size; max-width: 576px; margin-top: 36px; }
+.wrap { container-type: inline-size; width: 100%; margin: 0; }
 .stage {
   position: relative; aspect-ratio: 1 / 1; overflow: hidden; border-radius: 20px;
   background:

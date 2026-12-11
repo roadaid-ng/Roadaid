@@ -62,3 +62,8 @@ html {
   html { scroll-behavior: auto; }
   .dispatch-route { animation: none; }
 }
+
+/* Keep the page still behind an open dialog (service "Learn more"). */
+html:has(dialog[open]) {
+  overflow: hidden;
+}

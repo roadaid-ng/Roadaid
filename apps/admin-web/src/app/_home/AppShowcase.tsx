@@ -1,7 +1,8 @@
 import Image from "next/image";
-import { Bell, ChevronRight, Crosshair, Fuel, History, KeyRound, MapPin, Phone, Star, Truck } from "lucide-react";
+import { Bell, ChevronRight, Crosshair, History, MapPin, Phone, Star } from "lucide-react";
 import { DEFAULT_PRICING, ServiceType } from "@roadaid/shared";
 import s from "./AppShowcase.module.css";
+import { ServiceIcon } from "./ServiceIcon";
 
 const naira = (kobo: number) => `₦${(kobo / 100).toLocaleString("en-NG")}`;
 const fuel = DEFAULT_PRICING[ServiceType.FUEL];
@@ -9,9 +10,9 @@ const towing = DEFAULT_PRICING[ServiceType.TOWING];
 const lockout = DEFAULT_PRICING[ServiceType.LOCKOUT];
 // Same wording as the app's "What do you need?" list (customer/HomeScreen.tsx priceLine).
 const SERVICES = [
-  { name: "Fuel delivery", price: `${naira(fuel.perLitreKobo)}/L + ${naira(fuel.baseKobo)} delivery`, Icon: Fuel },
-  { name: "Towing", price: `${naira(towing.baseKobo)} incl. ${towing.towingFreeKm} km, then ${naira(towing.perKmKobo)}/km`, Icon: Truck },
-  { name: "Vehicle lockout", price: `${naira(lockout.baseKobo)} fixed price`, Icon: KeyRound },
+  { name: "Fuel delivery", price: `${naira(fuel.perLitreKobo)}/L + ${naira(fuel.baseKobo)} delivery`, service: ServiceType.FUEL },
+  { name: "Towing", price: `${naira(towing.baseKobo)} incl. ${towing.towingFreeKm} km, then ${naira(towing.perKmKobo)}/km`, service: ServiceType.TOWING },
+  { name: "Vehicle lockout", price: `${naira(lockout.baseKobo)} fixed price`, service: ServiceType.LOCKOUT },
 ];
 
 function StatusBar() {
@@ -73,8 +74,8 @@ function ServicesPhone() {
         <div className={s.grab} />
         <div className={s.pickup}><MapPin className={s.ic} /><div className={s.grow}><small>Pickup</small><b>Plot 1338 Ahmadu Bello Way, Garki</b></div><u>Change</u></div>
         <div className={s.need}>What do you need?</div>
-        {SERVICES.map(({ name, price, Icon }) => (
-          <div key={name} className={s.row}><span className={s.tile}><Icon className={s.ic} /></span><div className={s.grow}><b>{name}</b><span>{price}</span></div><ChevronRight className={s.chev} /></div>
+        {SERVICES.map(({ name, price, service }) => (
+          <div key={name} className={s.row}><span className={s.tile}><ServiceIcon service={service} color="#fff" className={s.ic} /></span><div className={s.grow}><b>{name}</b><span>{price}</span></div><ChevronRight className={s.chev} /></div>
         ))}
         <div className={s.actions}><div><History className={s.ic} />Activity</div><div><Phone className={s.ic} />Help</div></div>
       </div>
@@ -93,7 +94,7 @@ function TripPhone() {
         <div className={s.tripTop}><div className={s.grow}><h4>Your responder is on the way</h4><div className={s.addr}>Plot 1338 Ahmadu Bello Way, Garki, Abuja</div></div><div className={s.eta}><b>8</b><small>MIN</small></div></div>
         <div className={s.steps}>{["Accepted", "On the way", "Arrived", "In service"].map((step, index) => <div key={step} className={index < 2 ? s.on : undefined}><i /><span>{step}</span></div>)}</div>
         <div className={s.live}><i />Responder location is live</div>
-        <div className={s.responder}><span className={s.avatar}><KeyRound className={s.ic} /></span><div className={s.grow}><b>Verified RoadAid technician</b><span><Star className={`${s.ic} ${s.star}`} /> 5.0 · 1 verified job</span></div><span className={s.call}><Phone className={s.ic} /></span></div>
+        <div className={s.responder}><span className={s.avatar}><ServiceIcon service={ServiceType.LOCKOUT} className={s.ic} /></span><div className={s.grow}><b>Verified RoadAid technician</b><span><Star className={`${s.ic} ${s.star}`} /> 5.0 · 1 verified job</span></div><span className={s.call}><Phone className={s.ic} /></span></div>
         <div className={s.pin}><small>Pickup PIN · give this to the responder</small><b><span>4</span><span>3</span><span>0</span><span>8</span></b></div>
       </div>
       <div className={s.homebar} />
@@ -104,7 +105,7 @@ function TripPhone() {
 /** The RoadAid app on three phones (two on narrow screens), replacing the "How it works" photo (client, 11 Dec 2026). */
 export function AppShowcase() {
   return (
-    <figure className={s.wrap} style={{ marginInline: 0 }}>
+    <figure className={s.wrap}>
       <div className={s.stage} role="img" aria-label="The RoadAid app on phones: the app icon on a home screen, the “What do you need?” list with fuel delivery, towing and vehicle lockout prices, and a responder on the way with an 8 minute arrival time and a pickup PIN.">
         <div className={`${s.slot} ${s.slotA}`} aria-hidden="true"><HomeScreenPhone /></div>
         <div className={`${s.slot} ${s.slotB}`} aria-hidden="true"><ServicesPhone /></div>

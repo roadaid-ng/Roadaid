@@ -65,16 +65,24 @@ export default function PublicHomePage() {
 
       <section id="how-it-works" className="bg-white">
         <div className="mx-auto max-w-[1240px] px-5 py-24 sm:px-8 lg:py-32">
-          <div className="grid gap-12 lg:grid-cols-[0.9fr_1.1fr] lg:items-start">
-            <div className="lg:sticky lg:top-10">
+          <div className="grid gap-6 lg:grid-cols-2 lg:items-end lg:gap-16">
+            <div>
               <p className="text-sm font-black text-[#a76500]">How it works</p>
               <h2 className="mt-4 max-w-xl text-5xl font-black leading-[0.95] tracking-[-0.04em] sm:text-6xl">From stranded to supported.</h2>
-              <p className="mt-6 max-w-md text-lg leading-8 text-[#626669]">RoadAid keeps the journey visible while sequential dispatch protects every provider and every request.</p>
-              <AppShowcase />
             </div>
-            <div className="divide-y divide-[#dfe1de] border-y border-[#dfe1de]">
-              {steps.map(([title, copy], index) => <article key={title} className="grid gap-6 py-8 sm:grid-cols-[48px_1fr] sm:py-10"><span className="text-sm font-black tabular-nums text-[#a76500]">0{index + 1}</span><div><h3 className="text-2xl font-black tracking-[-0.035em]">{title}</h3><p className="mt-3 max-w-xl leading-7 text-[#686c6f]">{copy}</p></div></article>)}
-            </div>
+            <p className="max-w-md text-lg leading-8 text-[#626669]">RoadAid keeps the journey visible while sequential dispatch protects every provider and every request.</p>
+          </div>
+          {/* Picture and steps share one row and one height: the steps spread to the picture's top and bottom. */}
+          <div className="mt-12 grid gap-10 lg:mt-16 lg:grid-cols-2 lg:items-stretch lg:gap-16">
+            <AppShowcase />
+            <ol className="flex flex-col divide-y divide-[#dfe1de] border-y border-[#dfe1de]">
+              {steps.map(([title, copy], index) => (
+                <li key={title} className="grid flex-1 content-center gap-4 py-8 sm:grid-cols-[56px_1fr]">
+                  <span className="text-sm font-black tabular-nums text-[#a76500]">0{index + 1}</span>
+                  <div><h3 className="text-2xl font-black tracking-[-0.035em]">{title}</h3><p className="mt-3 max-w-xl leading-7 text-[#686c6f]">{copy}</p></div>
+                </li>
+              ))}
+            </ol>
           </div>
         </div>
       </section>
