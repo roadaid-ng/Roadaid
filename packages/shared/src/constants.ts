@@ -6,10 +6,10 @@ export const APP_TIMEZONE = 'Africa/Lagos';
 /** Public pages the app links to and the store listings point at (served by apps/admin-web). */
 export const PRIVACY_POLICY_URL = 'https://roadaid.ng/privacy';
 export const ACCOUNT_DELETION_URL = 'https://roadaid.ng/delete-account';
-/** RoadAid support line (client, 8 Dec 2026): WhatsApp chat and phone calls. 0813 888 8271. */
-export const SUPPORT_PHONE_E164 = '+2348138888271';
-export const SUPPORT_PHONE_DISPLAY = '0813 888 8271';
-export const SUPPORT_WHATSAPP_URL = 'https://wa.me/2348138888271';
+/** RoadAid support line (client, 11 Dec 2026): WhatsApp chat and phone calls. 0813 888 8371. */
+export const SUPPORT_PHONE_E164 = '+2348138888371';
+export const SUPPORT_PHONE_DISPLAY = '0813 888 8371';
+export const SUPPORT_WHATSAPP_URL = 'https://wa.me/2348138888371';
 
 // Default Pricing in Kobo (NGN minor units: 100 kobo = ₦1)
 export const DEFAULT_PRICING = {
@@ -66,6 +66,8 @@ export const DEFAULT_DISPATCH_SETTINGS = {
 
 // Most fuel one delivery can carry (client limit, 7 Dec 2026).
 export const MAX_FUEL_LITRES = 15;
+// Smallest fuel order (client, 11 Dec 2026).
+export const MIN_FUEL_LITRES = 5;
 
 // Default Commission (Basis Points: 1500 bps = 15%)
 export const DEFAULT_COMMISSION_BPS = 1500;
@@ -98,3 +100,81 @@ export function isWithinAbujaServiceArea(point: { lat: number; lng: number }) {
     point.lng <= ABUJA_SERVICE_AREA.east
   );
 }
+
+/** "Learn more" copy for each service, shown on the website and in the app (client text, 11 Dec 2026). */
+export type ServiceGuide = {
+  name: string;
+  averageArrival: string;
+  steps: readonly string[];
+  cost: string;
+  haveReady: string;
+  goodToKnow: string;
+};
+
+export const SERVICE_GUIDES: Record<ServiceType, ServiceGuide> = {
+  [ServiceType.FUEL]: {
+    name: 'Fuel delivery',
+    averageArrival: '10-25 min',
+    steps: [
+      'Request and share your location',
+      'Choose petrol or diesel and the amount',
+      'Get matched with a verified operator and track them live',
+      'Fuel is delivered to your vehicle, then you pay',
+    ],
+    cost: 'Delivery fee from ₦2,800 plus the fuel at pump price.',
+    haveReady: 'Your location, vehicle type, and fuel type.',
+    goodToKnow: 'Minimum order is 5 litres. Fuel is dispensed in front of you.',
+  },
+  [ServiceType.TOWING]: {
+    name: 'Towing',
+    averageArrival: '10-25 min',
+    steps: [
+      'Request and enter your pickup spot and destination',
+      'Get matched with a verified tow operator suited to your vehicle',
+      'See your price upfront and track the operator live',
+      'Your vehicle is secured and delivered to your destination',
+    ],
+    cost: 'Starts from ₦22,000 based on distance. You see the full price before you confirm.',
+    haveReady: 'Your location, destination, vehicle make and model, and a short description of the issue.',
+    goodToKnow: 'Tell us if your car is in a basement, is stuck, or has a locked steering wheel so we send the right truck.',
+  },
+  [ServiceType.LOCKOUT]: {
+    name: 'Vehicle lockout',
+    averageArrival: '10-25 min',
+    steps: [
+      'Request and share your location',
+      'Get matched with a verified technician and track them live',
+      'The technician opens your vehicle without damaging it',
+      "Confirm you're back in, then pay",
+    ],
+    cost: 'Flat fee from ₦12,000',
+    haveReady: 'Your location, vehicle make and model, and proof of ownership (the technician may ask for it).',
+    goodToKnow: 'Works for most vehicle types. Tell us if your keys are in the ignition or trunk.',
+  },
+};
+
+/**
+ * Cities offered on the website waitlist ("Not in Abuja?"), client, 11 Dec 2026. A fixed list: the waitlist
+ * only records interest; RoadAid itself still serves Abuja only.
+ */
+export const WAITLIST_CITIES = [
+  'Lagos',
+  'Port Harcourt',
+  'Kano',
+  'Ibadan',
+  'Enugu',
+  'Benin City',
+  'Kaduna',
+  'Jos',
+  'Ilorin',
+  'Abeokuta',
+  'Owerri',
+  'Warri',
+  'Calabar',
+  'Uyo',
+  'Onitsha',
+  'Aba',
+  'Asaba',
+  'Other',
+] as const;
+export type WaitlistCity = (typeof WAITLIST_CITIES)[number];

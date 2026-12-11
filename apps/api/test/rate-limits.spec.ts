@@ -143,6 +143,7 @@ describe('Rate limits on the real endpoints', () => {
     ['../src/providers/providers.controller', 'ProvidersController', 'uploadDocument', 'default', 30, HOUR],
     ['../src/payments/payments.controller', 'PaymentsController', 'initialize', 'default', 10, MINUTE],
     ['../src/support/support.controller', 'SupportController', 'create', 'default', 10, HOUR],
+    ['../src/waitlist/waitlist.controller', 'PublicWaitlistController', 'join', 'ip', 20, HOUR],
   ] as const)('%s %s.%s has its %s limit', (path, controllerName, handler, throttler, limit, ttl) => {
     expect(limitOf(load(path, controllerName), handler, throttler)).toEqual({ limit, ttl });
   });

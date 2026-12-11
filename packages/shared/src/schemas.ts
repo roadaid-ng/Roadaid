@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { ServiceType, VehicleType, LockType, FuelType, ProviderAvailability } from './enums';
-import { ABUJA_SERVICE_AREA_ERROR, isWithinAbujaServiceArea, MAX_FUEL_LITRES } from './constants';
+import { ABUJA_SERVICE_AREA_ERROR, isWithinAbujaServiceArea, MAX_FUEL_LITRES, MIN_FUEL_LITRES, WAITLIST_CITIES } from './constants';
 
 // Phone schema: E.164 format (+234...)
 export const phoneSchema = z
@@ -16,6 +16,26 @@ export const nigerianMobileSchema = z
   .string()
   .trim()
   .regex(/^\+234[789][01]\d{8}$/, 'Enter a Nigerian mobile number (e.g. +2348012345678)');
+
+/**
+ * Turns how people type a Nigerian mobile (0803 123 4567, 234803..., +234 803-123-4567) into +234XXXXXXXXXX.
+ * Anything else is returned trimmed, for the schema to refuse.
+ */
+export function normalizeNigerianMobile(value: string): string {
+  const compact = value.trim().replace(/[\s().-]/g, '');
+  if (/^0\d{10}$/.test(compact)) return `+234${compact.slice(1)}`;
+  if (/^234\d{10}$/.test(compact)) return `+${compact}`;
+  if (/^\+2340\d{10}$/.test(compact)) return `+234${compact.slice(5)}`;
+  return compact;
+}
+
+/** Website waitlist for cities RoadAid does not serve yet. `website` is a hidden field only bots fill in. */
+export const waitlistSignupSchema = z.object({
+  phone: z.string().max(40).transform(normalizeNigerianMobile).pipe(nigerianMobileSchema),
+  city: z.enum(WAITLIST_CITIES, { errorMap: () => ({ message: 'Choose your city' }) }),
+  website: z.string().max(200).optional(),
+});
+export type WaitlistSignupDto = z.infer<typeof waitlistSignupSchema>;
 
 /** A random ID the app creates once per install, so sign-in codes can also be counted per phone. */
 export const installIdSchema = z.string().trim().regex(/^[A-Za-z0-9-]{16,64}$/, 'Invalid device');
@@ -81,7 +101,7 @@ const abujaAddressedCoordinatesSchema = coordinatesSchema.extend({
 
 export const fuelDetailsSchema = z.object({
   fuelType: z.nativeEnum(FuelType),
-  litres: z.number().int().positive().max(MAX_FUEL_LITRES, `We can deliver at most ${MAX_FUEL_LITRES} litres per request.`),
+  litres: z.number().int().min(MIN_FUEL_LITRES, `The smallest fuel order is ${MIN_FUEL_LITRES} litres.`).max(MAX_FUEL_LITRES, `We can deliver at most ${MAX_FUEL_LITRES} litres per request.`),
 });
 
 export const towingDetailsSchema = z.object({

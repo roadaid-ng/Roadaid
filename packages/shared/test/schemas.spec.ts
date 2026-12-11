@@ -5,6 +5,11 @@ import {
   createServiceRequestSchema,
   DEFAULT_PRICING,
   ServiceType,
+  SERVICE_GUIDES,
+  SUPPORT_PHONE_E164,
+  SUPPORT_WHATSAPP_URL,
+  waitlistSignupSchema,
+  WAITLIST_CITIES,
 } from '../src';
 
 describe('Shared Schemas & Enums', () => {
@@ -90,5 +95,28 @@ describe('Shared Schemas & Enums', () => {
     expect(Number.isInteger(DEFAULT_PRICING[ServiceType.FUEL].baseKobo)).toBe(true);
     expect(Number.isInteger(DEFAULT_PRICING[ServiceType.TOWING].baseKobo)).toBe(true);
     expect(Number.isInteger(DEFAULT_PRICING[ServiceType.LOCKOUT].baseKobo)).toBe(true);
+  });
+
+  it('refuses fuel orders under 5 litres (client, 11 Dec 2026)', () => {
+    const base = { serviceType: ServiceType.FUEL, pickup: { lat: 9.0765, lng: 7.3986, address: 'Wuse 2, Abuja' } };
+    expect(createServiceRequestSchema.safeParse({ ...base, details: { fuelType: 'PETROL', litres: 4 } }).success).toBe(false);
+    expect(createServiceRequestSchema.safeParse({ ...base, details: { fuelType: 'PETROL', litres: 5 } }).success).toBe(true);
+  });
+
+  it('keeps the support number and the Learn more copy in one place', () => {
+    expect(SUPPORT_PHONE_E164).toBe('+2348138888371');
+    expect(SUPPORT_WHATSAPP_URL).toBe('https://wa.me/2348138888371');
+    for (const service of [ServiceType.FUEL, ServiceType.TOWING, ServiceType.LOCKOUT]) expect(SERVICE_GUIDES[service].steps).toHaveLength(4);
+    expect(SERVICE_GUIDES[ServiceType.TOWING].cost).not.toContain('vehicle size');
+  });
+
+  it('normalises waitlist numbers to +234 and accepts only Nigerian mobiles and listed cities', () => {
+    for (const phone of ['0803 123 4567', '08031234567', '2348031234567', '+234 803-123-4567', '+2340803 123 4567'])
+      expect(waitlistSignupSchema.parse({ phone, city: 'Lagos' }).phone).toBe('+2348031234567');
+    for (const phone of ['0603 123 4567', '0803 123 456', '+44 7911 123456', 'not a number'])
+      expect(waitlistSignupSchema.safeParse({ phone, city: 'Lagos' }).success).toBe(false);
+    expect(waitlistSignupSchema.safeParse({ phone: '08031234567', city: 'Abuja' }).success).toBe(false);
+    expect(WAITLIST_CITIES[WAITLIST_CITIES.length - 1]).toBe('Other');
+    expect(WAITLIST_CITIES).not.toContain('Abuja');
   });
 });

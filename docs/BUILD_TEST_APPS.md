@@ -253,7 +253,9 @@ something fails, and take a screenshot.
 - [ ] Arrival, start, completion screens appear in order; cash payment confirmation shows the exact amount.
 - [ ] Rate the provider; request appears in history with the right status and amount.
 - [ ] Notifications arrive with the app closed (provider assigned, arrived, completed).
-- [ ] Help screen: **WhatsApp** opens a chat with 0813 888 8271; **Call** opens the dialer with it.
+- [ ] Help screen: **WhatsApp** opens a chat with 0813 888 8371; **Call** opens the dialer with it.
+- [ ] Home: each service row has **Learn more**; it opens the guide (also before the pickup is found), the request button starts that service, × / back / tapping outside closes it.
+- [ ] Fuel: the litre stepper stops at 5 and 15; the text says "From 5 to 15 litres per delivery."
 - [ ] "RoadAid news and offers" switch turns on and off and stays after reopening.
 - [ ] **Delete my account** (use a spare test number): asks first, then signs out; signing in again with that number starts a fresh account.
 

@@ -363,7 +363,7 @@ indicator (iOS) is shown the whole time. RoadAid never asks for "Always" locatio
 
 Account deletion: customer home → support button → "Delete my account";
 provider Account tab → "Delete my account".
-Support: WhatsApp / call +234 813 888 8271.
+Support: WhatsApp / call +234 813 888 8371.
 ```
 
 Replace the numbers and codes with your real `STORE_REVIEW_LOGINS` values.

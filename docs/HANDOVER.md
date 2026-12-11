@@ -33,7 +33,7 @@ Admin uses the API URL and browser-restricted Maps key.
 3. EAS Android/iOS signing credentials remain client controlled.
 4. Paystack payouts remain manual; RoadAid does not automate bank payouts.
 5. Before store submission, provide demo accounts, privacy-policy URL, screenshots, support contact and review notes explaining background location.
-   - **8 Dec 2026:** the client approved the privacy policy at `/privacy` (`apps/admin-web/src/app/privacy/page.tsx`). The "news and offers" bullet was added the same day for push newsletters. Support line: WhatsApp and calls on 0813 888 8271. Still to confirm: the `privacy@roadaid.ng` mailbox used on `/privacy` and `/delete-account`.
+   - **8 Dec 2026:** the client approved the privacy policy at `/privacy` (`apps/admin-web/src/app/privacy/page.tsx`). The "news and offers" bullet was added the same day for push newsletters. Support line: WhatsApp and calls on 0813 888 8371. Still to confirm: the `privacy@roadaid.ng` mailbox used on `/privacy` and `/delete-account`.
 
 ## Operational cadence
 

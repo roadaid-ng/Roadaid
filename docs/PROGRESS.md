@@ -1,5 +1,17 @@
 # ROADAID — BUILD PROGRESS TRACKER
 
+## Website and app client changes — 11 Dec 2026
+
+Client decisions: DECISIONS item 20. Mockups were approved before building.
+- **Merge:** `qa-hardening` (e87ff67) checked (workspace lint, typecheck, API 281/281, shared 8/8) and fast-forwarded into master.
+- **Support number:** 0813 888 8371 / `+2348138888371` in `packages/shared` constants (website footer, customer Help, provider Account) and in SPEC §12.1, HANDOVER, BUILD_TEST_APPS, STORE_SUBMISSION and this file. Store listings are edited in Play Console / App Store Connect, not here.
+- **Learn more:** `SERVICE_GUIDES` in `packages/shared` (client text; towing cost without "and vehicle size"). Website: a "Learn more" button on each service card opens a dialog (bottom sheet on phones). App: a "Learn more" link under each "What do you need?" row opens `customer/ServiceGuideSheet.tsx`, with a request button once the pickup is found; it is a separate button from the row so screen readers reach it.
+- **Fuel minimum:** 5 to 15 litres (`MIN_FUEL_LITRES`) in the shared request and quote schemas and the app's litre stepper ("From 5 to 15 litres per delivery.").
+- **"How it works" picture:** `apps/admin-web/src/app/_home/AppShowcase.tsx` draws the app on three phones in code (two below 460 px), prices from `DEFAULT_PRICING`. The old photo `public/roadaid-abuja-hero.png` is no longer used.
+- **Waitlist:** "Serving Abuja · More cities coming soon." and the "Not in Abuja?" form (`_home/WaitlistForm.tsx`) with a fixed city list (`WAITLIST_CITIES`). Migration `20261211120000_waitlist` adds `waitlist_entries` (unique phone + city). `POST /v1/public/waitlist` (no sign-in, 20/hour per IP, hidden bot field, same reply for repeats); `GET /v1/admin/waitlist` and `POST /v1/admin/waitlist/:id/delete` (audited) for SUPER_ADMIN and OPERATIONS; admin "Waitlist" tab with counts per city, filter, CSV export and delete. The privacy policy (updated 11 Dec) mentions waitlist numbers.
+- **Website copy:** the providers list says "Track earnings and the commission you owe" (no provider payouts since QA round 2).
+- Verification: workspace `pnpm lint`, `pnpm typecheck` and `pnpm test` PASS (API 289/289 with 8 new in `test/waitlist.spec.ts` and `rate-limits.spec.ts`; shared 11/11). The website was run locally and checked at 1280 px and 390 px: Learn more opens and closes, the waitlist refuses a non-mobile number. Not checked: the migration against a live Postgres (Docker not running), the waitlist round trip to a running API, and the app changes on a phone (need a new build).
+
 ## QA round 2 fixes — 11 Dec 2026
 
 Catalog: `docs/qa/EDGE_CASE_CATALOG.md` section 7. Client decisions: DECISIONS item 19. Tests: `apps/api/test/qa-round2.spec.ts` (30 tests, written failing first) plus updated `auth`, `rate-limits`, `providers`, `qa-hardening`, `wallet` and `pickup-pin` specs.
@@ -1189,7 +1201,7 @@ Two phones over USB (Metro via `adb reverse`), hosted test API `roadaid-test-api
 
 
 ### Provider account page redesign and support contact — 8 Dec 2026
-- **Support:** customer Help and the provider Account tab have "Chat on WhatsApp" (`wa.me/2348138888271`) and "Call 0813 888 8271" (SPEC §12.1; constants in `packages/shared`).
+- **Support:** customer Help and the provider Account tab have "Chat on WhatsApp" (`wa.me/2348138888371`) and "Call 0813 888 8371" (SPEC §12.1; constants in `packages/shared`).
 - **Provider account page** (`provider/AccountPage.tsx`) replaces the long status page for approved providers:
   - a fixed dark header with a back arrow to the job center, business name, service, approval and online state;
   - four tabs:

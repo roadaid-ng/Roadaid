@@ -1,7 +1,7 @@
 import React from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 import { ChevronLeft, MapPin, Minus, Plus } from "lucide-react-native";
-import { FuelType, LockType, MAX_FUEL_LITRES, ServiceType } from "@roadaid/shared";
+import { FuelType, LockType, MAX_FUEL_LITRES, MIN_FUEL_LITRES, ServiceType } from "@roadaid/shared";
 import ServiceIcon from "../ServiceIcon";
 import { Button, Choices, Field, Link, mutedText, Notice, SecondaryButton } from "../ui";
 import { colors } from "../ui/theme";
@@ -97,11 +97,11 @@ const LITRE_SHORTCUTS = [5, 10, MAX_FUEL_LITRES];
 
 /** Big minus/plus counter with shortcuts, limited to what one delivery can carry. */
 function LitreStepper({ litres, onChange }: { litres: number; onChange: (litres: number) => void }) {
-  const set = (value: number) => onChange(Math.min(MAX_FUEL_LITRES, Math.max(1, value)));
+  const set = (value: number) => onChange(Math.min(MAX_FUEL_LITRES, Math.max(MIN_FUEL_LITRES, value)));
   return (
     <View style={s.stepperWrap}>
-      <View style={s.stepper} accessible accessibilityRole="adjustable" accessibilityLabel="Litres of fuel" accessibilityValue={{ min: 1, max: MAX_FUEL_LITRES, now: litres, text: `${litres} litres` }} accessibilityActions={[{ name: "increment" }, { name: "decrement" }]} onAccessibilityAction={(event) => set(litres + (event.nativeEvent.actionName === "increment" ? 1 : -1))}>
-        <Pressable accessibilityLabel="Fewer litres" disabled={litres <= 1} onPress={() => set(litres - 1)} style={[s.stepButton, s.stepButtonOutline, litres <= 1 && s.stepDisabled]}><Minus color={colors.ink} size={24} /></Pressable>
+      <View style={s.stepper} accessible accessibilityRole="adjustable" accessibilityLabel="Litres of fuel" accessibilityValue={{ min: MIN_FUEL_LITRES, max: MAX_FUEL_LITRES, now: litres, text: `${litres} litres` }} accessibilityActions={[{ name: "increment" }, { name: "decrement" }]} onAccessibilityAction={(event) => set(litres + (event.nativeEvent.actionName === "increment" ? 1 : -1))}>
+        <Pressable accessibilityLabel="Fewer litres" disabled={litres <= MIN_FUEL_LITRES} onPress={() => set(litres - 1)} style={[s.stepButton, s.stepButtonOutline, litres <= MIN_FUEL_LITRES && s.stepDisabled]}><Minus color={colors.ink} size={24} /></Pressable>
         <View style={s.stepValue}><Text style={s.stepNumber}>{litres}</Text><Text style={s.stepUnit}>litres</Text></View>
         <Pressable accessibilityLabel="More litres" disabled={litres >= MAX_FUEL_LITRES} onPress={() => set(litres + 1)} style={[s.stepButton, s.stepButtonFilled, litres >= MAX_FUEL_LITRES && s.stepDisabled]}><Plus color={colors.white} size={24} /></Pressable>
       </View>
@@ -112,7 +112,7 @@ function LitreStepper({ litres, onChange }: { litres: number; onChange: (litres:
           </Pressable>
         ))}
       </View>
-      <Text style={mutedText.muted}>Up to {MAX_FUEL_LITRES} litres per delivery.</Text>
+      <Text style={mutedText.muted}>From {MIN_FUEL_LITRES} to {MAX_FUEL_LITRES} litres per delivery.</Text>
     </View>
   );
 }

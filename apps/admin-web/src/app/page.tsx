@@ -1,13 +1,10 @@
 import Image from "next/image";
 import Link from "next/link";
-import { ArrowRight, Check, ChevronDown, Fuel, KeyRound, MapPin, Menu, MessageCircle, Phone, ShieldCheck, Truck } from "lucide-react";
+import { ArrowRight, Check, ChevronDown, MapPin, Menu, MessageCircle, Phone, ShieldCheck } from "lucide-react";
 import { SUPPORT_PHONE_DISPLAY, SUPPORT_PHONE_E164, SUPPORT_WHATSAPP_URL } from "@roadaid/shared";
-
-const services = [
-  { name: "Fuel delivery", detail: "Emergency fuel delivered to your location so you can keep moving.", icon: Fuel, tone: "bg-[#fff0d0]" },
-  { name: "Towing", detail: "A verified tow operator matched to your vehicle and destination.", icon: Truck, tone: "bg-[#dff5e9]" },
-  { name: "Vehicle lockout", detail: "Locked your keys inside your vehicle? We’re here to help you get back in.", icon: KeyRound, tone: "bg-[#eee8fa]" },
-];
+import { AppShowcase } from "./_home/AppShowcase";
+import { ServiceCards } from "./_home/ServiceCards";
+import { WaitlistForm } from "./_home/WaitlistForm";
 
 const steps = [
   ["Tell us what happened", "Choose fuel delivery, towing or lockout help and confirm your location."],
@@ -63,14 +60,7 @@ export default function PublicHomePage() {
           <h2 className="mx-auto mt-4 max-w-3xl text-4xl font-black leading-[0.98] tracking-[-0.045em] sm:text-6xl">Three ways to get moving again.</h2>
           <p className="mx-auto mt-6 max-w-2xl text-lg leading-8 text-[#626669]">One app for the roadside problems that should never leave you guessing what happens next.</p>
         </div>
-        <div className="mt-14 grid gap-5 md:grid-cols-3">
-          {services.map(({ name, detail, icon: Icon, tone }) => (
-            <article key={name} className="flex min-h-[280px] flex-col rounded-[24px] bg-white p-7 shadow-[0_1px_0_rgba(0,0,0,0.05)] sm:p-8">
-              <span className={`grid h-14 w-14 place-items-center rounded-2xl ${tone}`}><Icon size={26} aria-hidden="true" /></span>
-              <div className="mt-auto pt-16"><h3 className="text-2xl font-black tracking-[-0.035em]">{name}</h3><p className="mt-3 leading-7 text-[#686c6f]">{detail}</p></div>
-            </article>
-          ))}
-        </div>
+        <ServiceCards />
       </section>
 
       <section id="how-it-works" className="bg-white">
@@ -80,9 +70,7 @@ export default function PublicHomePage() {
               <p className="text-sm font-black text-[#a76500]">How it works</p>
               <h2 className="mt-4 max-w-xl text-5xl font-black leading-[0.95] tracking-[-0.04em] sm:text-6xl">From stranded to supported.</h2>
               <p className="mt-6 max-w-md text-lg leading-8 text-[#626669]">RoadAid keeps the journey visible while sequential dispatch protects every provider and every request.</p>
-              <div className="relative mt-9 aspect-[4/3] max-w-xl overflow-hidden rounded-2xl">
-                <Image src="/roadaid-abuja-hero.png" alt="A verified RoadAid provider reviewing assistance details with a motorist beside her car in Abuja" fill sizes="(max-width: 1024px) 100vw, 520px" className="object-cover object-center" />
-              </div>
+              <AppShowcase />
             </div>
             <div className="divide-y divide-[#dfe1de] border-y border-[#dfe1de]">
               {steps.map(([title, copy], index) => <article key={title} className="grid gap-6 py-8 sm:grid-cols-[48px_1fr] sm:py-10"><span className="text-sm font-black tabular-nums text-[#a76500]">0{index + 1}</span><div><h3 className="text-2xl font-black tracking-[-0.035em]">{title}</h3><p className="mt-3 max-w-xl leading-7 text-[#686c6f]">{copy}</p></div></article>)}
@@ -95,13 +83,13 @@ export default function PublicHomePage() {
         <div className="grid overflow-hidden rounded-[28px] bg-[#202225] text-white lg:grid-cols-[1.08fr_0.92fr]">
           <div className="p-8 sm:p-12 lg:p-16"><p className="text-sm font-black text-[#f4ae3e]">Earn with RoadAid</p><h2 className="mt-5 max-w-2xl text-5xl font-black leading-[0.94] tracking-[-0.05em] sm:text-6xl">Put your roadside expertise to work.</h2><p className="mt-7 max-w-xl text-lg leading-8 text-white/65">Fuel dispatch riders, tow operators and lockout technicians can register, submit their documents and go online after approval.</p><a href="#get-app" className="mt-9 inline-flex min-h-14 items-center gap-2 rounded-xl bg-[#e99b21] px-7 font-black text-[#202225] transition-transform hover:-translate-y-0.5">Register as a provider <ArrowRight size={18} /></a></div>
           <div className="bg-[#2c2f32] p-8 sm:p-12 lg:p-16">
-            {["Choose one service specialty", "Complete identity and vehicle verification", "Receive one active job at a time", "Track earnings and payout requests"].map((item) => <p key={item} className="flex items-center gap-4 border-b border-white/15 py-6 font-bold"><span className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-[#f4ae3e] text-[#202225]"><Check size={17} /></span>{item}</p>)}
+            {["Choose one service specialty", "Complete identity and vehicle verification", "Receive one active job at a time", "Track earnings and the commission you owe"].map((item) => <p key={item} className="flex items-center gap-4 border-b border-white/15 py-6 font-bold"><span className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-[#f4ae3e] text-[#202225]"><Check size={17} /></span>{item}</p>)}
           </div>
         </div>
       </section>
 
       <section id="get-app" className="bg-[#e99b21]">
-        <div className="mx-auto max-w-[1240px] px-5 py-24 text-center sm:px-8 lg:py-32"><Image src="/roadaid-mark.svg" alt="" width={64} height={64} className="mx-auto" /><h2 className="mx-auto mt-7 max-w-3xl text-5xl font-black leading-[0.94] tracking-[-0.05em] sm:text-7xl">Keep certainty within reach.</h2><p className="mx-auto mt-7 max-w-2xl text-lg leading-8">Get the RoadAid app on Google Play and the App Store. The same app supports customers and verified providers.</p><div className="mt-9 flex flex-col items-center justify-center gap-3 sm:flex-row"><span className="inline-flex min-h-14 items-center gap-2 px-7 font-black"><MapPin size={18} /> Serving Abuja</span></div></div>
+        <div className="mx-auto max-w-[1240px] px-5 py-24 text-center sm:px-8 lg:py-32"><Image src="/roadaid-mark.svg" alt="" width={64} height={64} className="mx-auto" /><h2 className="mx-auto mt-7 max-w-3xl text-5xl font-black leading-[0.94] tracking-[-0.05em] sm:text-7xl">Keep certainty within reach.</h2><p className="mx-auto mt-7 max-w-2xl text-lg leading-8">Get the RoadAid app on Google Play and the App Store. The same app supports customers and verified providers.</p><p className="mt-9 flex flex-wrap items-center justify-center gap-x-3.5 gap-y-2 font-black"><span className="inline-flex items-center gap-2"><MapPin size={18} aria-hidden="true" /> Serving Abuja</span><span className="inline-flex items-center gap-2 rounded-full bg-[#202225]/10 px-3 py-1.5 font-extrabold"><span className="h-2 w-2 rounded-full bg-[#202225]" aria-hidden="true" />More cities coming soon.</span></p><WaitlistForm /></div>
       </section>
 
       <footer className="bg-[#202225] text-white">

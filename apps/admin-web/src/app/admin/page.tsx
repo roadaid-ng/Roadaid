@@ -5,6 +5,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { PricingEditor, type CommissionSetting, type PriceRule, type PricingSave } from "./PricingEditor";
 import { ProviderReview, type ReviewCheck, type ReviewProvider } from "./ProviderReview";
 import { Newsletters } from "./Newsletters";
+import { Waitlist } from "./Waitlist";
 import { CommissionTransfers } from "./CommissionTransfers";
 import { AdminUsers, type AdminUser } from "./AdminUsers";
 import Image from "next/image";
@@ -52,7 +53,7 @@ type SupportCase = { id: string; requestId?: string | null; subject: string; mes
 type Customer = { id: string; phone: string; email?: string | null; fullName?: string | null; status: string; createdAt: string; _count: { serviceRequests: number; customerVehicles: number } };
 type AuditLog = { id: string; actorRole: string; action: string; entityType: string; entityId: string; createdAt: string };
 type AdminNotification = { id: string; title: string; body: string; readAt?: string | null; createdAt: string; user: { fullName?: string | null; phone: string; role: string } };
-type AdminView = "overview" | "requests" | "providers" | "customers" | "finance" | "support" | "newsletter" | "settings" | "audit" | "admins";
+type AdminView = "overview" | "requests" | "providers" | "customers" | "finance" | "support" | "newsletter" | "waitlist" | "settings" | "audit" | "admins";
 
 function sessionFromToken(token: string): { role: AdminRole; expiresAt: number; userId?: string } | undefined {
   try {
@@ -443,6 +444,7 @@ export default function AdminHomePage() {
     { id: "finance", label: "Finance", icon: <Banknote size={18} />, badge: payouts.filter((item) => item.status === "REQUESTED").length, roles: ["SUPER_ADMIN", "FINANCE"] },
     { id: "support", label: "Support", icon: <MessageSquareText size={18} />, badge: supportCases.filter((item) => item.status === "OPEN").length, roles: ["SUPER_ADMIN", "OPERATIONS"] },
     { id: "newsletter", label: "Newsletter", icon: <MessageSquareText size={18} />, roles: ["SUPER_ADMIN", "OPERATIONS"] },
+    { id: "waitlist", label: "Waitlist", icon: <MapPin size={18} />, roles: ["SUPER_ADMIN", "OPERATIONS"] },
     { id: "settings", label: "Configuration", icon: <Settings2 size={18} />, roles: ["SUPER_ADMIN", "OPERATIONS"] },
     { id: "audit", label: "Audit log", icon: <ScrollText size={18} />, roles: ["SUPER_ADMIN", "OPERATIONS"] },
     { id: "admins", label: "Admin users", icon: <KeyRound size={18} />, roles: ["SUPER_ADMIN"] },
@@ -669,6 +671,7 @@ export default function AdminHomePage() {
           </section>
         )}
         {activeView === "newsletter" && adminRole !== "FINANCE" && <Newsletters api={adminApi} />}
+        {activeView === "waitlist" && adminRole !== "FINANCE" && <Waitlist api={adminApi} />}
         {activeView === "admins" && adminRole === "SUPER_ADMIN" && <AdminUsers users={adminUsers} currentUserId={sessionFromToken(token)?.userId} busy={busy} onPost={mutate} />}
         {activeView === "finance" && adminRole !== "OPERATIONS" && (
           <section className="mt-8 grid xl:grid-cols-2 gap-6">

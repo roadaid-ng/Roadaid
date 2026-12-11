@@ -5,7 +5,7 @@ export const metadata: Metadata = { title: "Privacy policy · RoadAid" };
 
 export default function PrivacyPolicy() {
   return (
-    <LegalPage title="Privacy policy" updated="8 December 2026">
+    <LegalPage title="Privacy policy" updated="11 December 2026">
       <p>RoadAid connects drivers in Abuja with verified providers for emergency fuel delivery, towing and vehicle lockout help. This policy explains what the RoadAid app and website collect, why, and your rights under the Nigeria Data Protection Act 2023.</p>
 
       <h2>What we collect</h2>
@@ -17,6 +17,7 @@ export default function PrivacyPolicy() {
         <li><strong>Payments:</strong> card payments are handled by Paystack. RoadAid does not receive or store your card number.</li>
         <li><strong>Device:</strong> a push-notification token, so we can tell you about your request or new jobs.</li>
         <li><strong>Support messages</strong> you send us.</li>
+        <li><strong>Waitlist:</strong> if you join the &ldquo;Not in Abuja?&rdquo; waitlist on roadaid.ng, your WhatsApp number and city.</li>
       </ul>
 
       <h2>How we use it</h2>
@@ -26,6 +27,7 @@ export default function PrivacyPolicy() {
         <li>To verify providers, take payments and calculate the commission providers owe RoadAid.</li>
         <li>To handle support cases, disputes and fraud, and to meet legal and tax obligations.</li>
         <li>If you turn on &ldquo;RoadAid news and offers&rdquo; in the app, to send you occasional RoadAid updates by notification, at most once a week. It is off unless you turn it on, and you can turn it off at any time.</li>
+        <li>If you join the waitlist, only to message you on WhatsApp when RoadAid launches in your city. Ask us and we will remove your number.</li>
       </ul>
       <p>We do not sell your data or share it with advertisers.</p>
 

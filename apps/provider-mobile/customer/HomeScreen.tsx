@@ -2,13 +2,14 @@ import React, { useEffect, useRef, useState } from "react";
 import { ActivityIndicator, Image, Pressable, ScrollView, StatusBar, StyleSheet, Text, useWindowDimensions, View } from "react-native";
 import { SafeAreaProvider, SafeAreaView } from "react-native-safe-area-context";
 import MapView, { Marker } from "react-native-maps";
-import { Bell, ChevronRight, Crosshair, History, LogOut, MapPin, Phone, Truck } from "lucide-react-native";
+import { Bell, ChevronRight, Crosshair, History, Info, LogOut, MapPin, Phone, Truck } from "lucide-react-native";
 import { ServiceType } from "@roadaid/shared";
 import { PickupPin } from "../PickupPin";
 import ServiceIcon from "../ServiceIcon";
 import { Notice } from "../ui";
 import { BOTTOM_INSET, colors } from "../ui/theme";
 import { confirmSignOut, money } from "./helpers";
+import { ServiceGuideSheet } from "./ServiceGuideSheet";
 import { mapStyles as m } from "./styles";
 import type { PickupState, Rate } from "./types";
 
@@ -31,6 +32,7 @@ export function HomeScreen({ pickup, pickupState, rates, error, onPickup, onLoca
   const { height: windowHeight } = useWindowDimensions();
   const homeSheetMax = Math.min(430, Math.round(windowHeight * 0.52)) + BOTTOM_INSET;
   const [homeSheetHeight, setHomeSheetHeight] = useState(homeSheetMax);
+  const [guide, setGuide] = useState<ServiceType | null>(null);
   useEffect(() => {
     mapRef.current?.animateToRegion({ latitude: pickup.lat, longitude: pickup.lng, latitudeDelta: 0.025, longitudeDelta: 0.025 }, 450);
   }, [pickup.lat, pickup.lng]);
@@ -78,9 +80,9 @@ export function HomeScreen({ pickup, pickupState, rates, error, onPickup, onLoca
             {error ? <Notice title="We couldn’t find your pickup" body={error} warning /> : null}
             <Text style={s.servicesTitle}>What do you need?</Text>
             <View accessibilityRole="list">
-              <ServiceRow disabled={pickupState !== "resolved"} service={ServiceType.FUEL} label="Fuel delivery" price={priceLine(ServiceType.FUEL, rates)} onPress={onService} />
-              <ServiceRow disabled={pickupState !== "resolved"} service={ServiceType.TOWING} label="Towing" price={priceLine(ServiceType.TOWING, rates)} onPress={onService} />
-              <ServiceRow disabled={pickupState !== "resolved"} service={ServiceType.LOCKOUT} label="Vehicle lockout" price={priceLine(ServiceType.LOCKOUT, rates)} onPress={onService} last />
+              <ServiceRow disabled={pickupState !== "resolved"} onLearnMore={setGuide} service={ServiceType.FUEL} label="Fuel delivery" price={priceLine(ServiceType.FUEL, rates)} onPress={onService} />
+              <ServiceRow disabled={pickupState !== "resolved"} onLearnMore={setGuide} service={ServiceType.TOWING} label="Towing" price={priceLine(ServiceType.TOWING, rates)} onPress={onService} />
+              <ServiceRow disabled={pickupState !== "resolved"} onLearnMore={setGuide} service={ServiceType.LOCKOUT} label="Vehicle lockout" price={priceLine(ServiceType.LOCKOUT, rates)} onPress={onService} last />
             </View>
             <View style={s.sheetActions}>
               <Pressable accessibilityRole="button" accessibilityLabel="Open request activity" onPress={onHistory} style={s.secondaryAction}><History color={colors.ink} size={20} /><Text style={s.secondaryActionText}>Activity</Text></Pressable>
@@ -90,6 +92,7 @@ export function HomeScreen({ pickup, pickupState, rates, error, onPickup, onLoca
             </ScrollView>
           </View>
         </View>
+        <ServiceGuideSheet service={guide} canRequest={pickupState === "resolved"} onRequest={onService} onClose={() => setGuide(null)} />
       </View>
     </SafeAreaProvider>
   );
@@ -104,13 +107,19 @@ function priceLine(service: ServiceType, rates: Rate[]) {
   return `${money(rate.baseKobo)} fixed price`;
 }
 
-function ServiceRow({ service, label, price, disabled, last, onPress }: { service: ServiceType; label: string; price: string; disabled?: boolean; last?: boolean; onPress: (service: ServiceType) => void }) {
+function ServiceRow({ service, label, price, disabled, last, onPress, onLearnMore }: { service: ServiceType; label: string; price: string; disabled?: boolean; last?: boolean; onPress: (service: ServiceType) => void; onLearnMore: (service: ServiceType) => void }) {
   return (
-    <Pressable accessibilityRole="button" accessibilityLabel={`${label}, ${price}`} accessibilityHint={disabled ? "Available after your pickup is found" : undefined} accessibilityState={{ disabled: Boolean(disabled) }} disabled={disabled} onPress={() => onPress(service)} style={({ pressed }) => [s.serviceRow, !last && s.serviceRowDivider, disabled && s.serviceRowDisabled, pressed && s.serviceRowPressed]}>
-      <View style={s.serviceTile}><ServiceIcon service={service} size={26} color={colors.white} /></View>
-      <View style={s.serviceCopy}><Text style={s.serviceName}>{label}</Text><Text style={s.servicePrice} numberOfLines={1}>{price}</Text></View>
-      <ChevronRight color={colors.slate} size={20} />
-    </Pressable>
+    <View style={[s.serviceItem, !last && s.serviceRowDivider]}>
+      <Pressable accessibilityRole="button" accessibilityLabel={`${label}, ${price}`} accessibilityHint={disabled ? "Available after your pickup is found" : undefined} accessibilityState={{ disabled: Boolean(disabled) }} disabled={disabled} onPress={() => onPress(service)} style={({ pressed }) => [s.serviceRow, disabled && s.serviceRowDisabled, pressed && s.serviceRowPressed]}>
+        <View style={s.serviceTile}><ServiceIcon service={service} size={26} color={colors.white} /></View>
+        <View style={s.serviceCopy}><Text style={s.serviceName}>{label}</Text><Text style={s.servicePrice} numberOfLines={1}>{price}</Text></View>
+        <ChevronRight color={colors.slate} size={20} />
+      </Pressable>
+      {/* A separate button, not inside the row, so screen readers reach it; usable before the pickup is found. */}
+      <Pressable accessibilityRole="button" accessibilityLabel={`Learn more about ${label.toLowerCase()}`} onPress={() => onLearnMore(service)} hitSlop={{ top: 6, bottom: 10, left: 8, right: 24 }} style={({ pressed }) => [s.learnMore, pressed && s.serviceRowPressed]}>
+        <Info color={colors.ink} size={14} /><Text style={s.learnMoreText}>Learn more</Text>
+      </Pressable>
+    </View>
   );
 }
 
@@ -126,7 +135,8 @@ const s = StyleSheet.create({
   homePickupValue: { color: colors.ink, fontSize: 15, lineHeight: 20, fontWeight: "700", marginTop: 1 },
   changePickup: { color: colors.ink, fontSize: 14, fontWeight: "700", textDecorationLine: "underline" },
   servicesTitle: { color: colors.ink, fontSize: 20, lineHeight: 25, fontWeight: "800", marginTop: 20, marginBottom: 4 },
-  serviceRow: { minHeight: 68, flexDirection: "row", alignItems: "center", gap: 14, paddingVertical: 12 },
+  serviceItem: { paddingBottom: 12 },
+  serviceRow: { minHeight: 60, flexDirection: "row", alignItems: "center", gap: 14, paddingTop: 12, paddingBottom: 2 },
   serviceRowDivider: { borderBottomWidth: 1, borderBottomColor: colors.line },
   serviceRowDisabled: { opacity: 0.45 },
   serviceRowPressed: { opacity: 0.7 },
@@ -134,6 +144,8 @@ const s = StyleSheet.create({
   serviceCopy: { flex: 1, minWidth: 0 },
   serviceName: { color: colors.ink, fontSize: 16, fontWeight: "700" },
   servicePrice: { color: colors.slate, fontSize: 13, marginTop: 2, fontVariant: ["tabular-nums"] },
+  learnMore: { flexDirection: "row", alignItems: "center", gap: 4, alignSelf: "flex-start", marginLeft: 58, minHeight: 28 },
+  learnMoreText: { color: colors.ink, fontSize: 13, fontWeight: "700", textDecorationLine: "underline" },
   sheetActions: { flexDirection: "row", gap: 8, marginTop: 10, borderTopWidth: 1, borderTopColor: colors.line, paddingTop: 10 },
   secondaryAction: { flex: 1, minHeight: 48, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8, borderRadius: 12 },
   secondaryActionText: { color: colors.ink, fontSize: 14, fontWeight: "700" },

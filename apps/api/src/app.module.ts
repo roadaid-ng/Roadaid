@@ -18,6 +18,7 @@ import { PaymentsModule } from './payments/payments.module';
 import { WalletModule } from './wallet/wallet.module';
 import { MapsModule } from './maps/maps.module';
 import { SupportModule } from './support/support.module';
+import { WaitlistModule } from './waitlist/waitlist.module';
 
 @Module({
   imports: [
@@ -37,6 +38,7 @@ import { SupportModule } from './support/support.module';
     WalletModule,
     MapsModule,
     SupportModule,
+    WaitlistModule,
   ],
   providers: [{ provide: APP_GUARD, useClass: AppThrottlerGuard }],
 })

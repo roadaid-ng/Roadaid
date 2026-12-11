@@ -669,3 +669,17 @@ model AuditLog {
   @@index([actorId])
   @@map("audit_logs")
 }
+
+/// Website waitlist for cities RoadAid does not serve yet (client, 11 Dec 2026). Interest only: RoadAid serves Abuja.
+model WaitlistEntry {
+  id        String   @id @default(uuid()) @db.Uuid
+  phone     String   @db.VarChar(20)
+  city      String   @db.VarChar(40)
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz
+
+  @@unique([phone, city])
+  @@index([city, createdAt])
+  @@index([createdAt])
+  @@map("waitlist_entries")
+}
