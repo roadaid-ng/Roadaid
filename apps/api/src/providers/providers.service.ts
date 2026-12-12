@@ -453,6 +453,10 @@ export class ProvidersService {
           location=EXCLUDED.location, heading=EXCLUDED.heading, speed_mps=EXCLUDED.speed_mps,
           accuracy_m=EXCLUDED.accuracy_m, recorded_at=EXCLUDED.recorded_at, received_at=now(), updated_at=now()
         WHERE provider_locations.recorded_at <= EXCLUDED.recorded_at
+          -- A rough fix (cell tower, hundreds of metres off) must not replace a good one from the last minute:
+          -- the customer's map would jump kilometres and the ETA would be wrong.
+          AND NOT (EXCLUDED.accuracy_m > 200 AND provider_locations.accuracy_m <= 200
+                   AND EXCLUDED.recorded_at < provider_locations.recorded_at + interval '60 seconds')
         RETURNING recorded_at`;
       if (profile.currentRequestId) {
         await tx.$executeRaw`
@@ -511,6 +515,10 @@ export class ProvidersService {
           location=EXCLUDED.location, heading=EXCLUDED.heading, speed_mps=EXCLUDED.speed_mps,
           accuracy_m=EXCLUDED.accuracy_m, recorded_at=EXCLUDED.recorded_at, received_at=now(), updated_at=now()
         WHERE provider_locations.recorded_at <= EXCLUDED.recorded_at
+          -- A rough fix (cell tower, hundreds of metres off) must not replace a good one from the last minute:
+          -- the customer's map would jump kilometres and the ETA would be wrong.
+          AND NOT (EXCLUDED.accuracy_m > 200 AND provider_locations.accuracy_m <= 200
+                   AND EXCLUDED.recorded_at < provider_locations.recorded_at + interval '60 seconds')
         RETURNING recorded_at`;
       return accepted.length === 1;
     });

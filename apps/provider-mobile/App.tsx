@@ -27,6 +27,15 @@ import { Link, Notice, UiToneContext } from "./ui";
 
 export { ApiError } from "./api/client";
 
+// A job offer must ring even while RoadAid is open (SPEC: offer sound + vibration), e.g. on the account
+// pages or in Customer mode. Android hides pushes for the app in front unless this says to show them; the
+// "offers" channel adds the sound and vibration. Other notifications stay quiet while the app is open.
+Notifications.setNotificationHandler({
+  handleNotification: async (notification) => {
+    const offer = (notification.request.content.data as { type?: string } | undefined)?.type === "OFFER_NEW";
+    return { shouldShowBanner: offer, shouldShowList: offer, shouldPlaySound: offer, shouldSetBadge: false };
+  },
+});
 const EAS_PROJECT_ID = Constants.expoConfig?.extra?.eas?.projectId ?? Constants.easConfig?.projectId;
 const MAX_DOCUMENT_BYTES = 8 * 1024 * 1024;
 const EMPTY_FORM = { businessName: "", address: "", vehicleMake: "", vehicleModel: "", vehiclePlate: "" };
@@ -76,6 +85,11 @@ function RoadAidApp({ onSessionRestored }: { onSessionRestored: () => void }) {
   const jobs = useProviderJobs({ token, approved, act, setError, onCashCollected: () => account.refreshWallet() });
   const account = useProviderAccount({ token, approved, isProvider: role === Role.PROVIDER, showAccount: showProviderAccount, jobStatus: jobs.job?.status, act });
   const location = useProviderLocation({ token, mode, profile, job: jobs.job, act, load });
+  // A timed offer only shows on the job center: leave the account pages when one arrives, so it is not missed.
+  const offerWaiting = jobs.offers.length > 0;
+  useEffect(() => {
+    if (offerWaiting && mode === "PROVIDER") setShowProviderAccount(false);
+  }, [offerWaiting, mode]);
 
   useEffect(() => {
     Promise.all([

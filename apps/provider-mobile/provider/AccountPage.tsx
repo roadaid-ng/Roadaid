@@ -99,10 +99,11 @@ export function AccountPage(props: {
 }
 
 /** RoadAid does not pay providers (client decision 11 Dec 2026): no payout request or bank account here. */
-function EarningsTab({ wallet, payouts }: React.ComponentProps<typeof AccountPage>) {
+function EarningsTab({ wallet, payouts, jobs }: React.ComponentProps<typeof AccountPage>) {
   const todayKey = lagosDay(new Date());
-  const today = wallet?.entries.filter((entry) => entry.amountKobo > 0 && lagosDay(new Date(entry.createdAt)) === todayKey) ?? [];
-  const todayKobo = today.reduce((total, entry) => total + entry.amountKobo, 0);
+  // Jobs finished today (Lagos time), cash and in-app alike: the wallet alone misses cash jobs.
+  const today = jobs.filter((job) => job.status === "COMPLETED" && job.completedAt && lagosDay(new Date(job.completedAt)) === todayKey);
+  const todayKobo = today.reduce((total, job) => total + Number(job.priceKobo ?? 0), 0);
   const due = wallet?.cashCommissionDueKobo ?? 0;
   const limit = wallet?.cashCommissionLimitKobo ?? 0;
   const usedPercent = limit > 0 ? Math.min(100, Math.round((due * 100) / limit)) : 0;

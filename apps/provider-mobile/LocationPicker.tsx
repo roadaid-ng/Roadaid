@@ -18,6 +18,7 @@ export default function LocationPicker({ title, initial, token, apiRequest, onCo
   onConfirm: (point: Point) => void;
   onCancel: () => void;
 }) {
+  const isPickup = title === "Confirm pickup";
   const map = useRef<MapView>(null);
   const searchSequence = useRef(0);
   const reverseSequence = useRef(0);
@@ -140,7 +141,7 @@ export default function LocationPicker({ title, initial, token, apiRequest, onCo
         {error ? <View accessibilityLiveRegion="polite" style={styles.error}><Text style={styles.errorText}>{error}</Text></View> : null}
         <View style={styles.bottom}>
           <Pressable accessibilityRole="button" accessibilityLabel="Use current GPS location" onPress={() => void useGps()} style={styles.gps}><Crosshair color="#191D23" size={21} /><Text style={styles.gpsText}>Use current location</Text></Pressable>
-          <View style={styles.confirmCard}><Text style={styles.title}>{title}</Text><Text style={styles.address} numberOfLines={2}>{point.address || "Move the map to the exact roadside location"}</Text><Text style={styles.hint}>Move the map until the pin is exactly where the responder should meet you.</Text><Pressable accessibilityRole="button" accessibilityLabel={`Confirm ${title.toLowerCase()}`} disabled={!point.address || loading || !isWithinAbujaServiceArea(point)} onPress={() => onConfirm(point)} style={[styles.confirm, (!point.address || loading || !isWithinAbujaServiceArea(point)) && styles.disabled]}><Text style={styles.confirmText}>{title === "Confirm pickup" ? "Confirm pickup point" : "Confirm destination"}</Text></Pressable></View>
+          <View style={styles.confirmCard}><Text style={styles.title}>{title}</Text><Text style={styles.address} numberOfLines={2}>{point.address || (isPickup ? "Move the map to the exact roadside location" : "Search an address or move the map to the destination")}</Text><Text style={styles.hint}>{isPickup ? "Move the map until the pin is exactly where the responder should meet you." : "Move the map until the pin is exactly where the vehicle should be taken."}</Text><Pressable accessibilityRole="button" accessibilityLabel={isPickup ? "Confirm pickup point" : "Confirm destination"} disabled={!point.address || loading || !isWithinAbujaServiceArea(point)} onPress={() => onConfirm(point)} style={[styles.confirm, (!point.address || loading || !isWithinAbujaServiceArea(point)) && styles.disabled]}><Text style={styles.confirmText}>{isPickup ? "Confirm pickup point" : "Confirm destination"}</Text></Pressable></View>
         </View>
       </KeyboardAvoidingView>
     </SafeAreaView>

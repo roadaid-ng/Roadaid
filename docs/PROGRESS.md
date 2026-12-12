@@ -1,5 +1,26 @@
 # ROADAID — BUILD PROGRESS TRACKER
 
+## Live two-phone test and fixes — 12 Dec 2026
+Local debug build on an Infinix X665B (Android 11, customer) and a Samsung A31 (Android 12, provider), against the hosted test API. Steps from `BUILD_TEST_APPS.md` Part F.
+- **Passed:** consent, OTP, PIN rules, sign-out and PIN sign-in, Forgot PIN (code, new PIN, old PIN refused), home prices, Learn more, litre stepper and totals, pickup search, Help number and WhatsApp, news switch, Delete account, provider application and approval, going online (foreground notification), offer, decline, offer expiry, search again, a full cash fuel job (accept → driving → wrong and right pickup PIN → arrived → service → cash → complete → receipt → rating), customer cancel during the trip (provider told, ₦0 fee per DECISIONS 2), offer and status push notifications with the app in the background, no internet ("RoadAid can't be reached") and recovery, large font.
+- **Towing destination:** a typed destination was never geocoded and used a fixed point, so the price and the place were wrong. It is now chosen only on the map (`ServiceDetails` card like the pickup); the price button stays off until it is chosen; the picker starts at the pickup and returns to the towing form; the quote review shows the destination. Picker wording for destinations, and its button label no longer reads "Confirm confirm pickup".
+- **Provider job details:** the job card now shows what the job needs (`jobNeeds`): litres and fuel type, tow destination and vehicle condition, lock problem and notes, pickup note. Towing offers show "Tow to …".
+- **Provider "Today":** counts completed jobs today (Lagos), so cash jobs show; it read "₦0 · 0 jobs" after a cash job.
+- **Offers on the account page:** a new offer brings the provider back to the job center; it used to expire unseen.
+- **Expired sign-in token:** screens kept the token they got at sign-in; after a background refresh every call was refused once and refreshed again. `request()` now uses the live session token when the screen's copy has expired.
+- **Dialogs after a font-size change:** Android rebuilds the screen and the old `DialogHost` unmounted after the new one mounted, so every later dialog (cancel, sign out, cash) was queued and never shown. The host now clears only its own hook.
+- **API, rough positions:** a provider fix with accuracy worse than 200 m no longer replaces a good fix from the last 60 s (indoors the phone gave a 640 m fix and the customer map jumped about 5 km, ETA 22–33 min). Not deployed yet. An app-side filter was tried and removed: indoors it sent nothing and the provider dropped out of matching.
+- **Test API settings:** it ran with `NODE_ENV=test` (see 7 Dec), so offers never expired and pushes were off. Now `development` with Redis; expiry and pushes verified.
+- **Offer alert while the app is open:** SPEC asks for offer sound and vibration, but Android hid the push while RoadAid was in front (account pages, Customer mode). A notification handler now shows `OFFER_NEW` pushes with sound on the `offers` channel; other notifications stay quiet. Verified on the Samsung with the account page open.
+- **Offer countdown line:** shrinks smoothly to zero (native-driver animation) instead of stepping once a second. Confirmed by the client.
+- **Request codes** use the Lagos date (`APP_TZ`): a request at 00:20 on 12 Dec is RA-20261212-…, not RA-20261211-….
+- **News switch:** tapping anywhere on the "RoadAid news and offers" row toggles it (one switch for screen readers).
+- **Admin "Your checks":** check rows have inner padding, so the checkbox no longer touches the hover background or focus box; the focus box shows only for keyboard focus.
+- Decline already falls through to the next nearest eligible provider (SPEC dispatch); in this test only one provider was online, so a decline ended the search.
+- Not fixed (minor): Back from history once closed the app (not reproduced since); provider service checkboxes and the four upload buttons have unclear screen-reader labels; "Update failed" stays until the next tap after the connection returns; the customer sees no name or vehicle for the responder; no thank-you after rating; test API cash commission limit is ₦50,000.
+- **Locked provider phone:** Samsung locked during EN_ROUTE for 3.5 min; the location service stayed in the foreground and the customer saw "Responder location is live" throughout.
+- Not tested: towing and lockout jobs (the test provider offers fuel only), the same locked-phone check on an iPhone, airplane mode, battery saver, iPhone, admin commission transfer.
+
 ## Website and app client changes — 11 Dec 2026
 
 Client decisions: DECISIONS item 20. Mockups were approved before building.

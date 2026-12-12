@@ -10,11 +10,12 @@ import type { Beneficiary, FuelDetails } from "./ServiceDetails";
 import type { Quote } from "./types";
 
 /** The locked price and its breakdown, before the customer confirms. */
-export function QuoteReview({ service, quote, fuel, pickupAddress, bookingForOther, beneficiary, onChangeDetails }: {
+export function QuoteReview({ service, quote, fuel, pickupAddress, destinationAddress, bookingForOther, beneficiary, onChangeDetails }: {
   service: ServiceType;
   quote: Quote;
   fuel: FuelDetails;
   pickupAddress: string;
+  destinationAddress?: string;
   bookingForOther: boolean;
   beneficiary: Beneficiary;
   onChangeDetails: () => void;
@@ -27,6 +28,7 @@ export function QuoteReview({ service, quote, fuel, pickupAddress, bookingForOth
     >
       <Summary label="Service" value={service === ServiceType.FUEL ? `${serviceLabel(service)} · ${fuel.litres} L ${fuel.fuelType.toLowerCase()}` : serviceLabel(service)} />
       <Summary label="Pickup" value={pickupAddress} />
+      {service === ServiceType.TOWING && destinationAddress ? <Summary label="Destination" value={destinationAddress} /> : null}
       {bookingForOther ? <Summary label="Helping" value={`${beneficiary.name} · ${beneficiary.phone}`} /> : null}
       <Summary label="Payment" value="Pay the responder directly" />
       <Summary label={service === ServiceType.FUEL ? "Delivery fee" : service === ServiceType.TOWING ? "Tow call-out (first 5 km)" : "Basic vehicle entry"} value={money(quote.breakdown.baseKobo)} />

@@ -71,8 +71,8 @@ export default function CustomerExperience({
   const [tow, setTow] = useState({
     address: "",
     vehicleCondition: "",
-    lat: "9.0765",
-    lng: "7.3986",
+    lat: "",
+    lng: "",
   });
   const [lockType, setLockType] = useState<LockType>(LockType.KEYS_INSIDE);
   const [notes, setNotes] = useState("");
@@ -258,7 +258,8 @@ export default function CustomerExperience({
     }
   }, [activeRequest, history, screen]);
   if (screen === "location") {
-    const destination = { lat: Number(tow.lat), lng: Number(tow.lng), address: tow.address };
+    // No destination yet: start the map at the pickup, where most tows begin.
+    const destination = tow.lat ? { lat: Number(tow.lat), lng: Number(tow.lng), address: tow.address } : { lat: pickup.lat, lng: pickup.lng, address: "" };
     return <LocationPicker title={locationTarget === "PICKUP" ? "Confirm pickup" : "Confirm towing destination"} initial={locationTarget === "PICKUP" ? pickup : destination} token={token} apiRequest={request} onCancel={() => setScreen(locationReturn)} onConfirm={(point) => {
       if (locationTarget === "PICKUP") {
         setPickup((current) => ({ ...current, ...point }));
@@ -347,7 +348,7 @@ export default function CustomerExperience({
             bookingForOther={bookingForOther} onBookingForOther={setBookingForOther}
             beneficiary={beneficiary} onBeneficiary={setBeneficiary}
             busy={busy}
-            onChooseDestination={() => { setLocationTarget("DESTINATION"); setScreen("location"); }}
+            onChooseDestination={() => { setError(""); setLocationTarget("DESTINATION"); setLocationReturn("details"); setScreen("location"); }}
             onChoosePickup={() => { setError(""); setLocationTarget("PICKUP"); setLocationReturn("details"); setScreen("location"); }}
             onQuote={() => void getQuote()}
             onChangeService={() => setScreen("home")}
@@ -364,7 +365,7 @@ export default function CustomerExperience({
           <Support support={support} onChange={setSupport} busy={busy} onSend={() => void createSupportCase()} onDeleteAccount={onDeleteAccount} />
         )}
         {screen === "quote" && quote && service && (
-          <QuoteReview service={service} quote={quote} fuel={fuel} pickupAddress={pickup.address} bookingForOther={bookingForOther} beneficiary={beneficiary} onChangeDetails={() => setScreen("details")} />
+          <QuoteReview service={service} quote={quote} fuel={fuel} pickupAddress={pickup.address} destinationAddress={tow.address} bookingForOther={bookingForOther} beneficiary={beneficiary} onChangeDetails={() => setScreen("details")} />
         )}
         {screen === "history" && (
           <RequestHistory

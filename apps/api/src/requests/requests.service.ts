@@ -94,7 +94,9 @@ export class RequestsService {
         message: "Commission settings are unavailable",
       });
     const id = randomUUID();
-    const code = `RA-${new Date().toISOString().slice(0, 10).replaceAll("-", "")}-${id.slice(0, 6).toUpperCase()}`;
+    // The date in the code is the local (Lagos) date, so a request just after midnight is not dated the day before.
+    const localDate = new Date().toLocaleDateString("en-CA", { timeZone: process.env.APP_TZ || "Africa/Lagos" });
+    const code = `RA-${localDate.replaceAll("-", "")}-${id.slice(0, 6).toUpperCase()}`;
     const vehicleSnapshot = vehicle
       ? {
           make: vehicle.make,

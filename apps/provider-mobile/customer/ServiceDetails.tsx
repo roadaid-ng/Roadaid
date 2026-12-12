@@ -3,7 +3,7 @@ import { Pressable, StyleSheet, Text, View } from "react-native";
 import { ChevronLeft, MapPin, Minus, Plus } from "lucide-react-native";
 import { FuelType, LockType, MAX_FUEL_LITRES, MIN_FUEL_LITRES, ServiceType } from "@roadaid/shared";
 import ServiceIcon from "../ServiceIcon";
-import { Button, Choices, Field, Link, mutedText, Notice, SecondaryButton } from "../ui";
+import { Button, Choices, Field, Link, mutedText, Notice } from "../ui";
 import { colors } from "../ui/theme";
 import { money } from "./helpers";
 import { Section } from "./Section";
@@ -60,8 +60,12 @@ export function ServiceDetails({ service, fuelRate, fuel, onFuel, tow, onTow, lo
       )}
       {service === ServiceType.TOWING && (
         <>
-          <Field label="Destination address" value={tow.address} onChangeText={(address) => onTow({ ...tow, address })} placeholder="Search or choose on map" />
-          <SecondaryButton label="Choose destination on map" onPress={onChooseDestination} />
+          <Text style={s.label}>DESTINATION</Text>
+          <Pressable accessibilityRole="button" accessibilityLabel={tow.lat ? `Destination: ${tow.address}. Change destination` : "Choose towing destination"} onPress={onChooseDestination} style={s.locationChoice}>
+            <View style={s.locationChoiceIcon}><MapPin color={colors.ink} size={20} /></View>
+            <View style={s.locationChoiceCopy}><Text style={s.locationChoiceLabel}>{tow.lat ? tow.address : "Choose where the vehicle should go"}</Text><Text style={s.locationChoiceHint}>{tow.lat ? "Tap to change the destination" : "Search an address or move the map pin"}</Text></View>
+            <ChevronLeft color={colors.slate} size={20} style={{ transform: [{ rotate: "180deg" }] }} />
+          </Pressable>
           <Field label="Vehicle condition" value={tow.vehicleCondition} onChangeText={(vehicleCondition) => onTow({ ...tow, vehicleCondition })} />
         </>
       )}
@@ -87,7 +91,8 @@ export function ServiceDetails({ service, fuelRate, fuel, onFuel, tow, onTow, lo
         <Field label="Person’s Nigerian phone" value={beneficiary.phone} onChangeText={(phone) => onBeneficiary({ ...beneficiary, phone })} keyboardType="phone-pad" maxLength={14} />
         <Text style={mutedText.muted}>The responder will see this contact for the roadside handoff. Your account remains responsible for payment and the request.</Text>
       </> : null}
-      <Button label="Calculate exact price" busy={busy} onPress={onQuote} />
+      {service === ServiceType.TOWING && !tow.lat ? <Text style={mutedText.muted}>Choose the towing destination to see the exact price.</Text> : null}
+      <Button label="Calculate exact price" busy={busy} onPress={onQuote} disabled={service === ServiceType.TOWING && !tow.lat} />
       <Link label="Choose another service" onPress={onChangeService} />
     </Section>
   );

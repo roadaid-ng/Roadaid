@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from "react";
-import { StyleSheet, Switch, Text, View } from "react-native";
+import { Pressable, StyleSheet, Switch, Text, View } from "react-native";
 import { request } from "../api/client";
 import { showDialog } from "../Dialog";
 import { colors } from "./theme";
@@ -34,21 +34,32 @@ export function NewsOptIn() {
     }
   }
 
+  const locked = enabled === undefined || saving;
+  // The whole row toggles, like a phone's own settings: tapping the words works, not just the switch.
   return (
-    <View style={s.row}>
+    <Pressable
+      style={s.row}
+      onPress={() => { if (!locked) void change(!enabled); }}
+      disabled={locked}
+      accessibilityRole="switch"
+      accessibilityLabel="RoadAid news and offers"
+      accessibilityHint="Occasional updates by notification, at most once a week"
+      accessibilityState={{ checked: Boolean(enabled), disabled: locked }}
+    >
       <View style={s.copy}>
         <Text style={s.title}>RoadAid news and offers</Text>
         <Text style={s.body}>Occasional updates by notification, at most once a week. Request and job alerts are not affected.</Text>
       </View>
-      <Switch
-        accessibilityLabel="RoadAid news and offers"
-        value={Boolean(enabled)}
-        disabled={enabled === undefined || saving}
-        onValueChange={(next) => void change(next)}
-        trackColor={{ false: colors.border, true: colors.amber }}
-        thumbColor={colors.white}
-      />
-    </View>
+      <View importantForAccessibility="no-hide-descendants" accessibilityElementsHidden>
+        <Switch
+          value={Boolean(enabled)}
+          disabled={locked}
+          onValueChange={(next) => void change(next)}
+          trackColor={{ false: colors.border, true: colors.amber }}
+          thumbColor={colors.white}
+        />
+      </View>
+    </Pressable>
   );
 }
 

@@ -363,11 +363,15 @@ function CheckRow({ done, label, note, onToggle }: { done: boolean; label: strin
     </span>
   );
   if (!onToggle) return <div className="flex gap-3 py-3 border-t border-[#E3E5E1]">{box}{body}</div>;
+  // The hover and focus shapes reach 12px past the text on each side (-mx-3 px-3), so the checkbox never
+  // touches their edge while the rows stay lined up with the heading. The divider sits outside the shape.
   return (
-    <button role="checkbox" aria-checked={done} onClick={onToggle} className="w-full flex gap-3 py-3 border-t border-[#E3E5E1] hover:bg-[#F4F5F2] rounded focus:outline-none focus:ring-2 focus:ring-[#191D23]">
-      {box}
-      {body}
-    </button>
+    <div className="border-t border-[#E3E5E1] py-1">
+      <button role="checkbox" aria-checked={done} onClick={onToggle} className="-mx-3 w-[calc(100%+1.5rem)] flex gap-3 px-3 py-2.5 rounded-xl hover:bg-[#F4F5F2] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#191D23]">
+        {box}
+        {body}
+      </button>
+    </div>
   );
 }
 

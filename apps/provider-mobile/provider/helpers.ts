@@ -33,7 +33,30 @@ export function normalizeJob(value: unknown): Job | null {
     paymentMode: source.paymentMode,
     paymentStatus: source.paymentStatus,
     priceKobo: source.priceKobo,
+    details: source.details,
+    pickupNote: source.pickupNote,
   };
+}
+
+/** What the customer asked for, as short lines for the provider: litres, tow destination, lock problem, notes. */
+export function jobNeeds(job: Pick<Job, "serviceType" | "details" | "pickupNote">): Array<{ label: string; value: string }> {
+  const d = (job.details && typeof job.details === "object" ? job.details : {}) as {
+    litres?: number; fuelType?: string; destination?: { address?: string }; vehicleCondition?: string; lockType?: string; notes?: string;
+  };
+  const text = (value: unknown) => (typeof value === "string" ? value.trim() : "");
+  const words = (value: string) => { const w = value.replaceAll("_", " ").toLowerCase(); return w.charAt(0).toUpperCase() + w.slice(1); };
+  const lines: Array<{ label: string; value: string }> = [];
+  if (job.serviceType === "FUEL" && d.litres) lines.push({ label: "Fuel", value: `${d.litres} L ${text(d.fuelType).toLowerCase() || "fuel"}` });
+  if (job.serviceType === "TOWING") {
+    if (text(d.destination?.address)) lines.push({ label: "Tow to", value: text(d.destination?.address) });
+    if (text(d.vehicleCondition)) lines.push({ label: "Vehicle condition", value: text(d.vehicleCondition) });
+  }
+  if (job.serviceType === "LOCKOUT") {
+    if (text(d.lockType)) lines.push({ label: "Problem", value: words(text(d.lockType)) });
+    if (text(d.notes)) lines.push({ label: "Customer notes", value: text(d.notes) });
+  }
+  if (text(job.pickupNote)) lines.push({ label: "Pickup note", value: text(job.pickupNote) });
+  return lines;
 }
 
 export function normalizeOffers(values: Offer[]) {

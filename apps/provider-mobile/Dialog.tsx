@@ -26,10 +26,13 @@ export function DialogHost() {
   const rise = useRef(new Animated.Value(0)).current;
 
   useEffect(() => {
-    present = (request) => setQueue((items) => [...items, request]);
+    const mine = (request: DialogRequest) => setQueue((items) => [...items, request]);
+    present = mine;
     const early = pending.splice(0);
     if (early.length) setQueue((items) => [...items, ...early]);
-    return () => { present = null; };
+    // Android rebuilds the screen (e.g. after a font-size change) and the old host can unmount after the
+    // new one mounted: only clear the hook if it is still ours, or every later dialog is silently queued.
+    return () => { if (present === mine) present = null; };
   }, []);
 
   useEffect(() => {

@@ -1,10 +1,10 @@
-import React, { useRef } from "react";
-import { Linking, Pressable, StyleSheet, Text, View } from "react-native";
+import React, { useEffect, useRef } from "react";
+import { Animated, Easing, Linking, Pressable, StyleSheet, Text, View } from "react-native";
 import { Clock3, MapPin, Navigation, Phone, Power } from "lucide-react-native";
 import { showDialog } from "../Dialog";
 import { Button, Field, Link, Notice, SecondaryButton, Summary } from "../ui";
 import { colors } from "../ui/theme";
-import { isOnline, jobStatusLabel, money, SERVICE_NAMES } from "./helpers";
+import { isOnline, jobNeeds, jobStatusLabel, money, SERVICE_NAMES } from "./helpers";
 import type { Job, MapPoint, Offer, TrackingState } from "./types";
 
 export type JobStatusAction = "EN_ROUTE" | "ARRIVED" | "IN_PROGRESS" | "COMPLETED";
@@ -28,6 +28,7 @@ export function JobPanel({ job, busy, detailsExpanded: jobDetailsExpanded, onTog
   return <>
     <View style={s.providerJobHeading}><View style={s.providerJobIcon}><Navigation color={colors.amber} size={24} /></View><View style={s.providerJobCopy}><Text style={sheetText.providerSheetTitle}>{SERVICE_NAMES[job.serviceType ?? ""] ?? "Roadside assistance"}</Text><Text style={sheetText.providerSheetIntro}>{job.pickupAddress || "Pickup details are syncing"}</Text></View></View>
     <View style={s.jobStatusLine}><Text style={s.jobStatusText}>{jobStatusLabel(job.status)}</Text><Text style={s.jobPaymentText}>{job.paymentMode === "CASH" ? job.paymentStatus === "PAID" ? `Cash received · ${money(job.priceKobo ?? 0)}` : `Collect ${money(job.priceKobo ?? 0)} cash` : job.paymentStatus === "PAID" ? "Paid in RoadAid" : "Awaiting payment"}</Text></View>
+    {jobNeeds(job).map((line) => <Summary key={line.label} label={line.label} value={line.value} />)}
     {customerPhone ? <View style={s.contactRow}><View style={s.contactCopy}><Text style={s.contactLabel}>Roadside contact</Text><Text style={s.contactName} numberOfLines={1}>{job.beneficiaryName ?? job.customer?.fullName ?? "RoadAid customer"}</Text></View><Pressable accessibilityRole="button" accessibilityLabel="Call customer" onPress={() => void Linking.openURL(`tel:${customerPhone}`)} style={s.contactCall}><Phone color={colors.white} size={20} /></Pressable></View> : null}
     {onShowRoute && ["ASSIGNED", "EN_ROUTE"].includes(job.status) ? <SecondaryButton label="Show pickup route on map" onPress={onShowRoute} /> : null}
     {job.status === "EN_ROUTE" ? <View style={s.pinField}><Field label="Customer pickup PIN" value={pickupPin} onChangeText={(value) => onPickupPinChange(value.replace(/\D/g, "").slice(0, 4))} keyboardType="number-pad" maxLength={4} placeholder="4 digits" /></View> : null}
@@ -45,7 +46,18 @@ export function OfferPanel({ offer, secondsLeft, busy, onRespond }: { offer: Off
   if (offerWindow.current.id !== offer.id) offerWindow.current = { id: offer.id, total: Math.max(1, secondsLeft) };
   const share = Math.min(1, secondsLeft / offerWindow.current.total);
   const urgent = secondsLeft <= 10;
-  const details = offer.request.details as { litres?: number; fuelType?: string } | null;
+  // The line shrinks continuously to zero at the deadline instead of jumping once a second with the clock.
+  const remaining = useRef(new Animated.Value(share)).current;
+  useEffect(() => {
+    remaining.setValue(share);
+    const run = Animated.timing(remaining, { toValue: 0, duration: Math.max(0, secondsLeft) * 1000, easing: Easing.linear, useNativeDriver: true });
+    run.start();
+    return () => run.stop();
+    // Restart only for a new offer: the clock's once-a-second ticks must not restart the animation.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [offer.id]);
+  const details = offer.request.details as { litres?: number; fuelType?: string; destination?: { address?: string } } | null;
+  const towTo = details?.destination?.address?.trim();
   const what = offer.request.serviceType === "FUEL" && details?.litres ? ` · ${details.litres} L ${String(details.fuelType ?? "").toLowerCase()}` : "";
   const minutes = offer.etaSecondsAtOffer ? Math.max(1, Math.ceil(offer.etaSecondsAtOffer / 60)) : undefined;
   const km = offer.distanceMAtOffer != null ? (offer.distanceMAtOffer / 1000).toFixed(1) : undefined;
@@ -54,10 +66,11 @@ export function OfferPanel({ offer, secondsLeft, busy, onRespond }: { offer: Off
       <Text style={s.offerKicker}>NEW JOB</Text>
       <View style={s.offerTimer} accessible accessibilityLiveRegion="polite" accessibilityLabel={`${secondsLeft} seconds left to accept`}><Clock3 color={urgent ? colors.danger : colors.ink} size={18} /><Text style={[s.offerTimerText, urgent && s.offerTimerUrgent]}>{Math.floor(secondsLeft / 60)}:{String(secondsLeft % 60).padStart(2, "0")}</Text></View>
     </View>
-    <View style={s.offerBar}><View style={[s.offerBarFill, { width: `${share * 100}%` }, urgent && s.offerBarUrgent]} /></View>
+    <View style={s.offerBar}><Animated.View style={[s.offerBarFill, { transformOrigin: "left", transform: [{ scaleX: remaining }] }, urgent && s.offerBarUrgent]} /></View>
     <Text style={s.offerTitle}>{SERVICE_NAMES[offer.request.serviceType] ?? "Roadside job"}{what}</Text>
     {km || minutes ? <Text style={s.offerTrip}>{[km ? `${km} km away` : undefined, minutes ? `about ${minutes} min` : undefined].filter(Boolean).join(" · ")}</Text> : null}
     <View style={s.offerPlace}><MapPin color={colors.ink} size={20} /><Text style={s.offerPlaceText}>{offer.request.pickupAddress}</Text></View>
+    {offer.request.serviceType === "TOWING" && towTo ? <Text style={s.offerTrip}>Tow to {towTo}</Text> : null}
     {offer.request.distanceKm ? <Text style={s.offerTrip}>Tow distance {offer.request.distanceKm.toFixed(1)} km</Text> : null}
     <View style={s.offerMoney}>
       <View style={s.offerMoneyRow}><Text style={s.offerMoneyText}>Customer pays</Text><Text style={s.offerMoneyText}>{money(offer.request.priceKobo)}</Text></View>
@@ -115,7 +128,7 @@ const s = StyleSheet.create({
   offerTop: { flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
   offerKicker: { color: colors.slate, fontSize: 13, fontWeight: "700", letterSpacing: 0.6 },
   offerBar: { height: 4, borderRadius: 2, backgroundColor: colors.line, marginTop: 10, overflow: "hidden" },
-  offerBarFill: { height: 4, borderRadius: 2, backgroundColor: colors.ink },
+  offerBarFill: { width: "100%", height: 4, backgroundColor: colors.ink },
   offerBarUrgent: { backgroundColor: colors.danger },
   offerTitle: { color: colors.ink, fontSize: 24, lineHeight: 29, fontWeight: "800", marginTop: 14 },
   offerTrip: { color: colors.slate, fontSize: 15, marginTop: 4, fontVariant: ["tabular-nums"] },

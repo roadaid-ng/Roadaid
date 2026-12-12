@@ -20,6 +20,21 @@ export function setCurrentSession(session: Session | undefined) {
   currentSession = session;
 }
 
+function tokenClaims(token: string): { role?: Role; exp?: number } | undefined {
+  try {
+    const encoded = token.split(".")[1].replace(/-/g, "+").replace(/_/g, "/");
+    return JSON.parse(atob(encoded.padEnd(Math.ceil(encoded.length / 4) * 4, "=")));
+  } catch {
+    return undefined;
+  }
+}
+
+/** True when an access token's expiry has passed (with a 30-second margin for clock drift). */
+function isExpired(token: string) {
+  const exp = tokenClaims(token)?.exp;
+  return typeof exp === "number" && exp * 1000 < Date.now() + 30_000;
+}
+
 export function roleFromToken(token: string): Role | undefined {
   try {
     const encoded = token.split(".")[1].replace(/-/g, "+").replace(/_/g, "/");
@@ -225,7 +240,11 @@ export async function request<T>(
   const headers = new Headers(options.headers);
   if (!(options.body instanceof FormData))
     headers.set("Content-Type", "application/json");
-  const accessToken = token ?? currentSession?.accessToken;
+  // Screens keep the token they were given at sign-in; after a background refresh that copy has expired.
+  // Use the live session's token then, instead of sending a dead one and refreshing again on every call.
+  const accessToken = token && isExpired(token) && currentSession?.accessToken && !isExpired(currentSession.accessToken)
+    ? currentSession.accessToken
+    : token ?? currentSession?.accessToken;
   if (accessToken) headers.set("Authorization", `Bearer ${accessToken}`);
   const response = await fetchWithTimeout(`${API}${path}`, {
     ...options,

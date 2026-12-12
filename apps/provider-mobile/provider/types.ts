@@ -74,6 +74,8 @@ export type Job = {
   paymentMode?: string;
   paymentStatus?: string;
   priceKobo?: number;
+  details?: unknown;
+  pickupNote?: string | null;
 };
 export type MapPoint = { latitude: number; longitude: number; accuracy?: number | null; recordedAt?: string };
 /** The container's busy/error wrapper for user actions. */
