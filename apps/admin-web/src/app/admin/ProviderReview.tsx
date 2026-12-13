@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { Check, ExternalLink, FileText, MapPin, Search, Truck } from "lucide-react";
+import { Check, ChevronRight, ExternalLink, FileText, MapPin, Phone, Search, Truck } from "lucide-react";
 
 export type ReviewCheck = "LOCATION" | "EQUIPMENT" | "PHONE";
 type CheckRecord = { by: string; byName?: string | null; at: string };
@@ -85,23 +85,24 @@ export function ProviderReview({
 
   return (
     <div className="flex flex-wrap gap-6 items-start">
-      <section className="flex-[1_1_260px] max-w-full lg:max-w-[320px] min-w-0" aria-label="Provider applications">
+      <section className={`${selected ? "max-lg:hidden" : ""} flex-[1_1_260px] max-w-full lg:max-w-[320px] min-w-0`} aria-label="Provider applications">
         <div className="grid grid-cols-3 gap-1 p-1 bg-[#E6E8E3] rounded-xl text-sm font-bold" role="tablist">
           {([["WAITING", `Waiting · ${waiting.length}`], ["APPROVED", "Approved"], ["ALL", "All"]] as const).map(([id, label]) => (
-            <button key={id} role="tab" aria-selected={filter === id} onClick={() => setFilter(id)} className={`min-h-10 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#191D23] ${filter === id ? "bg-white shadow-sm" : "text-slate-600"}`}>
+            <button key={id} role="tab" aria-selected={filter === id} onClick={() => setFilter(id)} className={`min-h-11 lg:min-h-10 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#191D23] ${filter === id ? "bg-white shadow-sm" : "text-slate-600"}`}>
               {label}
             </button>
           ))}
         </div>
         <label className="relative block mt-3">
           <span className="sr-only">Search providers</span>
-          <Search size={16} className="absolute left-3 top-3.5 text-slate-500" aria-hidden />
-          <input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Name, phone or plate" className="w-full h-11 pl-9 pr-3 rounded-xl border border-[#C9CDD2] bg-white focus:outline-none focus:ring-2 focus:ring-[#191D23]" />
+          <Search size={16} className="absolute left-3 top-4 lg:top-3.5 text-slate-500" aria-hidden />
+          <input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Name, phone or plate" className="w-full h-12 lg:h-11 max-lg:text-base pl-9 pr-3 rounded-xl border border-[#C9CDD2] bg-white focus:outline-none focus:ring-2 focus:ring-[#191D23]" />
         </label>
-        <div className="mt-3 flex flex-col gap-1">
+        <div className="mt-3 flex flex-col lg:gap-1 max-lg:bg-white max-lg:border border-[#DADDD8] max-lg:rounded-2xl max-lg:divide-y divide-[#E3E5E1] max-lg:overflow-hidden">
           {shown.length ? (
             shown.map((provider) => (
-              <button key={provider.userId} onClick={() => onOpen(provider.userId)} aria-current={selected?.userId === provider.userId ? "true" : undefined} className={`text-left p-3 rounded-xl border focus:outline-none focus:ring-2 focus:ring-[#191D23] ${selected?.userId === provider.userId ? "bg-white border-[#191D23]" : "border-transparent hover:bg-white"}`}>
+              <button key={provider.userId} onClick={() => onOpen(provider.userId)} aria-current={selected?.userId === provider.userId ? "true" : undefined} className={`text-left px-4 py-3.5 lg:p-3 max-lg:flex items-center gap-3 lg:rounded-xl lg:border focus:outline-none focus:ring-2 max-lg:focus:ring-inset focus:ring-[#191D23] ${selected?.userId === provider.userId ? "bg-white border-[#191D23]" : "border-transparent hover:bg-white"}`}>
+                <span className="block flex-1 min-w-0">
                 <span className="flex items-center justify-between gap-2">
                   <span className="font-bold truncate">{name(provider)}</span>
                   {filter === "ALL" ? <Pill provider={provider} /> : null}
@@ -109,6 +110,8 @@ export function ProviderReview({
                 <span className="block text-sm text-slate-600 mt-0.5 truncate">
                   {serviceOf(provider)} · {provider.user?.phone}
                 </span>
+                </span>
+                <ChevronRight size={20} className="lg:hidden shrink-0 text-slate-600" aria-hidden />
               </button>
             ))
           ) : (
@@ -116,7 +119,7 @@ export function ProviderReview({
           )}
         </div>
       </section>
-      <section className="flex-[999_1_560px] min-w-0">
+      <section className={`${selected ? "" : "max-lg:hidden"} flex-[999_1_560px] min-w-0`}>
         {selected ? <ProviderFile key={selected.userId} provider={selected} busy={busy} onPost={onPost} onToggleCheck={onToggleCheck} canDeleteAccounts={canDeleteAccounts} /> : (
           <div className="bg-white border border-[#DADDD8] rounded-2xl p-10 text-center">
             <p className="font-bold text-lg">Pick an application</p>
@@ -178,7 +181,12 @@ function ProviderFile({ provider, busy, onPost, onToggleCheck, canDeleteAccounts
 
   return (
     <div className="flex flex-col gap-4">
-      <div className="flex flex-wrap items-center gap-4">
+      <div className="lg:hidden flex flex-wrap items-center gap-x-3 gap-y-1"><Pill provider={provider} />{provider.createdAt ? <span className="text-sm text-slate-600">Signed up {when(provider.createdAt)}</span> : null}</div>
+      <div className="lg:hidden flex gap-2">
+        <a href={`tel:${provider.user?.phone}`} className="flex-1 min-h-12 rounded-xl border border-[#A9AFB7] bg-white flex items-center justify-center gap-2 font-bold"><Phone size={18} aria-hidden />Call</a>
+        {provider.address ? <a href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(provider.address)}`} target="_blank" rel="noreferrer" className="flex-1 min-h-12 rounded-xl border border-[#A9AFB7] bg-white flex items-center justify-center gap-2 font-bold"><MapPin size={18} aria-hidden />Check on map</a> : null}
+      </div>
+      <div className="hidden lg:flex flex-wrap items-center gap-4">
         <div className="w-14 h-14 rounded-full bg-[#D9DCD6] grid place-items-center font-extrabold text-lg" aria-hidden>{name(provider).slice(0, 1)}</div>
         <div className="flex-[1_1_240px] min-w-0">
           <h2 className="text-2xl font-extrabold tracking-tight">{name(provider)}</h2>
@@ -197,22 +205,22 @@ function ProviderFile({ provider, busy, onPost, onToggleCheck, canDeleteAccounts
             {documents.length ? documents.map((doc) => (
               <div key={doc.id} className={`flex flex-wrap items-center gap-3 px-4 py-3 border-t border-[#E3E5E1] first:border-t-0 ${doc.status === "REJECTED" ? "bg-red-50/60" : ""}`}>
                 <DocumentThumb doc={doc} />
-                <div className="flex-[1_1_160px] min-w-0">
+                <div className="flex-[1_1_120px] lg:flex-[1_1_160px] min-w-0">
                   <p className="font-bold">{DOCUMENT_LABELS[doc.docType] ?? doc.docType}</p>
                   <p className="text-sm text-slate-600">{doc.status === "APPROVED" ? "Accepted" : doc.status === "REJECTED" ? "New upload requested" : "Uploaded"}{doc.createdAt ? ` · ${when(doc.createdAt)}` : ""}</p>
                 </div>
-                {doc.signedUrl ? <a href={doc.signedUrl} target="_blank" rel="noreferrer" className="min-h-10 px-3 inline-flex items-center gap-1.5 rounded-lg text-sm font-bold hover:bg-black/5">Open <ExternalLink size={14} aria-hidden /></a> : null}
+                {doc.signedUrl ? <a href={doc.signedUrl} target="_blank" rel="noreferrer" className="min-h-12 lg:min-h-10 px-3.5 lg:px-3 inline-flex items-center gap-1.5 max-lg:border border-[#A9AFB7] rounded-xl lg:rounded-lg text-sm font-bold hover:bg-black/5">Open <ExternalLink size={14} aria-hidden /></a> : null}
                 {doc.status === "REJECTED" ? (
-                  <button disabled={busy} onClick={() => void onPost(`/admin/documents/${doc.id}/reopen`)} className="min-h-10 px-3 rounded-lg text-sm font-bold underline underline-offset-2 disabled:opacity-50">Withdraw request</button>
+                  <button disabled={busy} onClick={() => void onPost(`/admin/documents/${doc.id}/reopen`)} className="min-h-12 lg:min-h-10 max-lg:ml-14 px-3 rounded-lg text-sm font-bold underline underline-offset-2 disabled:opacity-50">Withdraw request</button>
                 ) : (
-                  <button disabled={busy} onClick={() => { setAsking(doc.id); setReason(""); }} className="min-h-10 px-3 rounded-lg text-sm font-bold underline underline-offset-2 disabled:opacity-50">Ask for new upload</button>
+                  <button disabled={busy} onClick={() => { setAsking(doc.id); setReason(""); }} className="min-h-12 lg:min-h-10 max-lg:ml-14 px-3 rounded-lg text-sm font-bold underline underline-offset-2 disabled:opacity-50">Ask for new upload</button>
                 )}
                 {doc.status === "REJECTED" && doc.note ? <p className="basis-full text-sm text-red-900">Sent to the provider: “{doc.note}”</p> : null}
                 {asking === doc.id ? (
                   <form className="basis-full flex flex-wrap gap-2" onSubmit={(event) => { event.preventDefault(); void sendDocumentRequest(doc.id); }}>
                     <label className="flex-[1_1_240px]">
                       <span className="sr-only">What is wrong with this document?</span>
-                      <input autoFocus value={reason} onChange={(event) => setReason(event.target.value)} placeholder="What is wrong? e.g. The photo is blurry" className="w-full h-11 px-3 rounded-lg border border-[#C9CDD2] bg-white focus:outline-none focus:ring-2 focus:ring-[#191D23]" />
+                      <input autoFocus value={reason} onChange={(event) => setReason(event.target.value)} placeholder="What is wrong? e.g. The photo is blurry" className="w-full h-12 lg:h-11 max-lg:text-base px-3 rounded-lg border border-[#C9CDD2] bg-white focus:outline-none focus:ring-2 focus:ring-[#191D23]" />
                     </label>
                     <button disabled={busy || reason.trim().length < 3} className="h-11 px-4 rounded-lg bg-[#191D23] text-white font-bold disabled:opacity-40">Send to provider</button>
                     <button type="button" onClick={() => setAsking(undefined)} className="h-11 px-3 rounded-lg font-bold hover:bg-black/5">Cancel</button>
@@ -236,7 +244,7 @@ function ProviderFile({ provider, busy, onPost, onToggleCheck, canDeleteAccounts
             <div className="px-4 py-3 flex flex-wrap items-center gap-3">
               <MapPin size={18} aria-hidden className="shrink-0" />
               <p className="flex-[1_1_200px]">{provider.address || "No address given"}</p>
-              {provider.address ? <a href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(provider.address)}`} target="_blank" rel="noreferrer" className="min-h-10 px-3 inline-flex items-center gap-1.5 rounded-lg text-sm font-bold hover:bg-black/5">Check on Google Maps <ExternalLink size={14} aria-hidden /></a> : null}
+              {provider.address ? <a href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(provider.address)}`} target="_blank" rel="noreferrer" className="hidden lg:inline-flex min-h-10 px-3 items-center gap-1.5 rounded-lg text-sm font-bold hover:bg-black/5">Check on Google Maps <ExternalLink size={14} aria-hidden /></a> : null}
             </div>
           </Card>
 

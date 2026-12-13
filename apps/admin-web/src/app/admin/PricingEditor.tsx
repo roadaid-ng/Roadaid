@@ -103,23 +103,23 @@ export function PricingEditor({ rule, commission, onSave }: { rule: PriceRule; c
 
   if (!editing) {
     return (
-      <div className="p-5 flex items-center justify-between gap-5">
-        <div>
+      <div className="px-4 py-3.5 lg:p-5 flex items-center justify-between gap-3 lg:gap-5">
+        <div className="min-w-0">
           <p className="font-black">{SERVICE_LABELS[rule.serviceType] ?? rule.serviceType}</p>
-          <p className="text-sm text-slate-700 mt-2 tabular-nums">{summary}</p>
+          <p className="text-sm text-slate-700 mt-1 lg:mt-2 tabular-nums">{summary}</p>
           {commission ? <p className="text-xs text-slate-500 mt-1">{commissionText(rule.serviceType, commission.commissionBps)}</p> : null}
         </div>
-        <button onClick={() => setEditing(true)} className="h-10 px-4 rounded-xl text-sm font-black bg-slate-900 text-white hover:bg-slate-700 focus:outline-none focus:ring-4 focus:ring-slate-300">
+        <button onClick={() => setEditing(true)} className="h-12 lg:h-10 px-3.5 lg:px-4 shrink-0 rounded-xl text-[15px] lg:text-sm font-black max-lg:border border-[#A9AFB7] lg:bg-slate-900 lg:text-white lg:hover:bg-slate-700 focus:outline-none focus:ring-4 focus:ring-slate-300">
           Edit price
         </button>
       </div>
     );
   }
 
-  const field = "mt-1 w-full h-11 px-3 rounded-xl border border-[#c8c1b4] bg-white tabular-nums focus:outline-none focus:ring-2 focus:ring-amber-400";
+  const field = "mt-1 w-full h-12 lg:h-11 max-lg:text-base px-3 rounded-xl border border-[#c8c1b4] bg-white tabular-nums focus:outline-none focus:ring-2 focus:ring-amber-400";
   return (
     <form
-      className="p-5"
+      className="p-4 lg:p-5"
       onSubmit={(event) => {
         event.preventDefault();
         void save();
@@ -153,10 +153,10 @@ export function PricingEditor({ rule, commission, onSave }: { rule: PriceRule; c
       <p className="text-xs text-slate-500 mt-2">New prices apply to new requests. Requests already made keep the price the customer saw.</p>
       {error ? <p role="alert" className="text-sm text-red-700 font-bold mt-2">{error}</p> : null}
       <div className="flex gap-2 mt-4">
-        <button type="submit" disabled={saving} className="h-10 px-4 rounded-xl text-sm font-black bg-slate-900 text-white hover:bg-slate-700 disabled:opacity-50 focus:outline-none focus:ring-4 focus:ring-slate-300">
+        <button type="submit" disabled={saving} className="max-lg:flex-1 h-12 lg:h-10 px-4 rounded-xl text-sm font-black bg-slate-900 text-white hover:bg-slate-700 disabled:opacity-50 focus:outline-none focus:ring-4 focus:ring-slate-300">
           {saving ? "Saving…" : "Save price"}
         </button>
-        <button type="button" onClick={reset} disabled={saving} className="h-10 px-4 rounded-xl text-sm font-black border border-[#c8c1b4] hover:bg-black/5">
+        <button type="button" onClick={reset} disabled={saving} className="h-12 lg:h-10 px-4 rounded-xl text-sm font-black border border-[#c8c1b4] hover:bg-black/5">
           Cancel
         </button>
       </div>

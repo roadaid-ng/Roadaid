@@ -8,8 +8,9 @@ import { Newsletters } from "./Newsletters";
 import { Waitlist } from "./Waitlist";
 import { CommissionTransfers } from "./CommissionTransfers";
 import { AdminUsers, type AdminUser } from "./AdminUsers";
+import { PhoneHeader, PhoneTabs } from "./PhoneHeader";
 import Image from "next/image";
-import { Check, X, ReceiptText, SlidersHorizontal, Activity, Banknote, Download, MapPin, MessageSquareText, LayoutDashboard, UserRoundCheck, Search, Settings2, ScrollText, Users, LogOut, KeyRound } from "lucide-react";
+import { Check, X, ReceiptText, SlidersHorizontal, Activity, Banknote, Download, MapPin, MessageSquareText, LayoutDashboard, UserRoundCheck, Search, Settings2, ScrollText, Users, LogOut, KeyRound, ChevronDown, ChevronRight, Phone } from "lucide-react";
 import { APIProvider, Map, AdvancedMarker } from "@vis.gl/react-google-maps";
 import { io } from "socket.io-client";
 
@@ -54,6 +55,14 @@ type Customer = { id: string; phone: string; email?: string | null; fullName?: s
 type AuditLog = { id: string; actorRole: string; action: string; entityType: string; entityId: string; createdAt: string };
 type AdminNotification = { id: string; title: string; body: string; readAt?: string | null; createdAt: string; user: { fullName?: string | null; phone: string; role: string } };
 type AdminView = "overview" | "requests" | "providers" | "customers" | "finance" | "support" | "newsletter" | "waitlist" | "settings" | "audit" | "admins";
+
+const FINANCE_TABS = [{ id: "commission", label: "Commission" }, { id: "payments", label: "Payments" }, { id: "payouts", label: "Payouts" }, { id: "reports", label: "Reports" }] as const;
+type FinanceTab = (typeof FINANCE_TABS)[number]["id"];
+const AUDIT_TABS = [{ id: "changes", label: "Admin changes" }, { id: "notifications", label: "Notifications" }] as const;
+type AuditTab = (typeof AUDIT_TABS)[number]["id"];
+
+/** Below 1024 px the portal uses its phone layout: a menu button, lists in place of tables, and records as their own page. */
+const isPhoneLayout = () => window.matchMedia("(max-width: 1023px)").matches;
 
 function sessionFromToken(token: string): { role: AdminRole; expiresAt: number; userId?: string } | undefined {
   try {
@@ -135,6 +144,8 @@ export default function AdminHomePage() {
   const [auditLogs, setAuditLogs] = useState<AuditLog[]>([]);
   const [notificationHistory, setNotificationHistory] = useState<AdminNotification[]>([]);
   const [activeView, setActiveView] = useState<AdminView>("overview");
+  const [financeTab, setFinanceTab] = useState<FinanceTab>("commission");
+  const [auditTab, setAuditTab] = useState<AuditTab>("changes");
   const [requestQuery, setRequestQuery] = useState("");
   const [requestStatus, setRequestStatus] = useState("ALL");
   const [loadingData, setLoadingData] = useState(false);
@@ -223,6 +234,21 @@ export default function AdminHomePage() {
     // Reconnect only when the authenticated token changes.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [endSession, token]);
+  // On a phone a section, request or provider opens as a new page, so start it from the top.
+  useEffect(() => {
+    if (isPhoneLayout()) window.scrollTo({ top: 0, behavior: "instant" });
+  }, [activeView, selected?.userId, selectedRequest?.id, financeTab, auditTab]);
+  function closeProvider() {
+    selectedIdRef.current = undefined;
+    setSelected(undefined);
+  }
+  function goTo(view: AdminView) {
+    if (isPhoneLayout()) {
+      closeProvider();
+      setSelectedRequest(undefined);
+    }
+    setActiveView(view);
+  }
   async function act(fn: () => Promise<void>) {
     setBusy(true);
     setError("");
@@ -322,6 +348,9 @@ export default function AdminHomePage() {
     const commissionBps = Math.round(Number(percent) * 100);
     if (!Number.isFinite(commissionBps)) return setError("Enter a valid commission percentage.");
     await mutate(`/admin/commission-settings/${setting.serviceType}`, { commissionBps });
+  }
+  function confirmCustomerDeletion(customer: Customer) {
+    if (window.confirm(`Delete the account for ${customer.phone}? Their name, phone number, vehicles and notifications are erased; request and payment records stay without their details. This cannot be undone.`)) void mutate(`/admin/users/${customer.id}/delete-account`);
   }
   async function openRequest(id: string) {
     await act(async () =>
@@ -438,7 +467,7 @@ export default function AdminHomePage() {
   const attentionItems = (dashboard?.escalatedCount ?? 0) + supportCases.filter((item) => item.status === "OPEN").length + payouts.filter((item) => item.status === "REQUESTED").length + providers.filter((item) => item.onboardingStatus === "SUBMITTED").length;
   const navigation: Array<{ id: AdminView; label: string; icon: React.ReactNode; badge?: number; roles?: AdminRole[] }> = [
     { id: "overview", label: "Overview", icon: <LayoutDashboard size={18} />, badge: attentionItems },
-    { id: "requests", label: "Requests", icon: <ReceiptText size={18} />, roles: ["SUPER_ADMIN", "OPERATIONS"] },
+    { id: "requests", label: "Requests", icon: <ReceiptText size={18} />, badge: dashboard?.escalatedCount, roles: ["SUPER_ADMIN", "OPERATIONS"] },
     { id: "providers", label: "Providers", icon: <UserRoundCheck size={18} />, badge: providers.filter((item) => item.onboardingStatus === "SUBMITTED").length, roles: ["SUPER_ADMIN", "OPERATIONS"] },
     { id: "customers", label: "Customers", icon: <Users size={18} />, roles: ["SUPER_ADMIN", "OPERATIONS"] },
     { id: "finance", label: "Finance", icon: <Banknote size={18} />, badge: payouts.filter((item) => item.status === "REQUESTED").length, roles: ["SUPER_ADMIN", "FINANCE"] },
@@ -449,6 +478,12 @@ export default function AdminHomePage() {
     { id: "audit", label: "Audit log", icon: <ScrollText size={18} />, roles: ["SUPER_ADMIN", "OPERATIONS"] },
     { id: "admins", label: "Admin users", icon: <KeyRound size={18} />, roles: ["SUPER_ADMIN"] },
   ];
+  const sections = navigation.filter((item) => !item.roles || item.roles.includes(adminRole));
+  const phoneDetail = activeView === "requests" && selectedRequest
+    ? { title: selectedRequest.code, subtitle: "Requests", onBack: () => setSelectedRequest(undefined) }
+    : activeView === "providers" && selected
+      ? { title: selected.user?.fullName || selected.businessName || "Unnamed provider", subtitle: `Providers · ${selected.services.map((service) => label(service.serviceType)).join(", ") || "No service chosen"}`, onBack: closeProvider }
+      : undefined;
 
   if (!token)
     return (
@@ -498,7 +533,18 @@ export default function AdminHomePage() {
 
   return (
     <main className="min-h-screen bg-[#F4F5F2] text-[#191D23]">
-      <header className="bg-[#191D23] text-white">
+      <PhoneHeader
+        title={sections.find((item) => item.id === activeView)?.label ?? "RoadAid"}
+        // Overview repeats the other sections' counts, so it carries none here and the total is not doubled.
+        items={sections.map((item) => ({ id: item.id, label: item.label, badge: item.id === "overview" ? undefined : item.badge, startsGroup: item.id === "newsletter" || item.id === "settings" }))}
+        activeId={activeView}
+        role={label(adminRole)}
+        connected={liveConnected}
+        detail={phoneDetail}
+        onSelect={(id) => goTo(id as AdminView)}
+        onSignOut={() => endSession()}
+      />
+      <header className="hidden lg:block bg-[#191D23] text-white">
         <div className="max-w-[1440px] mx-auto px-4 sm:px-6 py-3 flex flex-wrap items-center gap-x-6 gap-y-2">
           <div className="flex items-center gap-2 font-extrabold tracking-[0.12em]"><BrandMark />ROADAID</div>
           <div className="ml-auto flex items-center gap-3 lg:order-last">
@@ -509,14 +555,14 @@ export default function AdminHomePage() {
             <span className="hidden sm:inline text-sm text-slate-300">{adminRole === "SUPER_ADMIN" ? "Super admin" : adminRole === "FINANCE" ? "Finance" : "Operations"}</span>
             <button onClick={() => endSession()} className="h-10 w-10 grid place-items-center rounded-lg hover:bg-white/10 focus:outline-none focus:ring-2 focus:ring-[#F4AE3E]" aria-label="Sign out" title="Sign out"><LogOut size={18} /></button>
           </div>
-          <nav className="basis-full lg:basis-auto lg:flex-1 flex flex-wrap gap-1" aria-label="Sections">
-            {navigation.filter((item) => !item.roles || item.roles.includes(adminRole)).map((item) => <button key={item.id} onClick={() => setActiveView(item.id)} aria-current={activeView === item.id ? "page" : undefined} className={`min-h-10 px-3 rounded-lg flex items-center gap-2 text-sm font-semibold whitespace-nowrap focus:outline-none focus:ring-2 focus:ring-[#F4AE3E] ${activeView === item.id ? "bg-white/15 text-white" : "text-slate-300 hover:text-white hover:bg-white/10"}`}>{item.label}{item.badge ? <span className="min-w-5 h-5 px-1.5 rounded-full grid place-items-center text-xs font-extrabold bg-[#F4AE3E] text-[#191D23]">{item.badge}</span> : null}</button>)}
+          <nav className="flex-1 flex flex-wrap gap-1" aria-label="Sections">
+            {sections.map((item) => <button key={item.id} onClick={() => setActiveView(item.id)} aria-current={activeView === item.id ? "page" : undefined} className={`min-h-10 px-3 rounded-lg flex items-center gap-2 text-sm font-semibold whitespace-nowrap focus:outline-none focus:ring-2 focus:ring-[#F4AE3E] ${activeView === item.id ? "bg-white/15 text-white" : "text-slate-300 hover:text-white hover:bg-white/10"}`}>{item.label}{item.badge ? <span className="min-w-5 h-5 px-1.5 rounded-full grid place-items-center text-xs font-extrabold bg-[#F4AE3E] text-[#191D23]">{item.badge}</span> : null}</button>)}
           </nav>
         </div>
       </header>
-      <div className="max-w-[1440px] mx-auto px-4 py-5 sm:p-6">
-        {activeView === "overview" && <section className="mb-8" aria-busy={loadingData}>
-          <div className="flex flex-col md:flex-row md:items-end justify-between gap-4">
+      <div className="max-w-[1440px] mx-auto p-4 sm:p-6 max-lg:flex max-lg:flex-col">
+        {activeView === "overview" && <section className="mb-4 lg:mb-8 max-lg:order-2" aria-busy={loadingData}>
+          <div className="hidden lg:flex flex-col md:flex-row md:items-end justify-between gap-4">
             <div>
               <h2 className="text-3xl font-black tracking-[-0.03em]">Today across RoadAid</h2>
               <p className="text-slate-600 mt-2">Live operational and financial health for Abuja, shown in Lagos time.</p>
@@ -524,7 +570,21 @@ export default function AdminHomePage() {
             <Status value={loadingData ? "REFRESHING" : adminRole.replace("_", " ")} />
           </div>
           {dashboard ? (
-            <><div className="mt-6 grid grid-cols-2 md:grid-cols-4 xl:grid-cols-8 border-y border-[#C9CDD2] divide-x divide-[#DADDD8] bg-[#FFFFFF]">
+            <><div className="lg:hidden bg-white border border-[#DADDD8] rounded-2xl overflow-hidden">
+              <div className="px-4 py-3.5 border-b border-[#E3E5E1]"><h2 className="text-lg font-extrabold">Today</h2><p className="text-sm text-slate-600">Abuja, Lagos time</p></div>
+              <div className="grid grid-cols-2 sm:grid-cols-5 gap-px bg-[#E3E5E1]">
+                <PhoneMetric label="Requests" value={dashboard.requestsToday} />
+                <PhoneMetric label="Active jobs" value={dashboard.activeJobs} />
+                <PhoneMetric label="Completed" value={dashboard.completedToday} />
+                <PhoneMetric label="Revenue" value={money(dashboard.revenueTodayKobo)} />
+                <PhoneMetric label="Providers online" value={dashboard.onlineProviders} />
+                <PhoneMetric label="Time to accept" value={`${dashboard.avgTimeToAcceptSeconds}s`} />
+                <PhoneMetric label="Completion" value={`${(dashboard.completionRateBps / 100).toFixed(1)}%`} />
+                <PhoneMetric label="Cancelled" value={`${(dashboard.cancellationRateBps / 100).toFixed(1)}%`} alert={dashboard.cancellationRateBps > 1500} />
+                <PhoneMetric label="Offers accepted" value={`${(dashboard.offerAcceptanceRateBps / 100).toFixed(1)}%`} />
+                <PhoneMetric label="Pending payouts" value={dashboard.pendingPayouts} alert={dashboard.pendingPayouts > 0} />
+              </div>
+            </div><div className="hidden mt-6 lg:grid grid-cols-2 md:grid-cols-4 xl:grid-cols-8 border-y border-[#C9CDD2] divide-x divide-[#DADDD8] bg-[#FFFFFF]">
               <Metric label="Requests" value={dashboard.requestsToday} />
               <Metric label="Active jobs" value={dashboard.activeJobs} />
               <Metric label="Completed" value={dashboard.completedToday} />
@@ -533,41 +593,46 @@ export default function AdminHomePage() {
               <Metric label="Escalated" value={dashboard.escalatedCount} alert={dashboard.escalatedCount > 0} />
               <Metric label="Revenue" value={money(dashboard.revenueTodayKobo)} />
               <Metric label="Accept time" value={`${dashboard.avgTimeToAcceptSeconds}s`} />
-            </div><div className="mt-4 grid sm:grid-cols-2 xl:grid-cols-4 bg-[#FFFFFF] border border-[#DADDD8] rounded-2xl divide-y sm:divide-y-0 sm:divide-x divide-[#E3E5E1]"><Metric label="Offer acceptance" value={`${(dashboard.offerAcceptanceRateBps / 100).toFixed(1)}%`} /><Metric label="Cancellation rate" value={`${(dashboard.cancellationRateBps / 100).toFixed(1)}%`} alert={dashboard.cancellationRateBps > 1500} /><Metric label="Support workload" value={dashboard.openSupportCases} alert={dashboard.openSupportCases > 0} /><Metric label="Pending payouts" value={dashboard.pendingPayouts} alert={dashboard.pendingPayouts > 0} /></div></>
+            </div><div className="hidden mt-4 lg:grid sm:grid-cols-2 xl:grid-cols-4 bg-[#FFFFFF] border border-[#DADDD8] rounded-2xl divide-y sm:divide-y-0 sm:divide-x divide-[#E3E5E1]"><Metric label="Offer acceptance" value={`${(dashboard.offerAcceptanceRateBps / 100).toFixed(1)}%`} /><Metric label="Cancellation rate" value={`${(dashboard.cancellationRateBps / 100).toFixed(1)}%`} alert={dashboard.cancellationRateBps > 1500} /><Metric label="Support workload" value={dashboard.openSupportCases} alert={dashboard.openSupportCases > 0} /><Metric label="Pending payouts" value={dashboard.pendingPayouts} alert={dashboard.pendingPayouts > 0} /></div></>
           ) : <div className="mt-6 p-6 bg-[#FFFFFF] border border-[#DADDD8] rounded-2xl text-slate-600">Dashboard figures are unavailable. Refresh to try again.</div>}
         </section>}
         {error && <ErrorMessage message={error} />}
         {adminRole !== "FINANCE" && <>
         {activeView === "overview" && live && (
-          <section className="mb-8 grid xl:grid-cols-[1.6fr_0.9fr] bg-[#191D23] text-white rounded-2xl overflow-hidden">
-            <div className="min-h-[390px] bg-slate-200">
+          <section className="mb-4 lg:mb-8 max-lg:order-3 grid grid-cols-[minmax(0,1fr)] xl:grid-cols-[1.6fr_0.9fr] bg-[#191D23] text-white rounded-2xl overflow-hidden">
+            <div className="h-[220px] lg:h-auto lg:min-h-[390px] bg-slate-200">
               {process.env.NEXT_PUBLIC_GOOGLE_MAPS_BROWSER_KEY ? (
                 <APIProvider apiKey={process.env.NEXT_PUBLIC_GOOGLE_MAPS_BROWSER_KEY}>
-                  <Map defaultCenter={{ lat: 9.0765, lng: 7.3986 }} defaultZoom={11} mapId="ROAD_AID_LIVE" gestureHandling="greedy" disableDefaultUI>
+                  <Map defaultCenter={{ lat: 9.0765, lng: 7.3986 }} defaultZoom={11} mapId="ROAD_AID_LIVE" gestureHandling={isPhoneLayout() ? "cooperative" : "greedy"} disableDefaultUI>
                     {live.providers.map((provider) => <AdvancedMarker key={provider.providerId} position={{ lat: provider.lat, lng: provider.lng }} title={`${provider.fullName || "Provider"} · ${label(provider.availability)}`}><div className={`w-4 h-4 rounded-full ring-4 ring-white/80 ${provider.availability === "BUSY" ? "bg-amber-500" : "bg-emerald-600"}`} /></AdvancedMarker>)}
                     {live.activeRequests.map((request) => <AdvancedMarker key={request.id} position={{ lat: request.lat, lng: request.lng }} title={`${request.code} · ${label(request.status)}`}><div className="w-5 h-5 rotate-45 bg-red-700 ring-4 ring-white/80" /></AdvancedMarker>)}
                   </Map>
                 </APIProvider>
-              ) : <div className="h-full min-h-[390px] grid place-items-center text-center p-8 text-slate-700"><div><MapPin className="mx-auto" /><p className="font-black mt-3">Map key not configured</p><p className="text-sm mt-1">Set NEXT_PUBLIC_GOOGLE_MAPS_BROWSER_KEY to display provider markers.</p></div></div>}
+              ) : <div className="h-full lg:min-h-[390px] grid place-items-center text-center p-4 lg:p-8 text-slate-700"><div><MapPin className="mx-auto" /><p className="font-black mt-3">Map key not configured</p><p className="text-sm mt-1 [overflow-wrap:anywhere]">Set NEXT_PUBLIC_GOOGLE_MAPS_BROWSER_KEY to display provider markers.</p></div></div>}
             </div>
-            <div className="p-6 min-w-0">
+            <div className="p-4 lg:p-6 min-w-0">
+              <p className="lg:hidden mb-4 flex flex-wrap gap-x-4 gap-y-1 text-sm text-slate-300">
+                <span className="flex items-center gap-1.5"><span className="w-2.5 h-2.5 rounded-full bg-emerald-600 ring-2 ring-white/80" aria-hidden />Online</span>
+                <span className="flex items-center gap-1.5"><span className="w-2.5 h-2.5 rounded-full bg-amber-500 ring-2 ring-white/80" aria-hidden />On a job</span>
+                <span className="flex items-center gap-1.5"><span className="w-2.5 h-2.5 rotate-45 bg-red-700 ring-2 ring-white/80" aria-hidden />Request</span>
+              </p>
               <div className="flex items-center gap-3"><Activity size={19} className="text-amber-300" /><h3 className="font-black text-xl">Live response field</h3></div>
               <p className="text-slate-300 text-sm mt-2">{live.providers.length} visible providers · {live.activeRequests.length} active requests</p>
               <div className="mt-5 divide-y divide-slate-700 max-h-[290px] overflow-y-auto">
-                {live.activeRequests.length ? live.activeRequests.map((request) => <button key={request.id} onClick={() => void openRequest(request.id)} className="w-full text-left py-3 focus:outline-none focus:ring-2 focus:ring-amber-300 rounded"><div className="flex justify-between gap-3"><b className="truncate">{request.code}</b><span className="text-amber-300 text-xs font-black">{label(request.status)}</span></div><p className="text-sm text-slate-300 truncate mt-1">{label(request.serviceType)} · {request.pickupAddress}</p></button>) : <p className="py-8 text-slate-300">No active requests right now.</p>}
+                {live.activeRequests.length ? live.activeRequests.map((request) => <button key={request.id} onClick={() => { goTo("requests"); void openRequest(request.id); }} className="w-full text-left py-3 focus:outline-none focus:ring-2 focus:ring-amber-300 rounded"><div className="flex justify-between gap-3"><b className="truncate">{request.code}</b><span className="text-amber-300 text-xs font-black">{label(request.status)}</span></div><p className="text-sm text-slate-300 truncate mt-1">{label(request.serviceType)} · {request.pickupAddress}</p></button>) : <p className="py-8 text-slate-300">No active requests right now.</p>}
               </div>
             </div>
           </section>
         )}
-        {activeView === "overview" && <section className="mb-8 bg-[#FFFFFF] border border-[#DADDD8] rounded-2xl overflow-hidden"><div className="p-5 border-b border-[#DADDD8]"><h3 className="font-black text-xl">Requires attention</h3><p className="text-sm text-slate-500 mt-1">Work that could delay a customer, provider or payment.</p></div><div className="grid sm:grid-cols-2 xl:grid-cols-4 divide-y sm:divide-y-0 sm:divide-x divide-[#E3E5E1]"><AttentionItem label="Escalated requests" value={dashboard?.escalatedCount ?? 0} onClick={() => { setRequestStatus("ESCALATED"); setActiveView("requests"); }} /><AttentionItem label="Provider applications" value={providers.filter((item) => item.onboardingStatus === "SUBMITTED").length} onClick={() => setActiveView("providers")} /><AttentionItem label="Open support cases" value={supportCases.filter((item) => item.status === "OPEN").length} onClick={() => setActiveView("support")} /><AttentionItem label="Payout approvals" value={payouts.filter((item) => item.status === "REQUESTED").length} onClick={() => setActiveView("finance")} /></div></section>}
+        {activeView === "overview" && <section className="mb-4 lg:mb-8 max-lg:order-1 bg-[#FFFFFF] border border-[#DADDD8] rounded-2xl overflow-hidden"><div className="px-4 py-3.5 lg:p-5 border-b border-[#DADDD8]"><h3 className="font-black text-lg lg:text-xl">Requires attention</h3><p className="hidden lg:block text-sm text-slate-500 mt-1">Work that could delay a customer, provider or payment.</p></div><div className="grid lg:grid-cols-2 xl:grid-cols-4 divide-y lg:divide-y-0 lg:divide-x divide-[#E3E5E1]"><AttentionItem label="Escalated requests" value={dashboard?.escalatedCount ?? 0} onClick={() => { setRequestStatus("ESCALATED"); goTo("requests"); }} /><AttentionItem label="Provider applications" value={providers.filter((item) => item.onboardingStatus === "SUBMITTED").length} onClick={() => goTo("providers")} /><AttentionItem label="Open support cases" value={supportCases.filter((item) => item.status === "OPEN").length} onClick={() => goTo("support")} /><AttentionItem label="Payout approvals" value={payouts.filter((item) => item.status === "REQUESTED").length} onClick={() => { setFinanceTab("payouts"); goTo("finance"); }} /></div></section>}
         {activeView === "providers" && <>
-          <div className="mb-5">
+          <div className="hidden lg:block mb-5">
             <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight">Providers</h1>
             <p className="text-slate-600 mt-1">Check documents, base location and gear, then approve or reject in one step.</p>
           </div>
           <ProviderReview providers={providers} selected={selected} busy={busy} onOpen={(id) => void act(() => openProvider(id))} onPost={mutate} onToggleCheck={toggleCheck} canDeleteAccounts={adminRole === "SUPER_ADMIN"} />
         </>}
-        <div className="grid xl:grid-cols-2 gap-6 mt-8">
+        <div className="grid xl:grid-cols-2 gap-6 lg:mt-8">
           {activeView === "settings" && <section className="bg-[#FFFFFF] border border-[#DADDD8] rounded-2xl overflow-hidden xl:col-span-2">
             <div className="px-5 py-4 border-b border-[#DADDD8] flex items-center gap-3">
               <SlidersHorizontal size={18} className="text-[#191D23]" />
@@ -589,10 +654,10 @@ export default function AdminHomePage() {
               ))}
             </div>
             <div className="px-5 py-4 border-y border-[#DADDD8]"><h3 className="font-black">Dispatch controls</h3><p className="text-sm text-slate-500 mt-1">Sequential offer timing and provider search limits.</p></div>
-            <div className="divide-y divide-[#E3E5E1]">{dispatchSettings.map((setting) => <div key={setting.id} className="p-5 flex items-center justify-between gap-5"><div><p className="font-black">{label(setting.serviceType)}</p><p className="text-sm text-slate-600 mt-2 tabular-nums">{setting.offerTimeoutSeconds}s offer · {setting.searchRadiusKm}km radius · {setting.maxOffers} attempts</p><p className="text-xs text-slate-500 mt-1">Fresh GPS within {setting.staleLocationSeconds}s · search up to {Math.round(setting.maxSearchDurationSeconds / 60)} min</p></div><Action label="Edit dispatch" onClick={() => void editDispatch(setting)} /></div>)}</div>
+            <div className="divide-y divide-[#E3E5E1]">{dispatchSettings.map((setting) => <div key={setting.id} className="px-4 py-3.5 lg:p-5 flex items-center justify-between gap-3 lg:gap-5"><div><p className="font-black">{label(setting.serviceType)}</p><p className="text-sm text-slate-600 mt-2 tabular-nums">{setting.offerTimeoutSeconds}s offer · {setting.searchRadiusKm}km radius · {setting.maxOffers} attempts</p><p className="text-xs text-slate-500 mt-1">Fresh GPS within {setting.staleLocationSeconds}s · search up to {Math.round(setting.maxSearchDurationSeconds / 60)} min</p></div><Action quiet label="Edit dispatch" onClick={() => void editDispatch(setting)} /></div>)}</div>
           </section>}
-          {activeView === "requests" && <section className="bg-[#FFFFFF] border border-[#DADDD8] rounded-2xl overflow-hidden xl:col-span-2">
-            <div className="px-5 py-4 border-b border-[#DADDD8] flex items-center gap-3">
+          {activeView === "requests" && <section className="lg:bg-[#FFFFFF] lg:border border-[#DADDD8] rounded-2xl lg:overflow-hidden xl:col-span-2 min-w-0">
+            <div className="hidden lg:flex px-5 py-4 border-b border-[#DADDD8] items-center gap-3">
               <ReceiptText size={18} className="text-[#191D23]" />
               <div>
                 <h3 className="font-black">Request queue</h3>
@@ -601,24 +666,24 @@ export default function AdminHomePage() {
                 </p>
               </div>
             </div>
-            <div className="p-4 border-b border-[#DADDD8] grid md:grid-cols-[1fr_220px] gap-3"><div className="relative"><Search size={17} className="absolute left-3 top-3.5 text-slate-400" /><input value={requestQuery} onChange={(event) => setRequestQuery(event.target.value)} placeholder="Search code, customer, phone or address" className="w-full h-11 pl-10 pr-3 rounded-xl border border-[#C9CDD2] bg-white focus:outline-none focus:ring-2 focus:ring-[#191D23]" /></div><select value={requestStatus} onChange={(event) => setRequestStatus(event.target.value)} className="h-11 px-3 rounded-xl border border-[#C9CDD2] bg-white focus:outline-none focus:ring-2 focus:ring-[#191D23]" aria-label="Filter request status"><option value="ALL">All statuses</option>{["REQUESTED","SEARCHING","ASSIGNED","EN_ROUTE","ARRIVED","IN_PROGRESS","COMPLETED","CANCELLED","ESCALATED"].map((status) => <option key={status}>{status}</option>)}</select></div>
+            <div className={`${selectedRequest ? "hidden lg:grid" : "grid"} mb-3 lg:mb-0 lg:p-4 lg:border-b border-[#DADDD8] md:grid-cols-[1fr_220px] gap-3`}><div className="relative"><Search size={17} className="absolute left-3 top-4 lg:top-3.5 text-slate-500" aria-hidden /><input type="search" aria-label="Search requests" value={requestQuery} onChange={(event) => setRequestQuery(event.target.value)} placeholder="Code, customer, phone or address" className="w-full h-12 lg:h-11 max-lg:text-base pl-10 pr-3 rounded-xl border border-[#C9CDD2] bg-white focus:outline-none focus:ring-2 focus:ring-[#191D23]" /></div><select value={requestStatus} onChange={(event) => setRequestStatus(event.target.value)} className="h-12 lg:h-11 max-lg:text-base px-3 rounded-xl border border-[#C9CDD2] bg-white focus:outline-none focus:ring-2 focus:ring-[#191D23]" aria-label="Filter request status"><option value="ALL">All statuses</option>{["REQUESTED","SEARCHING","ASSIGNED","EN_ROUTE","ARRIVED","IN_PROGRESS","COMPLETED","CANCELLED","ESCALATED"].map((status) => <option key={status} value={status}>{label(status)}</option>)}</select></div>
             {filteredRequests.length === 0 ? (
-              <div className="p-10 text-center text-slate-500">
-                Customer requests will appear here.
+              <div className={`${selectedRequest ? "hidden lg:block" : ""} p-10 text-center text-slate-600`}>
+                {requests.length ? "No requests match." : "Customer requests will appear here."}
               </div>
             ) : (
-              <div className="divide-y divide-[#E3E5E1]">
+              <div className={`${selectedRequest ? "hidden lg:block" : ""} divide-y divide-[#E3E5E1] max-lg:bg-white max-lg:border border-[#DADDD8] max-lg:rounded-2xl overflow-hidden`}>
                 {filteredRequests.map((item) => (
                   <button
                     key={item.id}
                     onClick={() => void openRequest(item.id)}
-                    className="w-full p-5 text-left hover:bg-[#F4F5F2] focus:outline-none focus:ring-2 focus:ring-inset focus:ring-[#191D23]"
+                    className="w-full px-4 py-3.5 lg:p-5 text-left hover:bg-[#F4F5F2] focus:outline-none focus:ring-2 focus:ring-inset focus:ring-[#191D23]"
                   >
-                    <div className="flex items-center justify-between gap-3">
-                      <p className="font-black">{item.code}</p>
+                    <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
+                      <p className="font-black whitespace-nowrap max-lg:text-[15px]">{item.code}</p>
                       <Status value={item.status} />
                     </div>
-                    <p className="text-sm font-bold mt-2">
+                    <p className="text-sm font-bold mt-1 lg:mt-2">
                       {label(item.serviceType)} · {money(item.priceKobo)}
                     </p>
                     <p className="text-xs text-slate-500 mt-1 truncate">
@@ -629,18 +694,31 @@ export default function AdminHomePage() {
               </div>
             )}
             {selectedRequest && (
-              <div className="p-5 bg-slate-50 border-t border-[#DADDD8]">
-                <div className="flex flex-wrap items-center justify-between gap-3">
-                  <h4 className="font-black">{selectedRequest.code} timeline</h4>
-                  <div className="flex flex-wrap gap-2">
-                    {selectedRequest.status === 'ESCALATED' && <Action label="Re-dispatch" onClick={() => void redispatchRequest(selectedRequest.id)} />}
-                    {['ESCALATED', 'SEARCHING'].includes(selectedRequest.status) && <Action label="Assign provider" onClick={() => void assignRequest(selectedRequest.id)} />}
-                    {!['COMPLETED', 'CANCELLED'].includes(selectedRequest.status) && <Action label="Cancel" tone="danger" onClick={() => void cancelRequest(selectedRequest.id)} />}
-                    {adminRole !== 'OPERATIONS' && selectedRequest.paymentStatus !== 'PAID' && selectedRequest.paymentStatus !== 'REFUNDED' && <Action label="Mark paid" onClick={() => void markRequestPaid(selectedRequest.id)} />}
-                    {adminRole !== 'OPERATIONS' && selectedRequest.paymentStatus === 'PAID' && <Action label="Refund" tone="danger" onClick={() => void refundRequest(selectedRequest.id)} />}
+              <div className="lg:p-5 lg:bg-slate-50 lg:border-t border-[#DADDD8]">
+                <div className="max-lg:p-4 max-lg:bg-white max-lg:border border-[#DADDD8] max-lg:rounded-2xl lg:flex flex-wrap items-center justify-between gap-3">
+                  <div className="lg:hidden">
+                    <Status value={selectedRequest.status} />
+                    <h2 className="mt-2.5 text-2xl font-extrabold">{label(selectedRequest.serviceType)} · {money(selectedRequest.priceKobo)}</h2>
+                    <p className="mt-1 text-slate-600">{selectedRequest.pickupAddress}</p>
+                    <p className="mt-1 text-sm text-slate-600">Payment: {label(selectedRequest.paymentStatus)}</p>
+                  </div>
+                  <h4 className="hidden lg:block font-black">{selectedRequest.code} timeline</h4>
+                  <div className="flex flex-wrap gap-2 max-lg:mt-4 max-lg:empty:hidden">
+                    {selectedRequest.status === 'ESCALATED' && <Action wide label="Re-dispatch" onClick={() => void redispatchRequest(selectedRequest.id)} />}
+                    {['ESCALATED', 'SEARCHING'].includes(selectedRequest.status) && <Action wide quiet label="Assign provider" onClick={() => void assignRequest(selectedRequest.id)} />}
+                    {!['COMPLETED', 'CANCELLED'].includes(selectedRequest.status) && <Action wide label="Cancel" tone="danger" onClick={() => void cancelRequest(selectedRequest.id)} />}
+                    {adminRole !== 'OPERATIONS' && selectedRequest.paymentStatus !== 'PAID' && selectedRequest.paymentStatus !== 'REFUNDED' && <Action wide quiet label="Mark paid" onClick={() => void markRequestPaid(selectedRequest.id)} />}
+                    {adminRole !== 'OPERATIONS' && selectedRequest.paymentStatus === 'PAID' && <Action wide label="Refund" tone="danger" onClick={() => void refundRequest(selectedRequest.id)} />}
                   </div>
                 </div>
-                <div className="mt-3 space-y-3">
+                {selectedRequest.customer ? (
+                  <div className="lg:hidden mt-4 bg-white border border-[#DADDD8] rounded-2xl pl-4 pr-1 py-2.5 flex items-center justify-between gap-3">
+                    <div className="min-w-0"><p className="text-sm text-slate-600">Customer</p><p className="font-bold truncate">{selectedRequest.customer.fullName || "Unnamed customer"}</p><p className="text-sm text-slate-600 tabular-nums">{selectedRequest.customer.phone}</p></div>
+                    <a href={`tel:${selectedRequest.customer.phone}`} className="min-h-12 px-3.5 flex items-center gap-2 font-bold underline underline-offset-[3px]"><Phone size={18} aria-hidden />Call</a>
+                  </div>
+                ) : null}
+                {/* Newest first on a phone, where the latest event matters most; oldest first on computers as before. */}
+                <div className="mt-4 lg:mt-3 flex flex-col-reverse lg:flex-col gap-3 max-lg:p-4 max-lg:bg-white max-lg:border border-[#DADDD8] max-lg:rounded-2xl">
                   {selectedRequest.events?.map((event) => (
                     <div
                       key={event.id}
@@ -662,34 +740,52 @@ export default function AdminHomePage() {
           </section>}
         </div>
         </>}
-        {activeView === "customers" && adminRole !== "FINANCE" && <section className="bg-[#FFFFFF] border border-[#DADDD8] rounded-2xl overflow-hidden"><div className="p-5 border-b border-[#DADDD8]"><h2 className="text-2xl font-black">Customers</h2><p className="text-sm text-slate-500 mt-1">Account activity, saved vehicles and request volume.</p></div><div className="overflow-x-auto"><table className="w-full text-sm"><thead className="bg-[#EEF0EC] text-left text-slate-600"><tr><th className="p-4">Customer</th><th className="p-4">Phone</th><th className="p-4">Requests</th><th className="p-4">Vehicles</th><th className="p-4">Status</th><th className="p-4">Joined</th>{adminRole === "SUPER_ADMIN" ? <th className="p-4"><span className="sr-only">Actions</span></th> : null}</tr></thead><tbody className="divide-y divide-[#E3E5E1]">{customers.map((customer) => <tr key={customer.id}><td className="p-4 font-black">{customer.fullName || "Unnamed customer"}</td><td className="p-4 tabular-nums">{customer.phone}</td><td className="p-4 tabular-nums">{customer._count.serviceRequests}</td><td className="p-4 tabular-nums">{customer._count.customerVehicles}</td><td className="p-4"><Status value={customer.status} /></td><td className="p-4 text-slate-500">{new Date(customer.createdAt).toLocaleDateString("en-NG")}</td>{adminRole === "SUPER_ADMIN" ? <td className="p-4">{customer.status !== "DELETED" ? <Action label="Delete account" onClick={() => { if (window.confirm(`Delete the account for ${customer.phone}? Their name, phone number, vehicles and notifications are erased; request and payment records stay without their details. This cannot be undone.`)) void mutate(`/admin/users/${customer.id}/delete-account`); }} /> : null}</td> : null}</tr>)}</tbody></table></div>{!customers.length ? <EmptyMessage title="No customer accounts" body="Customer registrations will appear here." /> : null}</section>}
-        {activeView === "audit" && adminRole !== "FINANCE" && <div className="space-y-6"><section className="bg-[#FFFFFF] border border-[#DADDD8] rounded-2xl overflow-hidden"><div className="p-5 border-b border-[#DADDD8]"><h2 className="text-2xl font-black">Audit log</h2><p className="text-sm text-slate-500 mt-1">Immutable accountability for administrative changes.</p></div><div className="divide-y divide-[#E3E5E1]">{auditLogs.map((entry) => <div key={entry.id} className="p-5 flex flex-col md:flex-row md:items-center justify-between gap-3"><div><p className="font-black">{entry.action.replaceAll("_", " ")}</p><p className="text-sm text-slate-500 mt-1">{entry.actorRole} · {entry.entityType} · {entry.entityId}</p></div><time className="text-sm text-slate-500 tabular-nums">{new Date(entry.createdAt).toLocaleString("en-NG", { timeZone: "Africa/Lagos" })}</time></div>)}{!auditLogs.length ? <EmptyMessage title="No administrative changes" body="Audited actions will appear here." /> : null}</div></section><section className="bg-[#FFFFFF] border border-[#DADDD8] rounded-2xl overflow-hidden"><div className="p-5 border-b border-[#DADDD8]"><h2 className="text-2xl font-black">Notification history</h2><p className="text-sm text-slate-500 mt-1">Operational messages stored for customer and provider inboxes.</p></div><div className="divide-y divide-[#E3E5E1] max-h-[540px] overflow-y-auto">{notificationHistory.map((item) => <div key={item.id} className="p-5 flex items-start justify-between gap-4"><div><p className="font-black">{item.title}</p><p className="text-sm mt-1">{item.body}</p><p className="text-xs text-slate-500 mt-2">{item.user.fullName || item.user.phone} · {label(item.user.role)}</p></div><div className="text-right shrink-0"><Status value={item.readAt ? "READ" : "UNREAD"} /><p className="text-xs text-slate-500 mt-2">{new Date(item.createdAt).toLocaleString("en-NG")}</p></div></div>)}</div></section></div>}
+        {activeView === "customers" && adminRole !== "FINANCE" && <section className="bg-[#FFFFFF] border border-[#DADDD8] rounded-2xl overflow-hidden"><div className="hidden lg:block p-5 border-b border-[#DADDD8]"><h2 className="text-2xl font-black">Customers</h2><p className="text-sm text-slate-500 mt-1">Account activity, saved vehicles and request volume.</p></div><div className="lg:hidden divide-y divide-[#E3E5E1]">{customers.map((customer) => <details key={customer.id} className="group">
+          <summary className="list-none [&::-webkit-details-marker]:hidden cursor-pointer px-4 py-3.5 flex items-center gap-3 focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#191D23]">
+            <span className="flex-1 min-w-0"><span className="block font-bold truncate">{customer.fullName || "Unnamed customer"}</span><span className="block text-sm text-slate-600 tabular-nums mt-0.5">{customer.phone}</span></span>
+            <Status value={customer.status} /><ChevronDown size={20} className="text-slate-600 shrink-0 group-open:rotate-180" aria-hidden />
+          </summary>
+          <div className="px-4 py-3 bg-[#F9FAF8] border-t border-[#E3E5E1]">
+            <dl className="grid grid-cols-[1fr_auto] gap-y-2"><dt className="text-slate-600">Requests</dt><dd className="font-bold text-right tabular-nums">{customer._count.serviceRequests}</dd><dt className="text-slate-600">Saved vehicles</dt><dd className="font-bold text-right tabular-nums">{customer._count.customerVehicles}</dd><dt className="text-slate-600">Joined</dt><dd className="font-bold text-right">{new Date(customer.createdAt).toLocaleDateString("en-NG", { dateStyle: "medium" })}</dd></dl>
+            {adminRole === "SUPER_ADMIN" && customer.status !== "DELETED" ? <div className="flex mt-3"><Action wide label="Delete account" tone="danger" onClick={() => confirmCustomerDeletion(customer)} /></div> : null}
+          </div>
+        </details>)}</div><div className="hidden lg:block overflow-x-auto"><table className="w-full text-sm"><thead className="bg-[#EEF0EC] text-left text-slate-600"><tr><th className="p-4">Customer</th><th className="p-4">Phone</th><th className="p-4">Requests</th><th className="p-4">Vehicles</th><th className="p-4">Status</th><th className="p-4">Joined</th>{adminRole === "SUPER_ADMIN" ? <th className="p-4"><span className="sr-only">Actions</span></th> : null}</tr></thead><tbody className="divide-y divide-[#E3E5E1]">{customers.map((customer) => <tr key={customer.id}><td className="p-4 font-black">{customer.fullName || "Unnamed customer"}</td><td className="p-4 tabular-nums">{customer.phone}</td><td className="p-4 tabular-nums">{customer._count.serviceRequests}</td><td className="p-4 tabular-nums">{customer._count.customerVehicles}</td><td className="p-4"><Status value={customer.status} /></td><td className="p-4 text-slate-500">{new Date(customer.createdAt).toLocaleDateString("en-NG")}</td>{adminRole === "SUPER_ADMIN" ? <td className="p-4">{customer.status !== "DELETED" ? <Action label="Delete account" onClick={() => confirmCustomerDeletion(customer)} /> : null}</td> : null}</tr>)}</tbody></table></div>{!customers.length ? <EmptyMessage title="No customer accounts" body="Customer registrations will appear here." /> : null}</section>}
+        {activeView === "audit" && adminRole !== "FINANCE" && <div className="lg:space-y-6"><PhoneTabs label="Audit log view" tabs={AUDIT_TABS} value={auditTab} onChange={setAuditTab} /><section className={`${auditTab === "changes" ? "" : "max-lg:hidden"} bg-[#FFFFFF] border border-[#DADDD8] rounded-2xl overflow-hidden`}><div className="hidden lg:block p-5 border-b border-[#DADDD8]"><h2 className="text-2xl font-black">Audit log</h2><p className="text-sm text-slate-500 mt-1">Immutable accountability for administrative changes.</p></div><div className="divide-y divide-[#E3E5E1]">{auditLogs.map((entry) => <div key={entry.id} className="px-4 py-3.5 lg:p-5 flex flex-col lg:flex-row lg:items-center justify-between gap-1 lg:gap-3"><div className="min-w-0"><p className="font-black">{label(entry.action)}</p><p className="text-sm text-slate-600 mt-1">{label(entry.actorRole)} · {label(entry.entityType)}<span className="hidden lg:inline"> · {entry.entityId}</span></p></div><time className="text-sm text-slate-500 tabular-nums">{new Date(entry.createdAt).toLocaleString("en-NG", { timeZone: "Africa/Lagos" })}</time></div>)}{!auditLogs.length ? <EmptyMessage title="No administrative changes" body="Audited actions will appear here." /> : null}</div></section><section className={`${auditTab === "notifications" ? "" : "max-lg:hidden"} bg-[#FFFFFF] border border-[#DADDD8] rounded-2xl overflow-hidden`}><div className="hidden lg:block p-5 border-b border-[#DADDD8]"><h2 className="text-2xl font-black">Notification history</h2><p className="text-sm text-slate-500 mt-1">Operational messages stored for customer and provider inboxes.</p></div><div className="divide-y divide-[#E3E5E1] lg:max-h-[540px] lg:overflow-y-auto">{notificationHistory.map((item) => <div key={item.id} className="px-4 py-3.5 lg:p-5 flex items-start justify-between gap-4"><div><p className="font-black">{item.title}</p><p className="text-sm mt-1">{item.body}</p><p className="text-xs text-slate-500 mt-2">{item.user.fullName || item.user.phone} · {label(item.user.role)}</p></div><div className="text-right shrink-0"><Status value={item.readAt ? "READ" : "UNREAD"} /><p className="text-xs text-slate-500 mt-2">{new Date(item.createdAt).toLocaleString("en-NG")}</p></div></div>)}</div></section></div>}
         {activeView === "support" && adminRole !== "FINANCE" && (
-          <section className="mt-8 bg-[#FFFFFF] border border-[#DADDD8] rounded-2xl overflow-hidden">
-            <div className="p-5 border-b border-[#DADDD8] flex items-center gap-3"><MessageSquareText size={19} className="text-[#191D23]" /><div><h3 className="font-black">Customer and provider support</h3><p className="text-sm text-slate-500">Persisted help requests assigned to Operations.</p></div></div>
-            <div className="divide-y divide-[#E3E5E1] max-h-[520px] overflow-y-auto">{supportCases.length ? supportCases.map((item) => <div key={item.id} className="p-5"><div className="flex items-start justify-between gap-4"><div><p className="font-black">{item.subject}</p><p className="text-sm text-slate-600 mt-1">{item.user.fullName || item.user.phone} · {label(item.user.role)}</p><p className="text-sm mt-3 whitespace-pre-wrap">{item.message}</p><p className="text-xs text-slate-500 mt-2">{new Date(item.createdAt).toLocaleString("en-NG", { timeZone: "Africa/Lagos" })}{item.requestId ? ` · Request ${item.requestId}` : ""}</p></div><Status value={item.status} /></div><div className="flex flex-wrap gap-2 mt-4">{item.status === "OPEN" ? <Action label="Start review" onClick={() => void mutate(`/admin/support-cases/${item.id}/status`, { status: "IN_PROGRESS" })} /> : null}{item.status !== "RESOLVED" ? <Action label="Resolve" onClick={() => void mutate(`/admin/support-cases/${item.id}/status`, { status: "RESOLVED" })} /> : null}</div></div>) : <EmptyMessage title="No support cases" body="New customer and provider help requests will appear here." />}</div>
+          <section className="lg:mt-8 bg-[#FFFFFF] border border-[#DADDD8] rounded-2xl overflow-hidden">
+            <div className="hidden lg:flex p-5 border-b border-[#DADDD8] items-center gap-3"><MessageSquareText size={19} className="text-[#191D23]" /><div><h3 className="font-black">Customer and provider support</h3><p className="text-sm text-slate-500">Persisted help requests assigned to Operations.</p></div></div>
+            <div className="divide-y divide-[#E3E5E1] lg:max-h-[520px] lg:overflow-y-auto">{supportCases.length ? supportCases.map((item) => <div key={item.id} className="p-4 lg:p-5"><div className="flex items-start justify-between gap-4"><div><p className="font-black">{item.subject}</p><p className="text-sm text-slate-600 mt-1">{item.user.fullName || item.user.phone} · {label(item.user.role)}</p><p className="text-sm mt-3 whitespace-pre-wrap">{item.message}</p><p className="text-xs text-slate-500 mt-2">{new Date(item.createdAt).toLocaleString("en-NG", { timeZone: "Africa/Lagos" })}{item.requestId ? ` · Request ${item.requestId}` : ""}</p></div><Status value={item.status} /></div><div className="flex flex-wrap gap-2 mt-4">{item.status === "OPEN" ? <Action wide label="Start review" onClick={() => void mutate(`/admin/support-cases/${item.id}/status`, { status: "IN_PROGRESS" })} /> : null}{item.status !== "RESOLVED" ? <Action wide quiet label="Resolve" onClick={() => void mutate(`/admin/support-cases/${item.id}/status`, { status: "RESOLVED" })} /> : null}</div></div>) : <EmptyMessage title="No support cases" body="New customer and provider help requests will appear here." />}</div>
           </section>
         )}
         {activeView === "newsletter" && adminRole !== "FINANCE" && <Newsletters api={adminApi} />}
         {activeView === "waitlist" && adminRole !== "FINANCE" && <Waitlist api={adminApi} />}
         {activeView === "admins" && adminRole === "SUPER_ADMIN" && <AdminUsers users={adminUsers} currentUserId={sessionFromToken(token)?.userId} busy={busy} onPost={mutate} />}
         {activeView === "finance" && adminRole !== "OPERATIONS" && (
-          <section className="mt-8 grid xl:grid-cols-2 gap-6">
-            <CommissionTransfers api={adminApi} />
-            <div className="xl:col-span-2 bg-[#FFFFFF] border border-[#DADDD8] rounded-2xl overflow-hidden"><div className="p-5 border-b border-[#DADDD8]"><h3 className="font-black">RoadAid commission</h3><p className="text-sm text-slate-500 mt-1">Percentage RoadAid takes from each new job: the delivery fee for fuel, the whole price for towing and lockout. Each request keeps the split locked when it was made.</p></div><div className="grid md:grid-cols-3 divide-y md:divide-y-0 md:divide-x divide-[#E3E5E1]">{commissionSettings.map((setting) => <div key={setting.id} className="p-5"><p className="font-black">{label(setting.serviceType)}</p><p className="text-3xl font-black mt-2 tabular-nums">{(setting.commissionBps / 100).toFixed(2)}%</p><Action label="Edit commission" onClick={() => void editCommission(setting)} /></div>)}</div></div>
-            <div className="bg-[#FFFFFF] border border-[#DADDD8] rounded-2xl overflow-hidden">
-              <div className="p-5 border-b border-[#DADDD8] flex items-center justify-between gap-4"><div className="flex items-center gap-3"><Banknote size={19} className="text-[#191D23]" /><div><h3 className="font-black">Payments</h3><p className="text-sm text-slate-500">Latest customer collections and refunds.</p></div></div><Action label="Revenue CSV" onClick={() => void downloadReport("revenue")} /></div>
-              <div className="divide-y divide-[#E3E5E1] max-h-[520px] overflow-y-auto">{payments.length ? payments.map((payment) => {
+          <section className="lg:mt-8 grid xl:grid-cols-2 lg:gap-6">
+            <PhoneTabs label="Finance view" tabs={FINANCE_TABS} value={financeTab} onChange={setFinanceTab} />
+            <div className={`${financeTab === "commission" ? "" : "max-lg:hidden"} xl:col-span-2 min-w-0`}><CommissionTransfers api={adminApi} /></div>
+            <div className={`${financeTab === "commission" ? "max-lg:mt-4" : "max-lg:hidden"} xl:col-span-2 bg-[#FFFFFF] border border-[#DADDD8] rounded-2xl overflow-hidden`}><div className="px-4 py-3.5 lg:p-5 border-b border-[#DADDD8]"><h3 className="font-black">RoadAid commission</h3><p className="text-sm text-slate-500 mt-1">Percentage RoadAid takes from each new job: the delivery fee for fuel, the whole price for towing and lockout. Each request keeps the split locked when it was made.</p></div><div className="grid lg:grid-cols-3 divide-y lg:divide-y-0 lg:divide-x divide-[#E3E5E1]">{commissionSettings.map((setting) => <div key={setting.id} className="px-4 py-2 lg:p-5 max-lg:flex items-center gap-3"><p className="font-black flex-1">{label(setting.serviceType)}</p><p className="text-lg lg:text-3xl font-black lg:mt-2 tabular-nums">{(setting.commissionBps / 100).toFixed(2)}%</p><Action quiet label="Edit commission" phoneLabel="Edit" onClick={() => void editCommission(setting)} /></div>)}</div></div>
+            <div className={`${financeTab === "payments" ? "" : "max-lg:hidden"} min-w-0 bg-[#FFFFFF] border border-[#DADDD8] rounded-2xl overflow-hidden`}>
+              <div className="hidden lg:flex p-5 border-b border-[#DADDD8] items-center justify-between gap-4"><div className="flex items-center gap-3"><Banknote size={19} className="text-[#191D23]" /><div><h3 className="font-black">Payments</h3><p className="text-sm text-slate-500">Latest customer collections and refunds.</p></div></div><Action label="Revenue CSV" onClick={() => void downloadReport("revenue")} /></div>
+              <div className="divide-y divide-[#E3E5E1] lg:max-h-[520px] lg:overflow-y-auto">{payments.length ? payments.map((payment) => {
                 const isCommission = payment.reference.startsWith("RA-COM-"); // older Paystack settlements only
                 const isCash = payment.reference.startsWith("RA-CASH-");
-                return <div key={payment.id} className="p-5"><div className="flex items-start justify-between gap-4"><div className="min-w-0"><p className="font-black truncate">{payment.request.code}</p><p className="text-sm text-slate-600 mt-1 truncate">{isCommission ? "Provider commission settlement" : isCash ? "Cash collected by provider" : payment.gateway} · {payment.reference}</p><p className="text-xs text-slate-500 mt-1">{label(payment.request.serviceType)}</p></div><div className="text-right shrink-0"><p className="font-black tabular-nums">{money(payment.amountKobo)}</p><Status value={payment.status} /></div></div>{!isCommission && !isCash ? <div className="flex flex-wrap gap-2 mt-4">{["PENDING", "FAILED"].includes(payment.status) && payment.request.paymentStatus !== "PAID" && <Action label="Mark request paid" onClick={() => void markRequestPaid(payment.requestId)} />}{payment.status === "PAID" && <Action label="Refund" tone="danger" onClick={() => void refundRequest(payment.requestId)} />}</div> : null}</div>;
+                return <div key={payment.id} className="p-4 lg:p-5"><div className="flex items-start justify-between gap-4"><div className="min-w-0"><p className="font-black truncate">{payment.request.code}</p><p className="text-sm text-slate-600 mt-1 truncate">{isCommission ? "Provider commission settlement" : isCash ? "Cash collected by provider" : payment.gateway} · {payment.reference}</p><p className="text-xs text-slate-500 mt-1">{label(payment.request.serviceType)}</p></div><div className="text-right shrink-0"><p className="font-black tabular-nums">{money(payment.amountKobo)}</p><Status value={payment.status} /></div></div>{!isCommission && !isCash ? <div className="flex flex-wrap gap-2 mt-4">{["PENDING", "FAILED"].includes(payment.status) && payment.request.paymentStatus !== "PAID" && <Action wide quiet label="Mark request paid" onClick={() => void markRequestPaid(payment.requestId)} />}{payment.status === "PAID" && <Action wide label="Refund" tone="danger" onClick={() => void refundRequest(payment.requestId)} />}</div> : null}</div>;
               }) : <EmptyMessage title="No payments recorded" body="Customer payments and provider commission settlements will appear here." />}</div>
             </div>
-            <div className="bg-[#FFFFFF] border border-[#DADDD8] rounded-2xl overflow-hidden">
-              <div className="p-5 border-b border-[#DADDD8] flex items-center justify-between gap-4"><div><h3 className="font-black">Provider payouts</h3><p className="text-sm text-slate-500">Manual bank transfers with audited approval.</p></div><Action label="Payout CSV" onClick={() => void downloadReport("payouts")} /></div>
-              <div className="divide-y divide-[#E3E5E1] max-h-[520px] overflow-y-auto">{payouts.length ? payouts.map((payout) => <div key={payout.id} className="p-5"><div className="flex items-start justify-between gap-4"><div className="min-w-0"><p className="font-black truncate">{payout.provider.user.fullName || payout.provider.user.phone}</p><p className="text-xs text-slate-500 mt-1">Requested {new Date(payout.requestedAt).toLocaleString("en-NG", { timeZone: "Africa/Lagos" })}</p></div><div className="text-right shrink-0"><p className="font-black tabular-nums">{money(payout.amountKobo)}</p><Status value={payout.status} text={payout.status === "REQUESTED" ? "Requested" : undefined} /></div></div><div className="flex flex-wrap gap-2 mt-4">{payout.status === "REQUESTED" && <><Action label="Approve" onClick={() => void decidePayout(payout.id, true)} /><Action label="Reject" tone="danger" onClick={() => void decidePayout(payout.id, false)} /></>}{payout.status === "APPROVED" && <Action label="Record bank transfer" onClick={() => void markPayoutPaid(payout.id)} />}</div></div>) : <EmptyMessage title="No payout requests" body="Provider payout requests will appear here for review." />}</div>
+            <div className={`${financeTab === "payouts" ? "" : "max-lg:hidden"} min-w-0 bg-[#FFFFFF] border border-[#DADDD8] rounded-2xl overflow-hidden`}>
+              <div className="hidden lg:flex p-5 border-b border-[#DADDD8] items-center justify-between gap-4"><div><h3 className="font-black">Provider payouts</h3><p className="text-sm text-slate-500">Manual bank transfers with audited approval.</p></div><Action label="Payout CSV" onClick={() => void downloadReport("payouts")} /></div>
+              <div className="divide-y divide-[#E3E5E1] lg:max-h-[520px] lg:overflow-y-auto">{payouts.length ? payouts.map((payout) => <div key={payout.id} className="p-4 lg:p-5"><div className="flex items-start justify-between gap-4"><div className="min-w-0"><p className="font-black truncate">{payout.provider.user.fullName || payout.provider.user.phone}</p><p className="text-xs text-slate-500 mt-1">Requested {new Date(payout.requestedAt).toLocaleString("en-NG", { timeZone: "Africa/Lagos" })}</p></div><div className="text-right shrink-0"><p className="font-black tabular-nums">{money(payout.amountKobo)}</p><Status value={payout.status} text={payout.status === "REQUESTED" ? "Requested" : undefined} /></div></div><div className="flex flex-wrap gap-2 mt-4">{payout.status === "REQUESTED" && <><Action wide label="Approve" onClick={() => void decidePayout(payout.id, true)} /><Action wide label="Reject" tone="danger" onClick={() => void decidePayout(payout.id, false)} /></>}{payout.status === "APPROVED" && <Action wide quiet label="Record bank transfer" onClick={() => void markPayoutPaid(payout.id)} />}</div></div>) : <EmptyMessage title="No payout requests" body="Provider payout requests will appear here for review." />}</div>
             </div>
-            <div className="xl:col-span-2 flex flex-wrap items-end gap-3 p-5 bg-[#191D23] text-white rounded-2xl"><Download size={18} className="text-[#F4AE3E] self-center" /><p className="font-black mr-auto self-center">Operational reports</p><label className="text-xs font-bold"><span className="block mb-1 text-slate-300">From</span><input type="date" value={reportFrom} onChange={(event) => setReportFrom(event.target.value)} className="h-10 rounded-xl bg-[#252A32] border border-slate-600 px-3 text-white focus:outline-none focus:ring-2 focus:ring-[#F4AE3E]" /></label><label className="text-xs font-bold"><span className="block mb-1 text-slate-300">To</span><input type="date" value={reportTo} min={reportFrom || undefined} onChange={(event) => setReportTo(event.target.value)} className="h-10 rounded-xl bg-[#252A32] border border-slate-600 px-3 text-white focus:outline-none focus:ring-2 focus:ring-[#F4AE3E]" /></label><Action label="Requests CSV" onClick={() => void downloadReport("requests")} /><Action label="Providers CSV" onClick={() => void downloadReport("providers")} /></div>
+            <div className={`${financeTab === "reports" ? "" : "hidden"} lg:hidden bg-white border border-[#DADDD8] rounded-2xl overflow-hidden`}>
+              <div className="px-4 py-3.5 border-b border-[#E3E5E1]"><h3 className="text-lg font-extrabold">Reports</h3><p className="text-sm text-slate-600">Choose dates, or leave them empty for everything.</p></div>
+              <div className="p-4 grid gap-3.5 border-b border-[#E3E5E1]">
+                <label className="text-sm font-bold">From<input type="date" value={reportFrom} onChange={(event) => setReportFrom(event.target.value)} className="mt-1 block w-full h-12 px-3 text-base font-normal rounded-xl border border-[#A9AFB7] bg-white focus:outline-none focus:ring-2 focus:ring-[#191D23]" /></label>
+                <label className="text-sm font-bold">To<input type="date" value={reportTo} min={reportFrom || undefined} onChange={(event) => setReportTo(event.target.value)} className="mt-1 block w-full h-12 px-3 text-base font-normal rounded-xl border border-[#A9AFB7] bg-white focus:outline-none focus:ring-2 focus:ring-[#191D23]" /></label>
+              </div>
+              <div className="divide-y divide-[#E3E5E1]">{(["requests", "providers", "revenue", "payouts"] as const).map((kind) => <div key={kind} className="pl-4 pr-2 py-2 flex items-center justify-between gap-3"><span className="font-bold">{label(kind)}</span><button type="button" disabled={busy} onClick={() => void downloadReport(kind)} aria-label={`Download ${kind} CSV`} className="min-h-12 px-3.5 rounded-xl border border-[#A9AFB7] flex items-center gap-2 font-bold disabled:opacity-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#191D23]"><Download size={18} aria-hidden />CSV</button></div>)}</div>
+            </div>
+            <div className="xl:col-span-2 hidden lg:flex flex-wrap items-end gap-3 p-5 bg-[#191D23] text-white rounded-2xl"><Download size={18} className="text-[#F4AE3E] self-center" /><p className="font-black mr-auto self-center">Operational reports</p><label className="text-xs font-bold"><span className="block mb-1 text-slate-300">From</span><input type="date" value={reportFrom} onChange={(event) => setReportFrom(event.target.value)} className="h-10 rounded-xl bg-[#252A32] border border-slate-600 px-3 text-white focus:outline-none focus:ring-2 focus:ring-[#F4AE3E]" /></label><label className="text-xs font-bold"><span className="block mb-1 text-slate-300">To</span><input type="date" value={reportTo} min={reportFrom || undefined} onChange={(event) => setReportTo(event.target.value)} className="h-10 rounded-xl bg-[#252A32] border border-slate-600 px-3 text-white focus:outline-none focus:ring-2 focus:ring-[#F4AE3E]" /></label><Action label="Requests CSV" onClick={() => void downloadReport("requests")} /><Action label="Providers CSV" onClick={() => void downloadReport("providers")} /></div>
           </section>
         )}
       </div>
@@ -739,7 +835,7 @@ function Status({ value, text }: { value: string; text?: string }) {
   const bad = ["REJECTED", "SUSPENDED", "FAILED", "REFUNDED"].includes(value);
   return (
     <span
-      className={`text-[10px] font-black tracking-wide px-2 py-1 rounded-full ${good ? "bg-emerald-100 text-emerald-800" : bad ? "bg-red-100 text-red-800" : "bg-amber-100 text-amber-900"}`}
+      className={`text-xs lg:text-[10px] font-black lg:tracking-wide px-2.5 lg:px-2 py-1 rounded-full whitespace-nowrap shrink-0 ${good ? "bg-emerald-100 text-emerald-800" : bad ? "bg-red-100 text-red-800" : "bg-amber-100 text-amber-900"}`}
     >
       {text ?? label(value)}
     </span>
@@ -748,8 +844,11 @@ function Status({ value, text }: { value: string; text?: string }) {
 function Metric({ label, value, alert }: { label: string; value: string | number; alert?: boolean }) {
   return <div className="px-4 py-5 min-w-0"><p className="text-xs text-slate-500">{label}</p><p className={`font-black tabular-nums mt-1 truncate ${alert ? "text-red-700" : "text-slate-900"}`} title={String(value)}>{value}</p></div>;
 }
+function PhoneMetric({ label, value, alert }: { label: string; value: string | number; alert?: boolean }) {
+  return <div className="bg-white px-4 py-3 min-w-0"><p className="text-sm text-slate-600">{label}</p><p className={`text-[22px] leading-7 font-extrabold tabular-nums truncate ${alert ? "text-red-700" : ""}`}>{value}</p></div>;
+}
 function AttentionItem({ label, value, onClick }: { label: string; value: number; onClick: () => void }) {
-  return <button onClick={onClick} className="p-5 text-left hover:bg-[#F4F5F2] focus:outline-none focus:ring-2 focus:ring-inset focus:ring-[#191D23]"><span className={`text-3xl font-black tabular-nums ${value ? "text-red-700" : "text-emerald-700"}`}>{value}</span><span className="block text-sm font-bold mt-1">{label}</span><span className="block text-xs text-slate-500 mt-2">{value ? "Open queue" : "Nothing waiting"}</span></button>;
+  return <button onClick={onClick} className="px-4 py-3.5 lg:p-5 flex lg:block items-center gap-3 text-left hover:bg-[#F4F5F2] focus:outline-none focus:ring-2 focus:ring-inset focus:ring-[#191D23]"><span className={`max-lg:order-2 text-[22px] lg:text-3xl font-black tabular-nums ${value ? "text-red-700" : "text-emerald-700"}`}>{value}</span><span className="flex-1"><span className="block text-base lg:text-sm font-bold lg:mt-1">{label}</span><span className="block text-sm lg:text-xs text-slate-600 mt-0.5 lg:mt-2">{value ? "Open queue" : "Nothing waiting"}</span></span><ChevronRight size={20} className="lg:hidden order-3 text-slate-600" aria-hidden /></button>;
 }
 function EmptyMessage({ title, body }: { title: string; body: string }) {
   return <div className="p-10 text-center"><p className="font-black">{title}</p><p className="text-sm text-slate-500 mt-1">{body}</p></div>;
@@ -759,24 +858,33 @@ function Action({
   onClick,
   tone,
   disabled,
+  wide,
+  quiet,
+  phoneLabel,
 }: {
   label: string;
   onClick: () => void;
   tone?: "danger";
   disabled?: boolean;
+  /** Phone only: share the row's full width. */
+  wide?: boolean;
+  /** Phone only: outlined, for the second choice next to a main action. */
+  quiet?: boolean;
+  /** Phone only: shorter wording where the row already names the subject. */
+  phoneLabel?: string;
 }) {
   return (
     <button
       disabled={disabled}
       onClick={onClick}
-      className={`h-10 px-4 rounded-xl text-sm font-black focus:outline-none focus:ring-4 disabled:opacity-50 ${tone === "danger" ? "border border-red-300 text-red-800 hover:bg-red-50 focus:ring-red-100" : "bg-slate-900 text-white hover:bg-slate-700 focus:ring-slate-300"}`}
+      className={`h-12 lg:h-10 px-4 max-lg:px-3.5 rounded-xl text-[15px] lg:text-sm font-black whitespace-nowrap ${wide ? "max-lg:flex-1" : ""} ${quiet ? "max-lg:bg-white max-lg:text-[#191D23] max-lg:border max-lg:border-[#A9AFB7]" : ""} focus:outline-none focus:ring-4 disabled:opacity-50 ${tone === "danger" ? "border border-red-300 text-red-800 hover:bg-red-50 focus:ring-red-100" : "bg-slate-900 text-white hover:bg-slate-700 focus:ring-slate-300"}`}
     >
       {tone === "danger" ? (
-        <X size={15} className="inline mr-1" />
+        <X size={15} className="hidden lg:inline mr-1" />
       ) : (
-        <Check size={15} className="inline mr-1" />
+        <Check size={15} className="hidden lg:inline mr-1" />
       )}
-      {label}
+      {phoneLabel ? <><span className="lg:hidden" aria-hidden>{phoneLabel}</span><span className="sr-only lg:not-sr-only">{label}</span></> : label}
     </button>
   );
 }

@@ -1,8 +1,11 @@
 # ROADAID — BUILD PROGRESS TRACKER
 
-## Admin tabs visible on small screens — 13 Dec 2026
-- On phones and tablets the admin tab bar scrolled sideways with nothing to show it: at 390 px it ended exactly after "Customers", hiding Waitlist and seven other tabs. The tabs now wrap, so every section is visible at any width.
-- Verification: run locally against a mock API as super admin; no tab cut off at 390, 768, 1024 and 1366 px, and the Waitlist tab opens and lists an entry. Admin-web typecheck and lint PASS. Not deployed yet; the live waitlist data was not checked.
+## Admin portal on phones — 13 Dec 2026
+Client report: the Waitlist tab could not be found on a phone (the tab bar scrolled sideways with nothing to show it, ending exactly after "Customers" at 390 px). The client approved phone designs for the whole portal before building (DECISIONS item 21). Layout only: no API, database or permission changes.
+- **Below 1024 px:** `admin/PhoneHeader.tsx` shows the section name and one Menu button with the number of items that need attention; the menu lists the sections the role may open, each with its own count. A request or provider opens as its own page with a back arrow.
+- **Lists instead of tables:** Customers (tap to expand), Waitlist (city buttons, WhatsApp link, delete, export) and commission owed. Overview puts "Requires attention" first. Finance is split into Commission, Payments, Payouts and Reports; Audit log into Admin changes and Notifications. Buttons and fields are at least 44 px high.
+- **From 1024 px:** same layout as before. Small changes there too: the tabs wrap instead of scrolling, Requests shows the number of escalated requests, a request in "Live response field" now opens (it did nothing visible before), and request statuses and audit actions use readable wording.
+- Verification: run locally against a mock API. Every section at 320, 390, 768, 1024 and 1366 px has nothing cut off; checked menu, back arrow, Escape, sign-out, the menus of all three roles, and that approving a payout, recording a transfer, deleting a waitlist number and ticking a provider check send the right request. Workspace lint, typecheck, tests and the admin-web production build pass (289 API and 11 shared tests). Not checked: a real phone, the live API's data, and the map with a real key. The phone's own Back button leaves the portal instead of closing an open request; use the arrow at the top.
 
 ## Live two-phone test and fixes — 12 Dec 2026
 Local debug build on an Infinix X665B (Android 11, customer) and a Samsung A31 (Android 12, provider), against the hosted test API. Steps from `BUILD_TEST_APPS.md` Part F.

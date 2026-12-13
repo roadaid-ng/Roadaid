@@ -28,7 +28,9 @@ export function Waitlist({ api }: { api: Api }) {
     if (!window.confirm(`Remove ${entry.phone} (${entry.city}) from the waitlist? This cannot be undone.`)) return;
     try {
       await api(`/admin/waitlist/${entry.id}/delete`, { method: "POST" });
-      await load();
+      // Removing a city's last number also removes its filter button, so go back to every city.
+      if (city && data?.entries.length === 1) setCity("");
+      else await load();
     } catch (error) {
       setMessage(error instanceof Error ? error.message : "The entry was not removed.");
     }
@@ -46,13 +48,13 @@ export function Waitlist({ api }: { api: Api }) {
   }
 
   return (
-    <section className="bg-white border border-[#DADDD8] rounded-2xl overflow-hidden">
-      <div className="p-5 border-b border-[#DADDD8] flex flex-wrap gap-4 items-start justify-between">
+    <section className="lg:bg-white lg:border border-[#DADDD8] lg:rounded-2xl lg:overflow-hidden">
+      <div className="lg:p-5 lg:border-b border-[#DADDD8] flex flex-wrap gap-4 items-start justify-between">
         <div>
-          <h2 className="text-2xl font-black">Waitlist</h2>
-          <p className="text-sm text-slate-600 mt-1">People outside Abuja who asked on roadaid.ng to hear when RoadAid reaches their city. {data ? `${data.total.toLocaleString("en-NG")} in total.` : ""}</p>
+          <h2 className="hidden lg:block text-2xl font-black">Waitlist</h2>
+          <p className="text-[15px] lg:text-sm text-slate-600 lg:mt-1">People outside Abuja who asked on roadaid.ng to hear when RoadAid reaches their city. {data ? `${data.total.toLocaleString("en-NG")} in total.` : ""}</p>
         </div>
-        <div className="flex gap-2 items-center">
+        <div className="hidden lg:flex gap-2 items-center">
           <label className="sr-only" htmlFor="waitlist-city">City</label>
           <select id="waitlist-city" value={city} onChange={(event) => setCity(event.target.value)} className="min-h-11 rounded-lg border border-[#DADDD8] px-3 text-sm font-bold">
             <option value="">All cities</option>
@@ -61,14 +63,31 @@ export function Waitlist({ api }: { api: Api }) {
           <button type="button" onClick={exportCsv} disabled={!data?.entries.length} className="min-h-11 inline-flex items-center gap-2 rounded-lg bg-[#191D23] px-4 text-sm font-black text-white disabled:opacity-40"><Download size={16} /> Export CSV</button>
         </div>
       </div>
-      {message ? <p role="alert" className="px-5 pt-4 text-sm font-bold text-red-700">{message}</p> : null}
-      <div className="p-5 flex flex-wrap gap-2 border-b border-[#DADDD8]">
+      {message ? <p role="alert" className="lg:px-5 pt-4 text-sm font-bold text-red-700">{message}</p> : null}
+      <div className="py-3.5 lg:p-5 flex flex-wrap gap-2 lg:border-b border-[#DADDD8]">
+        {data?.total ? <button type="button" aria-pressed={!city} onClick={() => setCity("")} className={`lg:hidden rounded-full min-h-11 px-3.5 text-[15px] font-bold border ${city ? "border-[#A9AFB7] bg-white" : "border-[#191D23] bg-[#191D23] text-white"}`}>All {data.total.toLocaleString("en-NG")}</button> : null}
         {(data?.counts ?? []).filter((row) => row.count > 0).map((row) => (
-          <button key={row.city} type="button" onClick={() => setCity(row.city === city ? "" : row.city)} className={`rounded-full px-3 py-1.5 text-sm font-bold ${row.city === city ? "bg-[#191D23] text-white" : "bg-[#FFF0D0] text-[#3d2a00]"}`}>{row.city} {row.count.toLocaleString("en-NG")}</button>
+          <button key={row.city} type="button" aria-pressed={row.city === city} onClick={() => setCity(row.city === city ? "" : row.city)} className={`rounded-full max-lg:min-h-11 px-3.5 lg:px-3 lg:py-1.5 text-[15px] lg:text-sm font-bold max-lg:border ${row.city === city ? "border-[#191D23] bg-[#191D23] text-white" : "border-[#A9AFB7] bg-white lg:bg-[#FFF0D0] lg:text-[#3d2a00]"}`}>{row.city} {row.count.toLocaleString("en-NG")}</button>
         ))}
         {data && !data.total ? <p className="text-sm text-slate-500">Nobody has joined the waitlist yet.</p> : null}
       </div>
-      <div className="overflow-x-auto">
+      {data?.entries.length ? (
+        <>
+          <ul className="lg:hidden bg-white border border-[#DADDD8] rounded-2xl divide-y divide-[#E3E5E1]">
+            {data.entries.map((entry) => (
+              <li key={entry.id} className="pl-4 pr-1 pt-0.5 pb-3 flex items-center gap-2">
+                <div className="flex-1 min-w-0">
+                  <a className="min-h-11 flex items-center gap-2 font-bold tabular-nums underline underline-offset-2" href={`https://wa.me/${entry.phone.replace("+", "")}`} target="_blank" rel="noreferrer" aria-label={`Message ${entry.phone} on WhatsApp`}><MessageCircle size={18} aria-hidden="true" />{entry.phone}</a>
+                  <p className="text-sm text-slate-600">{entry.city} · {lagos(entry.createdAt)}</p>
+                </div>
+                <button type="button" onClick={() => void remove(entry)} aria-label={`Delete ${entry.phone}`} className="min-h-12 px-3 font-bold text-red-800 underline underline-offset-2">Delete</button>
+              </li>
+            ))}
+          </ul>
+          <button type="button" onClick={exportCsv} className="lg:hidden mt-3.5 w-full min-h-12 inline-flex items-center justify-center gap-2 rounded-xl border border-[#A9AFB7] bg-white font-bold"><Download size={18} aria-hidden="true" /> Export CSV</button>
+        </>
+      ) : null}
+      <div className="hidden lg:block overflow-x-auto">
         <table className="w-full text-sm">
           <thead className="bg-[#EEF0EC] text-left text-slate-600"><tr><th className="p-4">Joined</th><th className="p-4">WhatsApp</th><th className="p-4">City</th><th className="p-4"><span className="sr-only">Actions</span></th></tr></thead>
           <tbody className="divide-y divide-[#E3E5E1]">
@@ -83,7 +102,7 @@ export function Waitlist({ api }: { api: Api }) {
           </tbody>
         </table>
       </div>
-      {data && data.entries.length >= 1000 ? <p className="p-4 text-xs text-slate-500">Showing the newest 1,000. Filter by city to see the rest.</p> : null}
+      {data && data.entries.length >= 1000 ? <p className="py-3 lg:p-4 text-xs text-slate-600">Showing the newest 1,000. Filter by city to see the rest.</p> : null}
     </section>
   );
 }

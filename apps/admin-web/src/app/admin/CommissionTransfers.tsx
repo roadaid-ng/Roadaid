@@ -44,6 +44,8 @@ export function CommissionTransfers({ api }: { api: Api }) {
     setAmount(naira(row.dueKobo).slice(1));
     setBankReference("");
     setMessage(undefined);
+    // On a phone the form takes the place of the list, so start at its top.
+    if (window.matchMedia("(max-width: 1023px)").matches) window.scrollTo({ top: 0, behavior: "instant" });
   }
 
   const amountKobo = toKobo(amount);
@@ -74,17 +76,29 @@ export function CommissionTransfers({ api }: { api: Api }) {
   const totalDue = overview?.owing.reduce((sum, row) => sum + BigInt(row.dueKobo), ZERO) ?? ZERO;
 
   return (
-    <div className="xl:col-span-2 grid xl:grid-cols-[minmax(0,1fr)_380px] gap-6">
-      <section className="bg-white border border-[#DADDD8] rounded-2xl overflow-hidden">
-        <div className="p-5 border-b border-[#DADDD8] flex items-start gap-3">
-          <Landmark size={19} className="text-[#191D23] mt-1 shrink-0" aria-hidden />
+    <div className="grid xl:grid-cols-[minmax(0,1fr)_380px] gap-4 lg:gap-6">
+      <section className={`${selected ? "max-lg:hidden" : "max-lg:order-2"} min-w-0 bg-white border border-[#DADDD8] rounded-2xl overflow-hidden`}>
+        <div className="px-4 py-3.5 lg:p-5 border-b border-[#DADDD8] flex items-start gap-3">
+          <Landmark size={19} className="hidden lg:block text-[#191D23] mt-1 shrink-0" aria-hidden />
           <div>
             <h3 className="font-black">Cash commission owed</h3>
-            <p className="text-sm text-slate-500 mt-1">Providers transfer to RoadAid’s account with their reference in the narration. Offers pause at {overview ? naira(overview.limitKobo) : "…"} owed. Total owed: <span className="font-bold text-[#191D23] tabular-nums">{naira(totalDue)}</span></p>
+            <p className="text-sm text-slate-500 mt-1">Providers transfer to RoadAid’s account with their reference in the narration. Offers pause at {overview ? naira(overview.limitKobo) : "…"} owed. <span className="hidden lg:inline">Total owed: </span><span className="hidden lg:inline font-bold text-[#191D23] tabular-nums">{naira(totalDue)}</span></p>
           </div>
         </div>
-        <div className="overflow-x-auto">
-          <table className="w-full text-sm">
+        <p className="lg:hidden px-4 py-3.5 bg-[#FFF4DF] flex items-baseline justify-between gap-3">Total owed <span className="text-2xl font-extrabold tabular-nums">{naira(totalDue)}</span></p>
+        <ul className="lg:hidden divide-y divide-[#E3E5E1]">
+          {overview?.owing.map((row) => (
+            <li key={row.providerId} className="px-4 py-3.5">
+              <div className="flex items-start justify-between gap-3"><p className="font-extrabold min-w-0">{row.businessName || row.fullName || "Unnamed provider"}</p><p className="text-lg leading-6 font-extrabold tabular-nums">{naira(row.dueKobo)}</p></div>
+              <p className="mt-1 text-sm text-slate-600 tabular-nums">{row.phone}</p>
+              <p className="text-sm text-slate-600"><span className="font-mono font-bold text-[#191D23]">{row.transferReference}</span> · {row.jobs} {row.jobs === 1 ? "job" : "jobs"} since {new Date(row.oldestAt).toLocaleDateString("en-NG", { timeZone: "Africa/Lagos", day: "numeric", month: "short" })}</p>
+              {row.blocked ? <p className="mt-2 inline-block rounded-full bg-red-100 text-red-800 text-xs font-bold px-2.5 py-1">Offers paused</p> : null}
+              <button type="button" onClick={() => choose(row)} aria-label={`Record transfer from ${row.businessName || row.fullName || row.phone}`} className={`mt-3 w-full h-12 rounded-xl border font-bold ${row.blocked ? "border-[#191D23] bg-[#191D23] text-white" : "border-[#A9AFB7] bg-white"}`}>Record transfer</button>
+            </li>
+          ))}
+        </ul>
+        <div className="lg:overflow-x-auto">
+          <table className="hidden lg:table w-full text-sm">
             <thead className="bg-[#EEF0EC] text-left text-slate-600"><tr><th className="p-4">Provider</th><th className="p-4">Reference</th><th className="p-4 text-right">Owed</th><th className="p-4 text-right">Jobs</th><th className="p-4">Since</th><th className="p-4"><span className="sr-only">Record</span></th></tr></thead>
             <tbody className="divide-y divide-[#E3E5E1]">
               {overview?.owing.map((row) => (
@@ -103,33 +117,33 @@ export function CommissionTransfers({ api }: { api: Api }) {
         </div>
       </section>
 
-      <div className="flex flex-col gap-6">
-        <section className="bg-white border border-[#DADDD8] rounded-2xl overflow-hidden">
-          <h3 className="p-5 border-b border-[#DADDD8] font-black">Record a transfer</h3>
+      <div className="max-lg:contents lg:flex flex-col gap-6">
+        <section className={`${selected || message ? "max-lg:order-1" : "max-lg:hidden"} bg-white border border-[#DADDD8] rounded-2xl overflow-hidden`}>
+          <h3 className="px-4 py-3.5 lg:p-5 border-b border-[#DADDD8] font-black">Record a transfer</h3>
           {selected ? (
-            <form onSubmit={(event) => void record(event)} className="p-5 flex flex-col gap-4">
+            <form onSubmit={(event) => void record(event)} className="p-4 lg:p-5 flex flex-col gap-4">
               <p className="text-sm">{selected.businessName || selected.fullName || selected.phone} · <span className="font-mono font-bold">{selected.transferReference}</span><br /><span className="text-slate-600">Owes {naira(selected.dueKobo)} across {selected.jobs} {selected.jobs === 1 ? "job" : "jobs"}</span></p>
               <label className="text-sm font-bold">Amount received (₦)
-                <input value={amount} onChange={(event) => setAmount(event.target.value)} inputMode="decimal" aria-invalid={Boolean(amountError)} className="mt-1 w-full h-11 px-3 rounded-lg border border-[#C9CDD2] font-normal tabular-nums focus:outline-none focus:ring-2 focus:ring-[#191D23]" />
+                <input value={amount} onChange={(event) => setAmount(event.target.value)} inputMode="decimal" aria-invalid={Boolean(amountError)} className="mt-1 w-full h-12 lg:h-11 max-lg:text-base px-3 rounded-lg border border-[#C9CDD2] font-normal tabular-nums focus:outline-none focus:ring-2 focus:ring-[#191D23]" />
                 {amountError ? <span role="alert" className="block text-xs font-semibold text-red-800 mt-1">{amountError}</span> : <span className="block text-xs font-normal text-slate-500 mt-1">Paid oldest jobs first. Part-payments are fine.</span>}
               </label>
               <label className="text-sm font-bold">Bank transaction reference
-                <input value={bankReference} onChange={(event) => setBankReference(event.target.value)} maxLength={100} placeholder="From the bank statement" className="mt-1 w-full h-11 px-3 rounded-lg border border-[#C9CDD2] font-normal focus:outline-none focus:ring-2 focus:ring-[#191D23]" />
+                <input value={bankReference} onChange={(event) => setBankReference(event.target.value)} maxLength={100} placeholder="From the bank statement" className="mt-1 w-full h-12 lg:h-11 max-lg:text-base px-3 rounded-lg border border-[#C9CDD2] font-normal focus:outline-none focus:ring-2 focus:ring-[#191D23]" />
               </label>
               <div className="flex gap-2">
-                <button disabled={saving || !amountKobo || Boolean(amountError) || !bankReference.trim()} className="flex-1 h-11 rounded-xl bg-[#191D23] text-white font-extrabold disabled:bg-[#C9CDD2] disabled:text-slate-600">{saving ? "Recording…" : "Record payment"}</button>
-                <button type="button" onClick={() => setSelected(undefined)} className="h-11 px-4 rounded-xl border border-[#C9CDD2] font-bold">Cancel</button>
+                <button disabled={saving || !amountKobo || Boolean(amountError) || !bankReference.trim()} className="flex-1 h-12 lg:h-11 rounded-xl bg-[#191D23] text-white font-extrabold disabled:bg-[#C9CDD2] disabled:text-slate-600">{saving ? "Recording…" : "Record payment"}</button>
+                <button type="button" onClick={() => setSelected(undefined)} className="h-12 lg:h-11 px-4 rounded-xl border border-[#C9CDD2] font-bold">Cancel</button>
               </div>
             </form>
-          ) : <p className="p-5 text-sm text-slate-600">Choose “Record transfer” next to a provider once the money is on RoadAid’s bank statement.</p>}
-          {message ? <p role={message.tone === "error" ? "alert" : "status"} className={`px-5 pb-5 text-sm font-semibold ${message.tone === "error" ? "text-red-800" : "text-green-800"}`}>{message.text}</p> : null}
+          ) : <p className="hidden lg:block p-5 text-sm text-slate-600">Choose “Record transfer” next to a provider once the money is on RoadAid’s bank statement.</p>}
+          {message ? <p role={message.tone === "error" ? "alert" : "status"} className={`px-4 lg:px-5 max-lg:pt-4 pb-4 lg:pb-5 text-sm font-semibold ${message.tone === "error" ? "text-red-800" : "text-green-800"}`}>{message.text}</p> : null}
         </section>
 
-        <section className="bg-white border border-[#DADDD8] rounded-2xl overflow-hidden">
-          <h3 className="p-5 border-b border-[#DADDD8] font-black">Recent transfers</h3>
-          <div className="divide-y divide-[#E3E5E1] max-h-[420px] overflow-y-auto">
+        <section className={`${selected ? "max-lg:hidden" : "max-lg:order-3"} bg-white border border-[#DADDD8] rounded-2xl overflow-hidden`}>
+          <h3 className="px-4 py-3.5 lg:p-5 border-b border-[#DADDD8] font-black">Recent transfers</h3>
+          <div className="divide-y divide-[#E3E5E1] lg:max-h-[420px] lg:overflow-y-auto">
             {overview?.payments.length ? overview.payments.map((payment) => (
-              <div key={payment.id} className="p-5 flex items-start justify-between gap-3">
+              <div key={payment.id} className="px-4 py-3.5 lg:p-5 flex items-start justify-between gap-3">
                 <div className="min-w-0"><p className="font-bold truncate">{payment.providerName}</p><p className="text-xs text-slate-500 mt-1 truncate">{payment.transferReference} · bank ref {payment.bankReference}</p><p className="text-xs text-slate-500 tabular-nums">{lagos(payment.createdAt)}</p></div>
                 <p className="font-black tabular-nums shrink-0">{naira(payment.amountKobo)}</p>
               </div>

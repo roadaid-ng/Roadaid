@@ -8,6 +8,10 @@
 
 Never share admin accounts. Every mutation is audited against the signed-in administrator.
 
+## Using a phone
+
+Open the same address, `/admin`. Tap **Menu** at the top right to reach every section; its number is how many items need attention. Tapping a request or provider opens its own page: use the arrow at the top left to return to the list, because the phone's own Back button leaves the portal.
+
 ## Provider approval
 
 1. Open the provider review queue.
