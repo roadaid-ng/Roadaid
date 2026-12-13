@@ -509,7 +509,7 @@ export default function AdminHomePage() {
             <span className="hidden sm:inline text-sm text-slate-300">{adminRole === "SUPER_ADMIN" ? "Super admin" : adminRole === "FINANCE" ? "Finance" : "Operations"}</span>
             <button onClick={() => endSession()} className="h-10 w-10 grid place-items-center rounded-lg hover:bg-white/10 focus:outline-none focus:ring-2 focus:ring-[#F4AE3E]" aria-label="Sign out" title="Sign out"><LogOut size={18} /></button>
           </div>
-          <nav className="basis-full lg:basis-auto lg:flex-1 -mx-4 px-4 sm:mx-0 sm:px-0 flex gap-1 overflow-x-auto" aria-label="Sections">
+          <nav className="basis-full lg:basis-auto lg:flex-1 flex flex-wrap gap-1" aria-label="Sections">
             {navigation.filter((item) => !item.roles || item.roles.includes(adminRole)).map((item) => <button key={item.id} onClick={() => setActiveView(item.id)} aria-current={activeView === item.id ? "page" : undefined} className={`min-h-10 px-3 rounded-lg flex items-center gap-2 text-sm font-semibold whitespace-nowrap focus:outline-none focus:ring-2 focus:ring-[#F4AE3E] ${activeView === item.id ? "bg-white/15 text-white" : "text-slate-300 hover:text-white hover:bg-white/10"}`}>{item.label}{item.badge ? <span className="min-w-5 h-5 px-1.5 rounded-full grid place-items-center text-xs font-extrabold bg-[#F4AE3E] text-[#191D23]">{item.badge}</span> : null}</button>)}
           </nav>
         </div>

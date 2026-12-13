@@ -1,5 +1,9 @@
 # ROADAID — BUILD PROGRESS TRACKER
 
+## Admin tabs visible on small screens — 13 Dec 2026
+- On phones and tablets the admin tab bar scrolled sideways with nothing to show it: at 390 px it ended exactly after "Customers", hiding Waitlist and seven other tabs. The tabs now wrap, so every section is visible at any width.
+- Verification: run locally against a mock API as super admin; no tab cut off at 390, 768, 1024 and 1366 px, and the Waitlist tab opens and lists an entry. Admin-web typecheck and lint PASS. Not deployed yet; the live waitlist data was not checked.
+
 ## Live two-phone test and fixes — 12 Dec 2026
 Local debug build on an Infinix X665B (Android 11, customer) and a Samsung A31 (Android 12, provider), against the hosted test API. Steps from `BUILD_TEST_APPS.md` Part F.
 - **Passed:** consent, OTP, PIN rules, sign-out and PIN sign-in, Forgot PIN (code, new PIN, old PIN refused), home prices, Learn more, litre stepper and totals, pickup search, Help number and WhatsApp, news switch, Delete account, provider application and approval, going online (foreground notification), offer, decline, offer expiry, search again, a full cash fuel job (accept → driving → wrong and right pickup PIN → arrived → service → cash → complete → receipt → rating), customer cancel during the trip (provider told, ₦0 fee per DECISIONS 2), offer and status push notifications with the app in the background, no internet ("RoadAid can't be reached") and recovery, large font.
