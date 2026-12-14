@@ -1,5 +1,12 @@
 # ROADAID — BUILD PROGRESS TRACKER
 
+## Names for customers and providers — 14 Dec 2026
+Client report: the admin listed every customer as "Unnamed customer". The app never asked for a name, although SPEC §10 and §12 require it. The client approved the screens first, then asked that the new version enforce it without breaking older ones (DECISIONS item 22).
+- **App:** `NameStep` ("What's your name?", no skip, only Sign out) after the PIN for new customers, and on the next open for existing accounts without a name (`useAccountName.ts`, which keeps a known name on the phone). Provider sign-up step 1 asks "Full name (as on your ID)" instead of "Business name (optional)"; the provider account page shows the name, or the saved business name. A provider with an offer or job is asked afterwards.
+- **API:** unchanged. Names stay optional; the app uses the existing `GET/PATCH /me`.
+- **Admin:** customers without a name read "No name yet", and "Delete account" on computers is red-outlined like on phones.
+- Verification: against a local API, a scripted copy of the old app's calls completed sign-up, provider registration with a business name, request, offer and acceptance with no names. Two API tests guard this. Lint, typecheck and tests pass (291 API, 11 shared). **Not tested yet: the new screens on a device.** The emulator could not run the phone build and was cancelled; test on the two phones before releasing.
+
 ## Homepage phone menu and admin status colours — 14 Dec 2026
 - **Homepage menu:** below 768 px the three-line icon was only a link to Services. It is now a "Menu" button (`_home/PhoneMenu.tsx`) that opens Services, How it works, For providers, Support and Get RoadAid; it closes on a choice, Close, Escape or a tap outside.
 - **Admin status labels:** completed, cancelled and every other request status shared amber. Now completed is green, cancelled grey (as in the customer app), no provider accepted red, accepted to in progress blue, and waiting amber.

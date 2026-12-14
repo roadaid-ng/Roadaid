@@ -33,8 +33,8 @@ export type Profile = {
   bankAccounts?: BankAccount[];
 };
 export type BankAccount = { bankName: string; accountNumber: string; accountName: string; updatedAt?: string };
-export type ProfileForm = { businessName: string; address: string; vehicleMake: string; vehicleModel: string; vehiclePlate: string };
-export type AuthSession = Session & { isNewUser: boolean; deviceKey?: string; user: { role: Role; hasPin?: boolean } };
+export type ProfileForm = { fullName: string; address: string; vehicleMake: string; vehicleModel: string; vehiclePlate: string };
+export type AuthSession = Session & { isNewUser: boolean; deviceKey?: string; user: { role: Role; hasPin?: boolean; fullName?: string | null } };
 export type AccountIntent = "CUSTOMER" | "PROVIDER";
 export type AppMode = "CUSTOMER" | "PROVIDER";
 export type TrackingState = "OFF" | "IDLE" | "ACTIVE";

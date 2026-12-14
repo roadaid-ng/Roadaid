@@ -3,6 +3,7 @@ import { pinSchema } from "@roadaid/shared";
 import { StyleSheet, Text } from "react-native";
 import { Button, Field, Link } from "../ui";
 import { Choice } from "./Choice";
+import { nameProblem } from "../useAccountName";
 import { normalizeNigerianPhone } from "./helpers";
 import { Screen } from "./PageShell";
 import type { AccountIntent } from "./types";
@@ -158,6 +159,35 @@ export function PinCreateStep({ resetting, busy, onSave }: {
       {problem ? <Text style={s.problem} accessibilityLiveRegion="polite">{problem}</Text> : null}
       <Button label="Save PIN" onPress={() => onSave(pin)} busy={busy} disabled={!checked.success || confirm !== pin} />
       <Text style={s.legal}>Avoid easy PINs like 123456 or your birthday. Never share your PIN, not even with RoadAid staff.</Text>
+    </Screen>
+  );
+}
+
+/** Required before anything else: new customers after their PIN, and accounts made before the app asked for a name. */
+export function NameStep({ provider, busy, onSave, onSignOut }: { provider: boolean; busy: boolean; onSave: (name: string) => void; onSignOut: () => void }) {
+  const [name, setName] = useState("");
+  const problem = nameProblem(name);
+  return (
+    <Screen
+      title="What’s your name?"
+      intro={provider ? "Customers will see it, so they know who is coming to help." : "Your provider will see it, so they know who they are coming to help."}
+    >
+      <Field
+        label="Full name"
+        value={name}
+        onChangeText={setName}
+        placeholder="First and last name"
+        autoCapitalize="words"
+        autoComplete="name"
+        textContentType="name"
+        maxLength={100}
+        autoFocus
+        returnKeyType="done"
+        onSubmitEditing={() => { if (!problem && !busy) onSave(name); }}
+      />
+      {name.trim().length > 1 && problem ? <Text style={s.problem} accessibilityLiveRegion="polite">{problem}</Text> : null}
+      <Button label="Continue" onPress={() => onSave(name)} busy={busy} disabled={Boolean(problem)} />
+      <Link label="Sign out" onPress={onSignOut} />
     </Screen>
   );
 }

@@ -14,7 +14,7 @@ import { DialogHost, showDialog } from "./Dialog";
 import { LaunchIntro } from "./LaunchIntro";
 import { AccountPage } from "./provider/AccountPage";
 import { confirmSignOut } from "./customer/helpers";
-import { OtpStep, PhoneStep, PinCreateStep, PinStep } from "./provider/AuthSteps";
+import { NameStep, OtpStep, PhoneStep, PinCreateStep, PinStep } from "./provider/AuthSteps";
 import { DocumentsStep, ProfileStep, ReviewStep, ServicesStep } from "./provider/OnboardingSteps";
 import { PageShell, VerificationProgress } from "./provider/PageShell";
 import { ProviderCommandCenter } from "./provider/ProviderCommandCenter";
@@ -24,6 +24,7 @@ import { useProviderAccount } from "./provider/useProviderAccount";
 import { useProviderJobs } from "./provider/useProviderJobs";
 import { useProviderLocation } from "./provider/useProviderLocation";
 import { Link, Notice, UiToneContext } from "./ui";
+import { useAccountName } from "./useAccountName";
 
 export { ApiError } from "./api/client";
 
@@ -38,7 +39,7 @@ Notifications.setNotificationHandler({
 });
 const EAS_PROJECT_ID = Constants.expoConfig?.extra?.eas?.projectId ?? Constants.easConfig?.projectId;
 const MAX_DOCUMENT_BYTES = 8 * 1024 * 1024;
-const EMPTY_FORM = { businessName: "", address: "", vehicleMake: "", vehicleModel: "", vehiclePlate: "" };
+const EMPTY_FORM = { fullName: "", address: "", vehicleMake: "", vehicleModel: "", vehiclePlate: "" };
 
 export default function App() {
   const [sessionReady, setSessionReady] = useState(false);
@@ -81,6 +82,7 @@ function RoadAidApp({ onSessionRestored }: { onSessionRestored: () => void }) {
   // One sign-in request at a time: auto-submit on the sixth digit can fire twice when digits arrive
   // quickly (SMS autofill, paste), and a second OTP submit would fail with "code already used".
   const signingIn = useRef(false);
+  const accountName = useAccountName(token);
   const approved = profile?.onboardingStatus === OnboardingStatus.APPROVED;
   const jobs = useProviderJobs({ token, approved, act, setError, onCashCollected: () => account.refreshWallet() });
   const account = useProviderAccount({ token, approved, isProvider: role === Role.PROVIDER, showAccount: showProviderAccount, jobStatus: jobs.job?.status, act });
@@ -90,6 +92,10 @@ function RoadAidApp({ onSessionRestored }: { onSessionRestored: () => void }) {
   useEffect(() => {
     if (offerWaiting && mode === "PROVIDER") setShowProviderAccount(false);
   }, [offerWaiting, mode]);
+
+  useEffect(() => {
+    if (accountName.name) setForm((current) => (current.fullName ? current : { ...current, fullName: accountName.name ?? "" }));
+  }, [accountName.name]);
 
   useEffect(() => {
     Promise.all([
@@ -180,13 +186,13 @@ function RoadAidApp({ onSessionRestored }: { onSessionRestored: () => void }) {
       const data = await request<Profile>("/provider/profile", {}, accessToken);
       setProfile(data);
       setServices(data.services.map((item) => item.serviceType));
-      setForm({
-        businessName: data.businessName ?? "",
+      setForm((current) => ({
+        fullName: current.fullName,
         address: data.address ?? "",
         vehicleMake: data.vehicleMake ?? "",
         vehicleModel: data.vehicleModel ?? "",
         vehiclePlate: data.vehiclePlate ?? "",
-      });
+      }));
       setStep(
         [
           OnboardingStatus.SUBMITTED,
@@ -292,6 +298,7 @@ function RoadAidApp({ onSessionRestored }: { onSessionRestored: () => void }) {
   /** Saves the session and opens the right place: provider pages, customer home, or new provider sign-up. */
   async function finishSignIn(auth: AuthSession, intent: AccountIntent) {
     await saveSession(auth);
+    accountName.adopt(auth.user.fullName);
     setToken(auth.accessToken);
     setRole(auth.user.role);
     if (auth.user.role === Role.PROVIDER) {
@@ -317,9 +324,12 @@ function RoadAidApp({ onSessionRestored }: { onSessionRestored: () => void }) {
   async function saveProfile() {
     if (!token) return;
     await act(async () => {
+      // The name belongs to the person's account. A business name saved by an earlier version is left as it is.
+      const { fullName, ...vehicle } = form;
+      await accountName.save(fullName, token);
       await request(
         "/provider/profile",
-        { method: "PUT", body: JSON.stringify(form) },
+        { method: "PUT", body: JSON.stringify(vehicle) },
         token,
       );
       if (newProviderEnrollment) {
@@ -410,6 +420,7 @@ function RoadAidApp({ onSessionRestored }: { onSessionRestored: () => void }) {
     setResettingPin(false);
     setCode("");
     setForm(EMPTY_FORM);
+    accountName.reset();
     setServices([]);
     jobs.reset();
     account.reset();
@@ -449,8 +460,24 @@ function RoadAidApp({ onSessionRestored }: { onSessionRestored: () => void }) {
     );
   }
 
-  if (sessionLoading) {
+  // Everyone needs a name in this version. Provider sign-up asks for it in its own form, and an offer or a job in
+  // progress comes first: the question waits until it is over.
+  const onAJob = approved && (!jobs.loaded || Boolean(jobs.job) || jobs.offers.length > 0);
+  const needsName = Boolean(token) && accountName.name === null && !onAJob && (mode === "CUSTOMER" || (step === "status" && Boolean(profile)));
+
+  if (sessionLoading || accountName.checking) {
     return <View style={{ flex: 1, backgroundColor: "#191D23", justifyContent: "center", alignItems: "center" }}><StatusBar barStyle="light-content" /><ActivityIndicator color="#F8B13D" accessibilityLabel="Restoring your session" /></View>;
+  }
+
+  if (token && needsName) {
+    return (
+      <UiToneContext.Provider value="provider">
+        <PageShell>
+          {error ? <Notice title="We could not continue" body={error} warning /> : null}
+          <NameStep provider={role === Role.PROVIDER} busy={busy} onSave={(name) => void act(() => accountName.save(name, token))} onSignOut={() => void signOut()} />
+        </PageShell>
+      </UiToneContext.Provider>
+    );
   }
 
   if (token && mode === "CUSTOMER") {
@@ -495,6 +522,7 @@ function RoadAidApp({ onSessionRestored }: { onSessionRestored: () => void }) {
       <UiToneContext.Provider value="provider">
         <AccountPage
           profile={profile}
+          fullName={accountName.name}
           wallet={wallet}
           payouts={account.payouts}
           jobs={account.providerJobs}

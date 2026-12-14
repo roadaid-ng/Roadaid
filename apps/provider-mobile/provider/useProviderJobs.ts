@@ -19,6 +19,7 @@ export function useProviderJobs({ token, approved, act, setError, onCashCollecte
 }) {
   const [offers, setOffers] = useState<Offer[]>([]);
   const [job, setJob] = useState<Job | null>(null);
+  const [loaded, setLoaded] = useState(false);
   const [jobNotice, setJobNotice] = useState("");
   const [pickupPin, setPickupPin] = useState("");
   const lastJobRef = useRef<Job | null>(null);
@@ -39,6 +40,7 @@ export function useProviderJobs({ token, approved, act, setError, onCashCollecte
         .then(([nextOffers, nextJob]) => {
           setOffers(normalizeOffers(nextOffers));
           setJob(normalizeJob(nextJob));
+          setLoaded(true);
         })
         .catch(() => undefined);
     void refresh();
@@ -142,6 +144,7 @@ export function useProviderJobs({ token, approved, act, setError, onCashCollecte
   }
   /** Forget everything tied to the signed-out account. */
   function reset() {
+    setLoaded(false);
     setOffers([]);
     setJob(null);
     lastJobRef.current = null;
@@ -149,5 +152,5 @@ export function useProviderJobs({ token, approved, act, setError, onCashCollecte
     setPickupPin("");
   }
 
-  return { offers, job, jobNotice, setJobNotice, pickupPin, setPickupPin, respondToOffer, progressJob, collectCash, cancelJob, reset };
+  return { loaded, offers, job, jobNotice, setJobNotice, pickupPin, setPickupPin, respondToOffer, progressJob, collectCash, cancelJob, reset };
 }

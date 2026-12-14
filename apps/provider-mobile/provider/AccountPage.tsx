@@ -31,6 +31,7 @@ async function openOrExplain(url: string, fallback: string) {
  */
 export function AccountPage(props: {
   profile: Profile;
+  fullName?: string | null;
   wallet?: Wallet;
   payouts: Payout[];
   jobs: ProviderJobHistory[];
@@ -70,7 +71,7 @@ export function AccountPage(props: {
             </Pressable>
             <Image source={require("../assets/roadaid-mark.png")} style={s.logo} resizeMode="contain" accessibilityIgnoresInvertColors />
             <View style={s.headerCopy}>
-              <Text style={s.name} numberOfLines={1}>{profile.businessName || "Your account"}</Text>
+              <Text style={s.name} numberOfLines={1}>{props.fullName || profile.businessName || "Your account"}</Text>
               <Text style={s.sub} numberOfLines={1}>{service ? SERVICE_NAMES[service.serviceType] ?? service.serviceType : "Provider"} · <Text style={s.approved}>Approved</Text></Text>
             </View>
             <View style={[s.chip, online && s.chipOnline]}><Text style={[s.chipText, online && s.chipTextOnline]}>{online ? "Online" : "Offline"}</Text></View>

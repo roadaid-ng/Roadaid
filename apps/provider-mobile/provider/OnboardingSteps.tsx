@@ -4,22 +4,23 @@ import { FileCheck2, UploadCloud } from "lucide-react-native";
 import { ServiceType } from "@roadaid/shared";
 import { Button, Field, Link, mutedText, Notice, Summary } from "../ui";
 import { colors } from "../ui/theme";
+import { nameProblem } from "../useAccountName";
 import { Choice } from "./Choice";
 import { SERVICE_NAMES } from "./helpers";
 import { pageStyles as p, Screen } from "./PageShell";
 import type { Profile, ProfileForm, Step } from "./types";
 
-/** Step 1: response vehicle and operating address. */
+/** Step 1: the provider's own name, operating address and response vehicle. */
 export function ProfileStep({ profile, form, onForm, busy, onSave }: { profile?: Profile; form: ProfileForm; onForm: (value: ProfileForm) => void; busy: boolean; onSave: () => void }) {
   return (
     <Screen
-      title="Tell us about your response vehicle"
+      title="Tell us about you and your vehicle"
       intro="Operations uses these details to verify your application and match suitable jobs."
     >
       {profile?.rejectionReason ? (
         <Notice title="Changes requested" body={profile.rejectionReason} warning />
       ) : null}
-      <Field label="Business name (optional)" value={form.businessName} onChangeText={(businessName) => onForm({ ...form, businessName })} />
+      <Field label="Full name (as on your ID)" value={form.fullName} onChangeText={(fullName) => onForm({ ...form, fullName })} placeholder="First and last name" autoCapitalize="words" autoComplete="name" textContentType="name" maxLength={100} />
       <Field label="Operating address" value={form.address} onChangeText={(address) => onForm({ ...form, address })} />
       <View style={p.row}>
         <View style={p.flex}>
@@ -39,7 +40,7 @@ export function ProfileStep({ profile, form, onForm, busy, onSave }: { profile?:
         label="Save and choose services"
         onPress={onSave}
         busy={busy}
-        disabled={!form.address || !form.vehicleMake || !form.vehiclePlate}
+        disabled={Boolean(nameProblem(form.fullName)) || !form.address || !form.vehicleMake || !form.vehiclePlate}
       />
     </Screen>
   );

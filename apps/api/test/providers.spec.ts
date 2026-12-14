@@ -199,6 +199,21 @@ describe('ProvidersService & Availability Invariants (Phase 1)', () => {
       expect(prisma.user.update).toHaveBeenCalledWith({ where: { id: 'new-user' }, data: { role: Role.PROVIDER } });
     });
 
+    it('accepts sign-up from older app versions, which send a business name and no person name', async () => {
+      prisma.user.findUnique.mockResolvedValue({ id: 'new-user', role: Role.CUSTOMER, lastLoginAt: null, fullName: null });
+      prisma.providerProfile.upsert.mockResolvedValue({ userId: 'new-user' });
+      await expect(service.updateProfile('new-user', profile)).resolves.toEqual({ userId: 'new-user' });
+      expect(prisma.providerProfile.upsert.mock.calls[0][0].create.businessName).toBe('Road Rescue');
+    });
+
+    it('keeps a saved business name when the newer app saves vehicle details without one', async () => {
+      prisma.user.findUnique.mockResolvedValue({ id: 'prov-1', role: Role.PROVIDER });
+      prisma.providerProfile.upsert.mockResolvedValue({ userId: 'prov-1' });
+      await service.updateProfile('prov-1', { address: 'Abuja', vehicleMake: 'Toyota', vehicleModel: 'Hilux', vehiclePlate: 'ABC-123' });
+      // undefined leaves the column alone in Prisma; null would erase it.
+      expect(prisma.providerProfile.upsert.mock.calls[0][0].update.businessName).toBeUndefined();
+    });
+
     it('blocks an established customer account from converting itself into a provider', async () => {
       prisma.user.findUnique.mockResolvedValue({ id: 'customer-1', role: Role.CUSTOMER, lastLoginAt: new Date() });
       await expect(service.updateProfile('customer-1', profile)).rejects.toThrow(ForbiddenException);
