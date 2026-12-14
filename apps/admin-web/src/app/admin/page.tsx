@@ -866,13 +866,19 @@ function Field({
     </label>
   );
 }
+/** Green: finished well. Red: needs action or went wrong. Blue: a responder is on it. Grey: closed. Amber: waiting. */
+function statusTone(value: string) {
+  if (["COMPLETED", "APPROVED", "PAID", "ACTIVE", "ONLINE", "RESOLVED"].includes(value)) return "bg-emerald-100 text-emerald-800";
+  if (["ESCALATED", "REJECTED", "SUSPENDED", "FAILED", "REFUNDED"].includes(value)) return "bg-red-100 text-red-800";
+  if (["ASSIGNED", "EN_ROUTE", "ARRIVED", "IN_PROGRESS"].includes(value)) return "bg-blue-100 text-blue-800";
+  if (["CANCELLED", "DELETED", "CLOSED", "READ"].includes(value)) return "bg-slate-200 text-slate-700";
+  return "bg-amber-100 text-amber-900";
+}
 /** Coloured status pill with readable wording; `text` overrides it where a code means something else (payouts). */
 function Status({ value, text }: { value: string; text?: string }) {
-  const good = ["APPROVED", "PAID", "ACTIVE", "ONLINE"].includes(value);
-  const bad = ["REJECTED", "SUSPENDED", "FAILED", "REFUNDED"].includes(value);
   return (
     <span
-      className={`text-xs lg:text-[10px] font-black lg:tracking-wide px-2.5 lg:px-2 py-1 rounded-full whitespace-nowrap shrink-0 ${good ? "bg-emerald-100 text-emerald-800" : bad ? "bg-red-100 text-red-800" : "bg-amber-100 text-amber-900"}`}
+      className={`text-xs lg:text-[10px] font-black lg:tracking-wide px-2.5 lg:px-2 py-1 rounded-full whitespace-nowrap shrink-0 ${statusTone(value)}`}
     >
       {text ?? label(value)}
     </span>

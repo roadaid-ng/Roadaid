@@ -1,5 +1,10 @@
 # ROADAID — BUILD PROGRESS TRACKER
 
+## Homepage phone menu and admin status colours — 14 Dec 2026
+- **Homepage menu:** below 768 px the three-line icon was only a link to Services. It is now a "Menu" button (`_home/PhoneMenu.tsx`) that opens Services, How it works, For providers, Support and Get RoadAid; it closes on a choice, Close, Escape or a tap outside.
+- **Admin status labels:** completed, cancelled and every other request status shared amber. Now completed is green, cancelled grey (as in the customer app), no provider accepted red, accepted to in progress blue, and waiting amber.
+- Verification: both checked at 375 px against a local mock API; not checked on the live website.
+
 ## Admin sign-in after leaving the tab open — 14 Dec 2026
 Client report: returning to an admin tab after about an hour showed the login page, then the same page again with "Your session expired"; a refresh fixed it.
 - **Cause:** browsers pause timers in a background tab, so the 15-minute token ran out before the renewal timer fired. On return the data reload ran with the old token and ended the session while the late renewal was succeeding.

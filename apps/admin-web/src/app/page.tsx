@@ -1,8 +1,9 @@
 import Image from "next/image";
 import Link from "next/link";
-import { ArrowRight, Check, ChevronDown, MapPin, Menu, MessageCircle, Phone, ShieldCheck } from "lucide-react";
+import { ArrowRight, Check, ChevronDown, MapPin, MessageCircle, Phone, ShieldCheck } from "lucide-react";
 import { SUPPORT_PHONE_DISPLAY, SUPPORT_PHONE_E164, SUPPORT_WHATSAPP_URL } from "@roadaid/shared";
 import { AppShowcase } from "./_home/AppShowcase";
+import { PhoneMenu } from "./_home/PhoneMenu";
 import { ServiceCards } from "./_home/ServiceCards";
 import { WaitlistForm } from "./_home/WaitlistForm";
 
@@ -15,7 +16,7 @@ const steps = [
 export default function PublicHomePage() {
   return (
     <main className="overflow-hidden bg-[#f5f6f4] text-[#202225]">
-      <header className="bg-[#f5f6f4]">
+      <header className="relative bg-[#f5f6f4]">
         <nav className="mx-auto flex h-[72px] max-w-[1240px] items-center justify-between px-5 sm:px-8" aria-label="Primary navigation">
           <Link href="/" className="flex items-center gap-2.5 rounded-lg focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#e99b21]" aria-label="RoadAid home">
             <Image src="/roadaid-mark.svg" alt="" width={38} height={38} priority />
@@ -29,7 +30,7 @@ export default function PublicHomePage() {
             <span className="inline-flex items-center gap-2 text-[#555b60]"><MapPin size={16} /> Abuja</span>
             <a href="#get-app" className="rounded-lg bg-[#202225] px-5 py-3 text-white transition-transform hover:-translate-y-0.5">Get RoadAid</a>
           </div>
-          <a href="#services" className="grid h-11 w-11 place-items-center rounded-full hover:bg-black/5 md:hidden" aria-label="Open page navigation"><Menu size={23} /></a>
+          <PhoneMenu />
         </nav>
       </header>
 
