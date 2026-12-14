@@ -23,7 +23,9 @@ const API = apiBaseUrl(process.env.NEXT_PUBLIC_API_URL);
 const ADMIN_TOKEN_KEY = "roadaid-admin-token";
 const ADMIN_REFRESH_KEY = "roadaid-admin-refresh";
 const SESSION_EXPIRED_EVENT = "roadaid:admin-session-expired";
+const SESSION_RENEWED_EVENT = "roadaid:admin-session-renewed";
 const SESSION_EXPIRED_MESSAGE = "Your session expired. Sign in again to continue.";
+const UNREACHABLE_MESSAGE = "RoadAid can't be reached. Check your connection; the page will update when it is back.";
 type Provider = ReviewProvider;
 type DispatchSetting = { id: string; serviceType: string; offerTimeoutSeconds: number; searchRadiusKm: number; maxOffers: number; candidateShortlistSize: number; staleLocationSeconds: number; maxSearchDurationSeconds: number };
 type RequestEvent = {
@@ -85,17 +87,66 @@ function expireAdminSession() {
   window.dispatchEvent(new CustomEvent(SESSION_EXPIRED_EVENT));
 }
 
-/** Swaps the saved refresh token for a new session, so admins are not signed out every 15 minutes. */
-async function renewSession(): Promise<string | undefined> {
+const isFresh = (token: string | null, marginMs = 30_000) => Boolean(token && (sessionFromToken(token)?.expiresAt ?? 0) > Date.now() + marginMs);
+
+let renewal: Promise<string> | undefined;
+
+/**
+ * Swaps the saved refresh token for a new session, so admins are not signed out every 15 minutes.
+ * Callers that arrive together share one renewal. The session ends only when the server refuses it, not when it cannot be reached.
+ */
+function renewSession(): Promise<string> {
+  renewal ??= requestRenewal().finally(() => { renewal = undefined; });
+  return renewal;
+}
+
+async function requestRenewal(): Promise<string> {
   const refreshToken = localStorage.getItem(ADMIN_REFRESH_KEY);
-  if (!refreshToken) return undefined;
+  if (!refreshToken) {
+    expireAdminSession();
+    throw new Error(SESSION_EXPIRED_MESSAGE);
+  }
   const response = await fetch(`${API}/auth/refresh`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ refreshToken }) }).catch(() => undefined);
-  if (!response?.ok) return undefined;
-  const body = (await response.json()) as { accessToken?: string; refreshToken?: string };
-  if (!body.accessToken || !body.refreshToken) return undefined;
+  const body = (await response?.json().catch(() => undefined)) as { accessToken?: string; refreshToken?: string } | undefined;
+  // Signed out (here or in another tab) or renewed by another tab while this request was on its way.
+  const current = localStorage.getItem(ADMIN_REFRESH_KEY);
+  if (current !== refreshToken) {
+    const saved = localStorage.getItem(ADMIN_TOKEN_KEY);
+    if (current && saved && isFresh(saved)) return announceRenewal(saved);
+    if (!current) throw new Error(SESSION_EXPIRED_MESSAGE);
+  }
+  if (response && [400, 401, 403].includes(response.status)) {
+    expireAdminSession();
+    throw new Error(SESSION_EXPIRED_MESSAGE);
+  }
+  if (!response?.ok || !body?.accessToken || !body.refreshToken) throw new Error(UNREACHABLE_MESSAGE);
   localStorage.setItem(ADMIN_TOKEN_KEY, body.accessToken);
   localStorage.setItem(ADMIN_REFRESH_KEY, body.refreshToken);
-  return body.accessToken;
+  return announceRenewal(body.accessToken);
+}
+
+function announceRenewal(token: string) {
+  window.dispatchEvent(new CustomEvent(SESSION_RENEWED_EVENT, { detail: token }));
+  return token;
+}
+
+/**
+ * Sends a signed-in request. Browsers pause timers in a background tab, so the page's token may have run out by the time
+ * the admin comes back: it is renewed before sending, and once more if the server still refuses it.
+ */
+async function authorizedFetch(path: string, token: string, options: RequestInit = {}): Promise<Response> {
+  const saved = localStorage.getItem(ADMIN_TOKEN_KEY);
+  const usable = isFresh(token) ? token : saved && isFresh(saved) ? saved : await renewSession();
+  const send = (accessToken: string) =>
+    fetch(`${API}${path}`, { ...options, headers: { "Content-Type": "application/json", Authorization: `Bearer ${accessToken}`, ...options.headers } })
+      .catch(() => { throw new Error(UNREACHABLE_MESSAGE); });
+  let response = await send(usable);
+  if (response.status === 401) response = await send(await renewSession());
+  if (response.status === 401) {
+    expireAdminSession();
+    throw new Error(SESSION_EXPIRED_MESSAGE);
+  }
+  return response;
 }
 
 async function call<T>(
@@ -103,19 +154,10 @@ async function call<T>(
   token: string,
   options: RequestInit = {},
 ): Promise<T> {
-  const response = await fetch(`${API}${path}`, {
-    ...options,
-    headers: {
-      "Content-Type": "application/json",
-      Authorization: `Bearer ${token}`,
-      ...options.headers,
-    },
-  });
+  const response = token
+    ? await authorizedFetch(path, token, options)
+    : await fetch(`${API}${path}`, { ...options, headers: { "Content-Type": "application/json", ...options.headers } });
   const body = await response.json().catch(() => ({}));
-  if (response.status === 401 && token) {
-    expireAdminSession();
-    throw new Error(SESSION_EXPIRED_MESSAGE);
-  }
   if (!response.ok)
     throw new Error(body.message ?? "The operation could not be completed.");
   return body as T;
@@ -183,24 +225,22 @@ export default function AdminHomePage() {
 
   useEffect(() => {
     const handleSessionExpiry = () => endSession(true);
+    const handleSessionRenewal = (event: Event) => setToken((event as CustomEvent<string>).detail);
     window.addEventListener(SESSION_EXPIRED_EVENT, handleSessionExpiry);
-    return () => window.removeEventListener(SESSION_EXPIRED_EVENT, handleSessionExpiry);
+    window.addEventListener(SESSION_RENEWED_EVENT, handleSessionRenewal);
+    return () => {
+      window.removeEventListener(SESSION_EXPIRED_EVENT, handleSessionExpiry);
+      window.removeEventListener(SESSION_RENEWED_EVENT, handleSessionRenewal);
+    };
   }, [endSession]);
 
   useEffect(() => {
     const saved = localStorage.getItem(ADMIN_TOKEN_KEY);
     if (!saved) return;
-    const session = sessionFromToken(saved);
-    const start = (accessToken: string) => {
-      setToken(accessToken);
-      setAdminRole(sessionFromToken(accessToken)?.role ?? "OPERATIONS");
-      void load(accessToken).catch((caught) => setError(caught instanceof Error ? caught.message : "Unable to load dashboard data."));
-    };
-    if (!session || session.expiresAt <= Date.now() + 30_000) {
-      void renewSession().then((renewed) => (renewed ? start(renewed) : endSession(true)));
-      return;
-    }
-    start(saved);
+    setToken(saved);
+    setAdminRole(sessionFromToken(saved)?.role ?? "OPERATIONS");
+    // An expired token is renewed by the first request.
+    void load(saved).catch((caught) => setError(caught instanceof Error ? caught.message : "Unable to load dashboard data."));
     // Session bootstrap intentionally runs once; load reads the saved token passed above.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [endSession]);
@@ -211,9 +251,9 @@ export default function AdminHomePage() {
       endSession(true);
       return;
     }
-    // Renew the session a minute before it runs out; sign out only if that fails.
+    // Renew the session a minute before it runs out. If the server cannot be reached, the next request tries again.
     const renewTimer = window.setTimeout(
-      () => void renewSession().then((renewed) => (renewed ? setToken(renewed) : endSession(true))),
+      () => void renewSession().catch(() => undefined),
       Math.min(Math.max(session.expiresAt - Date.now() - 60_000, 0), 2_147_483_647),
     );
     const socket = io(API.replace(/\/v1$/, ""), { auth: { token }, transports: ["websocket", "polling"] });
@@ -279,7 +319,7 @@ export default function AdminHomePage() {
     setLoadingData(true);
     try {
       const session = sessionFromToken(accessToken);
-      if (!session || session.expiresAt <= Date.now()) {
+      if (!session) {
         expireAdminSession();
         throw new Error(SESSION_EXPIRED_MESSAGE);
       }
@@ -299,6 +339,7 @@ export default function AdminHomePage() {
       }
       if (role === "SUPER_ADMIN") setAdminUsers(await call<AdminUser[]>("/admin/users", accessToken));
       setLastUpdated(new Date());
+      setError((current) => (current === UNREACHABLE_MESSAGE ? "" : current));
     } finally { setLoadingData(false); }
   }
   loadRef.current = load;
@@ -449,11 +490,7 @@ export default function AdminHomePage() {
       const query = new URLSearchParams({ format: "csv" });
       if (reportFrom) query.set("from", `${reportFrom}T00:00:00+01:00`);
       if (reportTo) query.set("to", `${reportTo}T23:59:59+01:00`);
-      const response = await fetch(`${API}/admin/reports/${kind}?${query}`, { headers: { Authorization: `Bearer ${token}` } });
-      if (response.status === 401) {
-        expireAdminSession();
-        throw new Error(SESSION_EXPIRED_MESSAGE);
-      }
+      const response = await authorizedFetch(`/admin/reports/${kind}?${query}`, token);
       if (!response.ok) throw new Error("The report could not be generated. Check your permissions and try again.");
       const url = URL.createObjectURL(await response.blob());
       const anchor = document.createElement("a"); anchor.href = url; anchor.download = `roadaid-${kind}.csv`; anchor.click(); URL.revokeObjectURL(url);

@@ -1,5 +1,11 @@
 # ROADAID — BUILD PROGRESS TRACKER
 
+## Admin sign-in after leaving the tab open — 14 Dec 2026
+Client report: returning to an admin tab after about an hour showed the login page, then the same page again with "Your session expired"; a refresh fixed it.
+- **Cause:** browsers pause timers in a background tab, so the 15-minute token ran out before the renewal timer fired. On return the data reload ran with the old token and ended the session while the late renewal was succeeding.
+- **Fix (`admin/page.tsx`, web only):** every signed-in request renews an expired token before sending, and requests that arrive together share one renewal. A 401 is renewed and retried once. The admin is signed out only when the server refuses the renewal; losing the connection no longer signs them out.
+- Verification: local mock API with a simulated paused tab. The old page reproduced the report; the new one stayed on its page with one renewal and no refused request. Also checked: no connection on return and recovery, opening the page with an expired token, and a refused renewal (login page with the message). Not checked on the live website.
+
 ## Admin portal on phones — 13 Dec 2026
 Client report: the Waitlist tab could not be found on a phone (the tab bar scrolled sideways with nothing to show it, ending exactly after "Customers" at 390 px). The client approved phone designs for the whole portal before building (DECISIONS item 21). Layout only: no API, database or permission changes.
 - **Below 1024 px:** `admin/PhoneHeader.tsx` shows the section name and one Menu button with the number of items that need attention; the menu lists the sections the role may open, each with its own count. A request or provider opens as its own page with a back arrow.
