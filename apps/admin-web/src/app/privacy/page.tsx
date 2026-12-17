@@ -5,7 +5,7 @@ export const metadata: Metadata = { title: "Privacy policy · RoadAid" };
 
 export default function PrivacyPolicy() {
   return (
-    <LegalPage title="Privacy policy" updated="11 December 2026">
+    <LegalPage title="Privacy policy" updated="14 December 2026">
       <p>RoadAid connects drivers in Abuja with verified providers for emergency fuel delivery, towing and vehicle lockout help. This policy explains what the RoadAid app and website collect, why, and your rights under the Nigeria Data Protection Act 2023.</p>
 
       <h2>What we collect</h2>
@@ -14,7 +14,7 @@ export default function PrivacyPolicy() {
         <li><strong>Location:</strong> customers share the pickup location of a request. Providers share their location while they are online, including when the phone is locked or the app is in the background, so we can offer them nearby jobs and show the customer their arrival. Location sharing stops when a provider goes offline.</li>
         <li><strong>Requests:</strong> the service, vehicle details, pickup address and notes, price, status, ratings and reviews.</li>
         <li><strong>Provider verification:</strong> identity and vehicle documents, equipment photos and business details.</li>
-        <li><strong>Payments:</strong> card payments are handled by Paystack. RoadAid does not receive or store your card number.</li>
+        <li><strong>Payments:</strong> customers pay the provider directly in cash. We record the price and whether a job was paid. The app does not ask for or store card details.</li>
         <li><strong>Device:</strong> a push-notification token, so we can tell you about your request or new jobs.</li>
         <li><strong>Support messages</strong> you send us.</li>
         <li><strong>Waitlist:</strong> if you join the &ldquo;Not in Abuja?&rdquo; waitlist on roadaid.ng, your WhatsApp number and city.</li>
@@ -24,7 +24,7 @@ export default function PrivacyPolicy() {
       <ul>
         <li>To sign you in and keep your account secure.</li>
         <li>To find a nearby provider, share the provider&apos;s live location and arrival time with the customer, and let both sides call each other during an active job. Phone numbers are shown only while the job is active.</li>
-        <li>To verify providers, take payments and calculate the commission providers owe RoadAid.</li>
+        <li>To verify providers, keep a record of payments and calculate the commission providers owe RoadAid.</li>
         <li>To handle support cases, disputes and fraud, and to meet legal and tax obligations.</li>
         <li>If you turn on &ldquo;RoadAid news and offers&rdquo; in the app, to send you occasional RoadAid updates by notification, at most once a week. It is off unless you turn it on, and you can turn it off at any time.</li>
         <li>If you join the waitlist, only to message you on WhatsApp when RoadAid launches in your city. Ask us and we will remove your number.</li>
@@ -34,7 +34,7 @@ export default function PrivacyPolicy() {
       <h2>Who we share it with</h2>
       <ul>
         <li>The customer or provider on your job, as described above.</li>
-        <li>Service providers who run parts of RoadAid for us: Termii (SMS codes), Paystack (payments), Google Maps Platform (maps, addresses and travel times), Expo and Firebase (push notifications), and our hosting and storage providers.</li>
+        <li>Service providers who run parts of RoadAid for us: Termii (SMS codes), Google Maps Platform (maps, addresses and travel times), Expo and Firebase (push notifications), and our hosting and storage providers.</li>
         <li>Authorities, where the law requires it.</li>
       </ul>
 

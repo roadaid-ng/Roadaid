@@ -24,8 +24,7 @@ they see a broken app and reject it.
       `20261209090000_newsletters` and `20261209100000_commission_bank_transfers`.
 - [ ] **Production server env** (`.env.production` on the server):
   - `NODE_ENV=production`
-  - `STORE_REVIEW_LOGINS=+2348000000001:482913,+2348000000002:739164`. Use your own two numbers and
-    codes, one for the customer and one for the provider. A code may not be one repeated digit or a
+  - `STORE_REVIEW_LOGINS=+2348000000001:CODE,+2348000000002:CODE`. Use your own two 6-digit codes, one for the customer and one for the provider. A code may not be one repeated digit or a
     straight run like 123456.
   - `COMMISSION_BANK_NAME`, `COMMISSION_ACCOUNT_NUMBER`, `COMMISSION_ACCOUNT_NAME` (RoadAid's account)
   - `CASH_COMMISSION_LIMIT_KOBO=1500000`, or leave it unset.
@@ -49,7 +48,7 @@ they see a broken app and reject it.
 |---|---|
 | Expo account `leroicodes` | Owns the EAS project (`56bfab39-…`). |
 | Google Play Console (US$25 one-off) | **Organization** account if RoadAid is a registered company: it needs a D-U-N-S number. A **personal** account created after Nov 2023 must run a closed test with **12 testers for 14 days** before it can publish to production (Part 3, step 6). |
-| Apple Developer Program (US$99 / year) | **Organization** enrolment needs a D-U-N-S number and can take 1–2 weeks to approve. Start it now. |
+| Apple Developer Program (US$99 / year) | **Individual** account (chosen 14 Dec 2026). See Part 4, step 1. |
 | Google Cloud (Maps) | The `RoadAid Production` project from `docs/DEPLOYMENT.md` §7. |
 
 ### 2. Install and sign in to EAS
@@ -200,10 +199,8 @@ No data is shared with third parties for advertising.
 | Data type | Collected | Purpose | Optional? |
 |---|---|---|---|
 | Location: precise and approximate | Yes | App functionality | Customers: required to request help. Providers: required to go online. |
-| Personal info: name | Yes | App functionality, account management | Optional for customers |
+| Personal info: name | Yes | App functionality, account management | Required |
 | Personal info: phone number | Yes | Account management, app functionality | Required |
-| Personal info: email | Yes, if given | Account management | Optional |
-| Financial info: user payment info | **Providers only**: bank account for payouts | App functionality | Required for payouts |
 | Financial info: purchase history | Yes: requests and payments | App functionality | Required |
 | Photos and videos / Files and docs | **Providers only**: ID and licence documents | Fraud prevention, security | Required for providers |
 | Messages: other in-app messages | Support and feedback text | Customer support | Optional |
@@ -244,79 +241,218 @@ First reviews usually take 1–7 days.
 
 ## Part 4: Apple App Store
 
-### 1. Build (the first one sets up Apple certificates)
+Checked against Apple's and Expo's own pages on 14 Dec 2026. No Mac is needed: Expo builds and uploads in
+the cloud. An iPhone is needed to test and to take screenshots.
+
+### 0. Clear these first
+
+- [ ] Apple Developer membership is active (step 1). Nothing can be built for the store or uploaded without it.
+- [ ] Install the store build from TestFlight on a real iPhone and test it. As of 14 Dec 2026 RoadAid has
+      never been built for or run on an iPhone, and the required-name screens have not been run on any phone.
+- [ ] `STORE_REVIEW_LOGINS` is set on the production server, and both review accounts exist (Part 5).
+- [ ] A real provider for each service can be online in Abuja and accept jobs during the review. A provider
+      whose location is older than 90 seconds gets no offers, and one reviewer cannot play both sides.
+- [ ] iPhone screenshots are ready (step 6).
+
+### 1. Create the Apple Developer account
+
+**Choose the type first.**
+
+| | Individual | Organization |
+|---|---|---|
+| Seller name in the App Store | Your personal legal name | The company's legal name |
+| Needs | Legal ID, your own card, your real name and address (no P.O. box) | Registered company (trade names are refused), D-U-N-S number, authority to sign, a work email on the company's domain, a working website on that domain |
+| Time | Not stated by Apple | D-U-N-S: up to 5 business days, then up to 2 more to reach Apple, then Apple's own check |
+
+**Chosen: Individual (client, 14 Dec 2026).** It is faster and needs no D-U-N-S number. The trade-offs: the
+App Store shows the account holder's personal name as the seller, and because the app collects identity
+documents, Apple may ask for it to come from a company (guideline 5.1.1(ix)). If that happens, enrol the
+company, then move the app to it or ask Apple to convert the membership.
+
+1. Create or use an Apple Account at https://account.apple.com. Use your exact legal name and turn on
+   two-factor authentication.
+2. Organization only: look up or request the free D-U-N-S number at https://developer.apple.com/enroll/duns-lookup/.
+   The legal name and address must match the company registration exactly.
+3. Open https://developer.apple.com/programs/enroll/ (or the **Apple Developer** app on an iPhone), sign in
+   and choose **Individual** or **Organization**.
+4. Enter the details and complete the identity check. A passport is the safest ID.
+5. Pay US$99 a year. Individuals must use their own card, and it must accept US dollar payments. An
+   organization pays only after Apple approves the enrolment.
+6. No confirmation 24 hours after paying: contact Apple Developer Support.
+7. Sign in to https://appstoreconnect.apple.com → **Business** and accept the agreement for free apps. The
+   paid apps agreement, bank and tax forms are not needed: the app is free with no in-app purchases.
+
+### 2. Build with Expo (free plan)
+
+The free plan allows 15 iPhone builds a month and includes uploading. Its queue is low priority: earlier
+RoadAid Android builds took about 3 to 3.5 hours from start to finish. A build may run for at most 45 minutes.
+
+```powershell
+cd C:\Users\USER\Documents\GitHub\Roadaid\apps\provider-mobile
+```
 
 ```powershell
 pnpm dlx eas-cli@latest build --platform ios --profile production
 ```
 
-Answer the prompts in the terminal:
+Answer the prompts:
 
-- **Log in to your Apple account?** Yes. Use the Apple ID on the Developer Program team, and enter the
-  2-factor code on your iPhone yourself.
-- **Generate a new Apple Distribution Certificate?** Yes.
-- **Generate a new Apple Provisioning Profile?** Yes.
-- **Set up Push Notifications / generate a Push Key?** **Yes.** Without it, offers never reach iPhones.
-- The bundle ID `co.roadaid.provider` is registered automatically.
+| Prompt | Answer |
+|---|---|
+| Log in to your Apple account? | Yes. Type the password and the 2-factor code yourself. |
+| Register bundle identifier `co.roadaid.provider`? | Yes |
+| Generate a new Apple Distribution Certificate? | Yes |
+| Generate a new Apple Provisioning Profile? | Yes |
+| Set up Push Notifications / generate a push key? | **Yes.** Without it, job offers never reach iPhones. |
 
-### 2. Create the app record in App Store Connect
+### 3. Create the app in App Store Connect
 
-https://appstoreconnect.apple.com → **Apps → + → New App**:
+**Apps → + → New App**:
 
-- Platform iOS · Name `RoadAid: Roadside Help` · Primary language English (U.K.) ·
-  Bundle ID `co.roadaid.provider` · SKU `roadaid-ios`
-- User access: Full access
+| Field | Answer |
+|---|---|
+| Platform | iOS |
+| Name | `RoadAid: Roadside Help` |
+| Primary language | English (U.K.) |
+| Bundle ID | `co.roadaid.provider` |
+| SKU | `roadaid-ios` |
+| User access | Full access |
 
-### 3. Upload the build
+### 4. Upload, then test on an iPhone
 
 ```powershell
 pnpm dlx eas-cli@latest submit --platform ios --latest --profile production
 ```
 
-Sign in with the same Apple ID when asked. EAS uploads to App Store Connect. After 10–30 minutes the
-build appears under **TestFlight**. It answers the encryption question by itself:
-`ITSAppUsesNonExemptEncryption` is already set to false.
+The build appears under **TestFlight** after Apple processes it. The encryption question is already answered
+in the app (`ITSAppUsesNonExemptEncryption` is false). If asked anyway: the app uses only standard
+encryption (HTTPS), which is exempt.
 
-**Test it on TestFlight first:** install it on an iPhone, sign in with both review numbers, request
-help, and watch the provider side get the offer and the map load.
+Add yourself under **TestFlight → Internal Testing**, install the app with the TestFlight app, and check:
 
-### 4. App information and privacy
+- [ ] The app opens, and the consent, sign-in, PIN and name screens work.
+- [ ] The map loads. iPhones use Apple Maps here, Android phones use Google Maps.
+- [ ] With the phone outside Abuja or location refused, a pickup can still be chosen on the map.
+- [ ] A customer can request, be matched, track the responder and finish a job.
+- [ ] A provider can upload a document, go online, get an offer with the phone locked, and finish a job.
+- [ ] **Delete my account** works for a throwaway customer and a throwaway provider.
+- [ ] No button is hidden behind the notch, the keyboard or the bottom bar.
 
-**App Information:** Category **Navigation** (or Travel). Secondary: Utilities. Content rights: does not
-contain third-party content. Age rating questionnaire: all "None" → **4+**.
+### 5. App Information, age rating, price
 
-**App Privacy** → Privacy Policy URL `https://roadaid.ng/privacy` → **Get started** → "Yes, we collect
-data". For every type below choose **Linked to the user's identity: Yes** and **Used for tracking: No**.
-
-| Apple data type | Purpose |
+| Field | Answer |
 |---|---|
-| Contact Info → Name, Phone Number, Email Address | App Functionality |
-| Location → Precise Location, Coarse Location | App Functionality |
-| Financial Info → Other Financial Info (provider bank account) | App Functionality |
-| Purchases → Purchase History | App Functionality |
-| User Content → Photos or Videos / Other User Content (provider documents, support messages) | App Functionality |
-| User Content → Customer Support | App Functionality |
-| Identifiers → User ID | App Functionality |
-| Usage Data → Product Interaction (ratings, request history) | App Functionality |
+| Subtitle (30 characters at most) | `Fuel, towing & lockout help` |
+| Category | Navigation. Secondary: Travel |
+| Content rights: third-party content? | No |
+| License agreement | Apple's standard one |
+| Price | Free |
+| Availability | Nigeria only |
+| EU trader status, if asked | The app is not distributed in the EU |
 
-**Pricing and Availability:** Free · Availability: **Nigeria** only.
+**Age rating questionnaire**
 
-### 5. Version page (1.0)
+| Question | Answer |
+|---|---|
+| Parental controls, age assurance | No |
+| **Shared Location** (asked since 16 Nov 2026) | **Yes.** Customers and providers see each other's real location during a job. |
+| Unrestricted web access | No |
+| User-generated content, social media | No. Ratings and reviews are not published in the app. |
+| Messaging and chat | No. People call each other by phone. |
+| Advertising | No |
+| Dating and relationships | No |
+| Profanity, horror, alcohol, tobacco or drugs | None |
+| Medical or wellness | None / No |
+| Sexual content or nudity | None |
+| Violence, guns or other weapons | None |
+| Gambling, simulated gambling, contests, loot boxes | None / No |
+| Override to a higher rating | 18+, because the privacy policy says RoadAid is not for people under 18 |
 
-- Screenshots: **6.9-inch iPhone** (1320 × 2868 or 1290 × 2796), 3–10 images. Take them in the iOS
-  Simulator (iPhone 16 Pro Max) or on a real large iPhone. No Android status bars.
-- Promotional text and description: the same wording as Play. Keywords:
-  `roadside,towing,tow truck,fuel delivery,lockout,car,breakdown,abuja,mechanic,help`
-- Support URL: `https://roadaid.ng/#support` · Marketing URL: `https://roadaid.ng`
-- Build: choose the TestFlight build.
-- **Sign-In Information:** tick "Sign-in required", enter the customer review number and code (the
-  provider one goes in the notes).
-- **Notes:** paste the "Review notes" text below.
-- Version release: **Manually release this version**, so you choose the launch day.
+### 6. Version page (1.0)
 
-**Add for Review → Submit.** First reviews usually take 1–3 days.
+**Screenshots:** 3 to 10 portrait images from the iPhone app, at 1320 × 2868, 1290 × 2796 or 1260 × 2736. If
+those are not available, 1284 × 2778 or 1242 × 2688. No iPad images, because the app is iPhone only. Never use
+Android screenshots. If App Store Connect also asks for a medium iPhone size, use 1206 × 2622 or 1179 × 2556.
+Suggested: home, choosing a service, the price, live tracking, the provider job center.
 
-### 6. Later iOS updates
+**Promotional text**
+
+```
+Out of fuel, locked out or need a tow in Abuja? Request verified roadside help and follow your responder live on the map.
+```
+
+**Description**
+
+```
+RoadAid connects drivers in Abuja with verified roadside help.
+
+WHAT YOU CAN REQUEST
+• Fuel delivery: petrol or diesel brought to your car
+• Towing: a tow operator matched to your vehicle and destination
+• Vehicle lockout: help when your keys are locked inside
+
+HOW IT WORKS
+1. Choose a service and confirm your pickup point on the map.
+2. See the price before you confirm.
+3. RoadAid offers your request to a nearby verified provider.
+4. Follow your responder live, and call them if you need to.
+5. Give the pickup PIN when they arrive, and pay them in cash.
+
+FOR PROVIDERS
+Fuel riders, tow operators and lockout technicians can apply in the same app. Upload your documents, and once approved go online to receive nearby jobs, one at a time. Your location is shared only while you are online.
+
+RoadAid currently serves Abuja, Nigeria.
+
+Support: call or WhatsApp 0813 888 8371.
+```
+
+**Keywords** (100 characters at most)
+
+```
+towing,tow truck,fuel delivery,petrol,diesel,lockout,car,breakdown,abuja,nigeria,emergency
+```
+
+| Field | Answer |
+|---|---|
+| Support URL | `https://roadaid.ng/#support` |
+| Marketing URL | `https://roadaid.ng` |
+| Version | 1.0.0 |
+| Copyright | `2026` and the account holder's full legal name |
+| Build | The TestFlight build you tested |
+| Sign-in required | Yes. User name: the customer review number. Password: its 6-digit code. |
+| Contact | A person who answers the phone and email during the review |
+| Notes | The "Review notes" in Part 5 |
+| Attachment | Recommended: a screen recording of one full job, from the customer and the provider side |
+| Version release | Manually release this version |
+
+### 7. App Privacy
+
+Privacy policy URL: `https://roadaid.ng/privacy`. "Do you collect data from this app?" **Yes.** For every type
+below: purpose **App Functionality**, linked to the user **Yes**, used for tracking **No**.
+
+| Apple data type | Why |
+|---|---|
+| Contact Info → Name | Required at sign-up |
+| Contact Info → Phone Number | Sign-in, and calls during a job |
+| Contact Info → Physical Address | Pickup address, and the provider's address |
+| Location → Precise Location | Pickup point, and live provider position |
+| User Content → Photos or Videos | Provider documents and equipment photos |
+| User Content → Customer Support | Support messages |
+| User Content → Other User Content | Request notes, ratings and reviews |
+| Purchases → Purchase History | Requests and their prices |
+| Identifiers → User ID | The account |
+| Identifiers → Device ID | Push notification token and app install ID |
+
+Do **not** tick Email Address, Payment Info, Other Financial Info, Contacts, Browsing History, Usage Data,
+Diagnostics or any advertising purpose: the app has no email field, no bank or card form, and no analytics.
+Change these answers if that changes.
+
+### 8. Submit
+
+**Add for Review → Submit for Review.** Keep the server, the review logins and the Abuja providers running,
+and answer Apple's messages the same day. Reviews can be slower in late December.
+
+### 9. Later iOS updates
 
 ```powershell
 pnpm dlx eas-cli@latest build --platform ios --profile production --auto-submit
@@ -347,12 +483,12 @@ RoadAid connects drivers in Abuja, Nigeria with roadside help (fuel delivery, to
 The same app has a Customer mode and a Provider (responder) mode.
 
 Sign-in uses a one-time SMS code. These review numbers accept a fixed code and send no SMS:
-  Customer:  +234 800 000 0001   code 482913
-  Provider:  +234 800 000 0002   code 739164
-After the code the app asks you to create a 6-digit PIN; use any PIN that is not a simple run.
+  Customer:  +234 800 000 0001   code CUSTOMER_CODE
+  Provider:  +234 800 000 0002   code PROVIDER_CODE
+If the app asks for a 6-digit PIN, choose any PIN that is not a simple run, then enter any full name if asked.
 
-Service is limited to Abuja. To test a customer request from outside Nigeria, move the pickup pin
-on the map to central Abuja (e.g. Wuse 2), choose a service and confirm. Customers pay the
+Service is limited to Abuja. To test a customer request from outside Nigeria, tap "Change"
+next to Pickup, move the map to central Abuja (e.g. Wuse 2) and confirm, then choose a service. Customers pay the
 responder in cash for the roadside service; there are no in-app purchases.
 
 Provider mode: sign in with the provider number and tap "Go online", then allow location
@@ -366,7 +502,8 @@ provider Account tab → "Delete my account".
 Support: WhatsApp / call +234 813 888 8371.
 ```
 
-Replace the numbers and codes with your real `STORE_REVIEW_LOGINS` values.
+Replace the codes with your real `STORE_REVIEW_LOGINS` values. On the owner's computer, a filled-in copy is in
+`apple-review/review-notes.txt` (not in git).
 
 ---
 

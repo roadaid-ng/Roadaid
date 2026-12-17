@@ -17,6 +17,8 @@ coverage/
 # apps/provider-mobile/google-services.json
 /.impeccable
 .customer-otp.png
+# Store review sign-in codes and notes: kept on this computer only
+/apple-review/
 
 # Signing keys and credentials: kept in EAS / the client's secret store, never in git
 *.jks
