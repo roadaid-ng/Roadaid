@@ -2,6 +2,9 @@ import { ServiceType } from './enums';
 
 export const APP_NAME = 'RoadAid';
 export const APP_TAGLINE = 'BUILT FOR CERTAINTY';
+/** Registered company behind RoadAid, exactly as on its CAC certificate (24 Aug 2026). */
+export const COMPANY_LEGAL_NAME = 'ROADAID LTD';
+export const COMPANY_RC_NUMBER = '9797976';
 export const APP_TIMEZONE = 'Africa/Lagos';
 /** Public pages the app links to and the store listings point at (served by apps/admin-web). */
 export const PRIVACY_POLICY_URL = 'https://roadaid.ng/privacy';

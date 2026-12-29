@@ -166,6 +166,15 @@ export const dispatchSettingsSchema = z.object({
   maxSearchDurationSeconds: z.number().int().min(60).max(3600),
 });
 
+/** RoadAid's own account, which providers pay cash commission into. Set by a super admin. */
+export const commissionBankAccountSchema = z
+  .object({
+    bankName: z.string().trim().min(2, 'Enter the bank name').max(80),
+    accountNumber: z.string().trim().regex(/^\d{10}$/, 'The account number must be 10 digits'),
+    accountName: z.string().trim().min(2, 'Enter the account name').max(100),
+  })
+  .strict();
+
 export const locationUpdateSchema = z.object({
   lat: z.number().min(-90).max(90),
   lng: z.number().min(-180).max(180),
@@ -237,6 +246,7 @@ export type QuoteRequestDto = z.infer<typeof quoteRequestSchema>;
 export type CreateServiceRequestDto = z.infer<typeof createServiceRequestSchema>;
 export type PricingRuleDto = z.infer<typeof pricingRuleSchema>;
 export type DispatchSettingsDto = z.infer<typeof dispatchSettingsSchema>;
+export type CommissionBankAccountDto = z.infer<typeof commissionBankAccountSchema>;
 export type LocationUpdateDto = z.infer<typeof locationUpdateSchema>;
 export type LocationBatchDto = z.infer<typeof locationBatchSchema>;
 export type ProviderAvailabilityDto = z.infer<typeof providerAvailabilitySchema>;

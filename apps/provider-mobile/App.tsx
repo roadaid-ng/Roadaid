@@ -434,7 +434,7 @@ function RoadAidApp({ onSessionRestored }: { onSessionRestored: () => void }) {
     if (!token) return;
     showDialog(
       "Delete your RoadAid account?",
-      "This removes your name, phone number, PIN, saved vehicles and notifications" + (role === Role.PROVIDER ? ", and your documents, bank details and location history" : "") + ". Records of finished requests and payments are kept without your details, as the law requires. This cannot be undone.",
+      "This removes your name, phone number, PIN, saved vehicles and notifications" + (role === Role.PROVIDER ? ", and your documents and location history" : "") + ". Records of finished requests and payments are kept without your details, as the law requires. This cannot be undone.",
       [
         { text: "Keep my account", style: "cancel" },
         {

@@ -26,8 +26,8 @@ they see a broken app and reject it.
   - `NODE_ENV=production`
   - `STORE_REVIEW_LOGINS=+2348000000001:CODE,+2348000000002:CODE`. Use your own two 6-digit codes, one for the customer and one for the provider. A code may not be one repeated digit or a
     straight run like 123456.
-  - `COMMISSION_BANK_NAME`, `COMMISSION_ACCOUNT_NUMBER`, `COMMISSION_ACCOUNT_NAME` (RoadAid's account)
   - `CASH_COMMISSION_LIMIT_KOBO=1500000`, or leave it unset.
+- [ ] **RoadAid's bank account** is filled in under Admin → Finance (super admin only).
 - [ ] **Websites open without a login:**
   - https://roadaid.ng: has the Support section with WhatsApp and call
   - https://roadaid.ng/privacy

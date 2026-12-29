@@ -1,5 +1,10 @@
 # ROADAID — BUILD PROGRESS TRACKER
 
+## Company details and commission bank account — 29 Dec 2026
+- **Website:** the homepage footer and privacy policy name the company, ROADAID LTD (RC 9797976), from `packages/shared` constants. The deletion page and the app's deletion message no longer mention bank details, which the app does not collect.
+- **Bank account in the portal (client request):** Admin → Finance → "RoadAid bank account". Super admins change it after comparing old and new details; Finance reads it; each change is audited in the same transaction. Migration `20261229130000_commission_bank_account`; the `COMMISSION_*` server settings are gone. The provider API response is unchanged, so installed apps show it.
+- Verification: 300 API and 11 shared tests, lint and typecheck; on a local server Finance got 403, no login 401, a short number 400, and a super admin's change showed in the provider wallet and audit log. Screen checked at phone and desktop widths.
+
 ## Store rejection audit — 29 Dec 2026
 Checked the app against a ten-point store checklist and three articles the client supplied.
 - **Fixed:** the three Call buttons on a live job did nothing on a device without calling (Apple may review on one); they now show the number (`openLink.ts`, also used by both support screens). The provider commission text no longer reads as unfinished when no bank account is configured. iPhone builds no longer declare the unused `fetch` background mode, and the location, motion and Face ID messages are RoadAid's own instead of library defaults.

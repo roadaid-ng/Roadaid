@@ -1,5 +1,6 @@
 import { BadRequestException, ConflictException, Injectable, NotFoundException, OnModuleDestroy, OnModuleInit, Optional } from '@nestjs/common';
 import { LedgerEntryType, PayoutStatus } from '@prisma/client';
+import type { CommissionBankAccountDto } from '@roadaid/shared';
 import { PrismaService } from '../prisma/prisma.service';
 import { NotificationsService } from '../notifications/notifications.service';
 
@@ -16,12 +17,19 @@ export class WalletService implements OnModuleInit, OnModuleDestroy {
   static transferReference(providerId: string) {
     return `RA-${providerId.replace(/-/g, '').slice(0, 8).toUpperCase()}`;
   }
-  /** RoadAid's account for commission transfers, from env; null until the client supplies it. */
-  static settlementAccount() {
-    const bankName = process.env.COMMISSION_BANK_NAME?.trim();
-    const accountNumber = process.env.COMMISSION_ACCOUNT_NUMBER?.trim();
-    const accountName = process.env.COMMISSION_ACCOUNT_NAME?.trim();
-    return bankName && accountNumber && accountName ? { bankName, accountNumber, accountName } : null;
+  /** RoadAid's account for commission transfers; null until a super admin sets it in the portal. */
+  settlementAccount() {
+    return this.prisma.commissionBankAccount.findUnique({ where: { id: 1 }, select: { bankName: true, accountNumber: true, accountName: true } });
+  }
+  /** Changes where providers send money, so the change and its audit entry are saved together or not at all. */
+  async setSettlementAccount(dto: CommissionBankAccountDto, actor: { id: string; role: string; ip?: string }) {
+    return this.prisma.$transaction(async (tx) => {
+      const select = { bankName: true, accountNumber: true, accountName: true } as const;
+      const before = await tx.commissionBankAccount.findUnique({ where: { id: 1 }, select });
+      const after = await tx.commissionBankAccount.upsert({ where: { id: 1 }, create: { id: 1, ...dto, updatedBy: actor.id }, update: { ...dto, updatedBy: actor.id }, select });
+      await tx.auditLog.create({ data: { actorId: actor.id, actorRole: actor.role, action: 'COMMISSION_BANK_ACCOUNT_UPDATED', entityType: 'COMMISSION_BANK_ACCOUNT', entityId: '1', before: before ?? undefined, after, ip: actor.ip ?? null } });
+      return after;
+    });
   }
   onModuleInit() {
     if (process.env.NODE_ENV === 'test') return;
@@ -61,8 +69,8 @@ export class WalletService implements OnModuleInit, OnModuleDestroy {
         ORDER BY MIN(le.created_at) ASC`,
     ]);
     const cashCommissionNet = commissionRows[0]?.amount ?? 0n;
-    const policy = await this.commissionPolicy(providerId);
-    return { balanceKobo, cashCommissionDueKobo: cashCommissionNet < 0n ? -cashCommissionNet : 0n, cashCommissionLimitKobo: policy.limitKobo, cashCommissionRemainingKobo: policy.remainingKobo, commissionBlocked: policy.blocked, cashCommissions, entries, transferReference: WalletService.transferReference(providerId), settlementAccount: WalletService.settlementAccount() };
+    const [policy, settlementAccount] = await Promise.all([this.commissionPolicy(providerId), this.settlementAccount()]);
+    return { balanceKobo, cashCommissionDueKobo: cashCommissionNet < 0n ? -cashCommissionNet : 0n, cashCommissionLimitKobo: policy.limitKobo, cashCommissionRemainingKobo: policy.remainingKobo, commissionBlocked: policy.blocked, cashCommissions, entries, transferReference: WalletService.transferReference(providerId), settlementAccount };
   }
 
   /**
@@ -119,7 +127,7 @@ export class WalletService implements OnModuleInit, OnModuleDestroy {
 
   /** Providers who owe cash commission, largest first, and the latest recorded transfers. */
   async commissionOverview() {
-    const [owing, payments] = await Promise.all([
+    const [owing, payments, account] = await Promise.all([
       this.prisma.$queryRaw<Array<{ providerId: string; fullName: string | null; businessName: string | null; phone: string; dueKobo: bigint; jobs: bigint; oldestAt: Date }>>`
         SELECT le.provider_id AS "providerId", u.full_name AS "fullName", pp.business_name AS "businessName", u.phone,
                GREATEST(0, -SUM(le.amount_kobo))::bigint AS "dueKobo",
@@ -133,11 +141,14 @@ export class WalletService implements OnModuleInit, OnModuleDestroy {
         HAVING SUM(le.amount_kobo) < 0
         ORDER BY -SUM(le.amount_kobo) DESC`,
       this.prisma.commissionPayment.findMany({ orderBy: { createdAt: 'desc' }, take: 30 }),
+      this.prisma.commissionBankAccount.findUnique({ where: { id: 1 } }),
     ]);
+    const changedBy = account ? await this.prisma.user.findUnique({ where: { id: account.updatedBy }, select: { fullName: true, email: true } }) : null;
     const limitKobo = WalletService.commissionLimitKobo();
     const names = new Map((await this.prisma.user.findMany({ where: { id: { in: payments.map((p) => p.providerId) } }, select: { id: true, fullName: true, phone: true, providerProfile: { select: { businessName: true } } } })).map((u) => [u.id, u]));
     return {
       limitKobo,
+      settlementAccount: account ? { bankName: account.bankName, accountNumber: account.accountNumber, accountName: account.accountName, updatedAt: account.updatedAt, updatedByName: changedBy?.fullName || changedBy?.email || null } : null,
       owing: owing.map((row) => ({ ...row, jobs: Number(row.jobs), transferReference: WalletService.transferReference(row.providerId), blocked: row.dueKobo >= limitKobo })),
       payments: payments.map((payment) => {
         const user = names.get(payment.providerId);

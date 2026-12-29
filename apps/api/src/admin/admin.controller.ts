@@ -35,6 +35,8 @@ import {
   PricingRuleDto,
   dispatchSettingsSchema,
   DispatchSettingsDto,
+  commissionBankAccountSchema,
+  CommissionBankAccountDto,
   newsletterSchema,
   NewsletterDto,
 } from '@roadaid/shared';
@@ -182,6 +184,13 @@ export class AdminController {
   @Get('commissions')
   @AdminRoles(AdminRole.SUPER_ADMIN, AdminRole.FINANCE)
   commissions() { return this.adminService.commissionOverview(); }
+
+  /** Super admins only: whoever sets this decides where providers send their commission. */
+  @Post('commission-account')
+  @AdminRoles(AdminRole.SUPER_ADMIN)
+  setCommissionAccount(@Body(new ZodValidationPipe(commissionBankAccountSchema)) dto: CommissionBankAccountDto, @CurrentUser() admin: AuthenticatedUser, @Req() req: any) {
+    return this.adminService.setCommissionAccount(dto, admin.id, admin.adminRole || 'ADMIN', req.ip);
+  }
 
   @Post('providers/:id/commission-payments')
   @AdminRoles(AdminRole.SUPER_ADMIN, AdminRole.FINANCE)

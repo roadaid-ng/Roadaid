@@ -5,7 +5,7 @@ export const metadata: Metadata = { title: "Delete your account · RoadAid" };
 
 export default function DeleteAccount() {
   return (
-    <LegalPage title="Delete your RoadAid account" updated="8 December 2026">
+    <LegalPage title="Delete your RoadAid account" updated="29 December 2026">
       <h2>In the app</h2>
       <ul>
         <li><strong>Customers:</strong> open RoadAid, go to Help, and tap <em>Delete my account</em>.</li>
@@ -19,7 +19,7 @@ export default function DeleteAccount() {
       <h2>What is deleted</h2>
       <ul>
         <li>Your name, phone number, PIN, saved vehicles, notifications and remembered phones.</li>
-        <li>For providers: documents, bank details, business details and location history.</li>
+        <li>For providers: documents, business details and location history.</li>
       </ul>
 
       <h2>What is kept</h2>

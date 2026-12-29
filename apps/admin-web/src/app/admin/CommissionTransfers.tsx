@@ -2,10 +2,11 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { Landmark } from "lucide-react";
+import { CommissionAccount, type SavedAccount } from "./CommissionAccount";
 
 type Owing = { providerId: string; fullName: string | null; businessName: string | null; phone: string; dueKobo: string; jobs: number; oldestAt: string; transferReference: string; blocked: boolean };
 type Payment = { id: string; providerId: string; providerName: string; transferReference: string; amountKobo: string; bankReference: string; createdAt: string };
-type Overview = { limitKobo: string; owing: Owing[]; payments: Payment[] };
+type Overview = { limitKobo: string; owing: Owing[]; payments: Payment[]; settlementAccount: SavedAccount | null };
 type Api = <T>(path: string, options?: RequestInit) => Promise<T>;
 
 const ZERO = BigInt(0);
@@ -28,7 +29,7 @@ const lagos = (value: string) => new Date(value).toLocaleString("en-NG", { timeZ
  * to the provider's reference and records it here; the API spreads it over the oldest unpaid jobs and refuses
  * more than is owed or a bank reference already used.
  */
-export function CommissionTransfers({ api }: { api: Api }) {
+export function CommissionTransfers({ api, canEditAccount }: { api: Api; canEditAccount: boolean }) {
   const [overview, setOverview] = useState<Overview>();
   const [selected, setSelected] = useState<Owing>();
   const [amount, setAmount] = useState("");
@@ -139,7 +140,9 @@ export function CommissionTransfers({ api }: { api: Api }) {
           {message ? <p role={message.tone === "error" ? "alert" : "status"} className={`px-4 lg:px-5 max-lg:pt-4 pb-4 lg:pb-5 text-sm font-semibold ${message.tone === "error" ? "text-red-800" : "text-green-800"}`}>{message.text}</p> : null}
         </section>
 
-        <section className={`${selected ? "max-lg:hidden" : "max-lg:order-3"} bg-white border border-[#DADDD8] rounded-2xl overflow-hidden`}>
+        {overview ? <div className={selected ? "max-lg:hidden" : "max-lg:order-3"}><CommissionAccount account={overview.settlementAccount} canEdit={canEditAccount} api={api} onSaved={load} /></div> : null}
+
+        <section className={`${selected ? "max-lg:hidden" : "max-lg:order-4"} bg-white border border-[#DADDD8] rounded-2xl overflow-hidden`}>
           <h3 className="px-4 py-3.5 lg:p-5 border-b border-[#DADDD8] font-black">Recent transfers</h3>
           <div className="divide-y divide-[#E3E5E1] lg:max-h-[420px] lg:overflow-y-auto">
             {overview?.payments.length ? overview.payments.map((payment) => (

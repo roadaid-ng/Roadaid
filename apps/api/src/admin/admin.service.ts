@@ -14,7 +14,7 @@ import {
   ServiceType,
   ProviderAvailability,
 } from '@roadaid/shared';
-import { DispatchSettingsDto, PricingRuleDto } from '@roadaid/shared';
+import { CommissionBankAccountDto, DispatchSettingsDto, PricingRuleDto } from '@roadaid/shared';
 import { DispatchService } from '../dispatch/dispatch.service';
 import { RequestStateService } from '../requests/request-state.service';
 import { PaymentsService } from '../payments/payments.service';
@@ -429,6 +429,8 @@ export class AdminService {
   }
 
   commissionOverview() { return this.walletService.commissionOverview(); }
+
+  setCommissionAccount(dto: CommissionBankAccountDto, adminId: string, adminRole: string, ip?: string) { return this.walletService.setSettlementAccount(dto, { id: adminId, role: adminRole, ip }); }
 
   async recordCommissionPayment(providerId: string, amountKobo: bigint, bankReference: string, adminId: string, adminRole: string, ip?: string) {
     const result = await this.walletService.recordCommissionPayment(providerId, amountKobo, bankReference, adminId);

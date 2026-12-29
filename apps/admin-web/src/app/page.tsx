@@ -1,7 +1,7 @@
 import Image from "next/image";
 import Link from "next/link";
 import { ArrowRight, Check, ChevronDown, MapPin, MessageCircle, Phone, ShieldCheck } from "lucide-react";
-import { SUPPORT_PHONE_DISPLAY, SUPPORT_PHONE_E164, SUPPORT_WHATSAPP_URL } from "@roadaid/shared";
+import { COMPANY_LEGAL_NAME, COMPANY_RC_NUMBER, SUPPORT_PHONE_DISPLAY, SUPPORT_PHONE_E164, SUPPORT_WHATSAPP_URL } from "@roadaid/shared";
 import { AppShowcase } from "./_home/AppShowcase";
 import { PhoneMenu } from "./_home/PhoneMenu";
 import { ServiceCards } from "./_home/ServiceCards";
@@ -103,7 +103,7 @@ export default function PublicHomePage() {
 
       <footer className="bg-[#202225] text-white">
         <div className="mx-auto flex max-w-[1240px] flex-col gap-8 px-5 py-10 sm:px-8 md:flex-row md:items-center md:justify-between"><div className="flex items-center gap-3"><Image src="/roadaid-mark.svg" alt="" width={38} height={38} /><div><p className="font-black">RoadAid</p><p className="text-xs font-bold tracking-[0.14em] text-white/50">BUILT FOR CERTAINTY</p></div></div><div className="flex flex-wrap gap-x-7 gap-y-3 text-sm font-bold text-white/65"><a href="#services" className="hover:text-white">Services</a><a href="#providers" className="hover:text-white">Providers</a><span>Abuja, Nigeria</span></div></div>
-        <div id="support" className="mx-auto max-w-[1240px] border-t border-white/10 px-5 py-8 sm:px-8"><h2 className="font-black">Support</h2><p className="mt-2 text-sm text-white/65">Questions about a request, a payment or your account? Reach RoadAid support.</p><div className="mt-4 flex flex-wrap gap-x-7 gap-y-3 text-sm font-bold"><a href={SUPPORT_WHATSAPP_URL} className="inline-flex items-center gap-2 hover:text-[#F4AE3E]"><MessageCircle size={16} aria-hidden="true" /> WhatsApp {SUPPORT_PHONE_DISPLAY}</a><a href={`tel:${SUPPORT_PHONE_E164}`} className="inline-flex items-center gap-2 hover:text-[#F4AE3E]"><Phone size={16} aria-hidden="true" /> Call {SUPPORT_PHONE_DISPLAY}</a><Link href="/privacy" className="hover:text-[#F4AE3E]">Privacy policy</Link><Link href="/delete-account" className="hover:text-[#F4AE3E]">Delete your account</Link></div></div>
+        <div id="support" className="mx-auto max-w-[1240px] border-t border-white/10 px-5 py-8 sm:px-8"><h2 className="font-black">Support</h2><p className="mt-2 text-sm text-white/65">Questions about a request, a payment or your account? Reach RoadAid support.</p><div className="mt-4 flex flex-wrap gap-x-7 gap-y-3 text-sm font-bold"><a href={SUPPORT_WHATSAPP_URL} className="inline-flex items-center gap-2 hover:text-[#F4AE3E]"><MessageCircle size={16} aria-hidden="true" /> WhatsApp {SUPPORT_PHONE_DISPLAY}</a><a href={`tel:${SUPPORT_PHONE_E164}`} className="inline-flex items-center gap-2 hover:text-[#F4AE3E]"><Phone size={16} aria-hidden="true" /> Call {SUPPORT_PHONE_DISPLAY}</a><Link href="/privacy" className="hover:text-[#F4AE3E]">Privacy policy</Link><Link href="/delete-account" className="hover:text-[#F4AE3E]">Delete your account</Link></div><p className="mt-8 text-xs text-white/65">© 2026 {COMPANY_LEGAL_NAME}. Registered in Nigeria, RC {COMPANY_RC_NUMBER}.</p></div>
       </footer>
     </main>
   );
