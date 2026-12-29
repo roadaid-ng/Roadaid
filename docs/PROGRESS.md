@@ -1,5 +1,11 @@
 # ROADAID — BUILD PROGRESS TRACKER
 
+## Store rejection audit — 29 Dec 2026
+Checked the app against a ten-point store checklist and three articles the client supplied.
+- **Fixed:** the three Call buttons on a live job did nothing on a device without calling (Apple may review on one); they now show the number (`openLink.ts`, also used by both support screens). The provider commission text no longer reads as unfinished when no bank account is configured. iPhone builds no longer declare the unused `fetch` background mode, and the location, motion and Face ID messages are RoadAid's own instead of library defaults.
+- **Already in order:** account deletion (records anonymised, documents and files removed), no social sign-in, no digital goods, no placeholder text or empty buttons found in the code, reviews are not shown to other users, support contact in the app, privacy policy linked in the app and live.
+- Verification: app typecheck and lint, the introspected iPhone settings, 291 API and 11 shared tests. **Not tested on a device yet.**
+
 ## Names for customers and providers — 14 Dec 2026
 Client report: the admin listed every customer as "Unnamed customer". The app never asked for a name, although SPEC §10 and §12 require it. The client approved the screens first, then asked that the new version enforce it without breaking older ones (DECISIONS item 22).
 - **App:** `NameStep` ("What's your name?", no skip, only Sign out) after the PIN for new customers, and on the next open for existing accounts without a name (`useAccountName.ts`, which keeps a known name on the phone). Provider sign-up step 1 asks "Full name (as on your ID)" instead of "Business name (optional)"; the provider account page shows the name, or the saved business name. A provider with an offer or job is asked afterwards.

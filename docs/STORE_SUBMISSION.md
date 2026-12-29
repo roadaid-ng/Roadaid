@@ -48,7 +48,7 @@ they see a broken app and reject it.
 |---|---|
 | Expo account `leroicodes` | Owns the EAS project (`56bfab39-…`). |
 | Google Play Console (US$25 one-off) | **Organization** account if RoadAid is a registered company: it needs a D-U-N-S number. A **personal** account created after Nov 2023 must run a closed test with **12 testers for 14 days** before it can publish to production (Part 3, step 6). |
-| Apple Developer Program (US$99 / year) | **Individual** account (chosen 14 Dec 2026). See Part 4, step 1. |
+| Apple Developer Program (US$99 / year) | **Organization** account (chosen 29 Dec 2026, D-U-N-S number active). See Part 4, step 1. |
 | Google Cloud (Maps) | The `RoadAid Production` project from `docs/DEPLOYMENT.md` §7. |
 
 ### 2. Install and sign in to EAS
@@ -264,10 +264,10 @@ the cloud. An iPhone is needed to test and to take screenshots.
 | Needs | Legal ID, your own card, your real name and address (no P.O. box) | Registered company (trade names are refused), D-U-N-S number, authority to sign, a work email on the company's domain, a working website on that domain |
 | Time | Not stated by Apple | D-U-N-S: up to 5 business days, then up to 2 more to reach Apple, then Apple's own check |
 
-**Chosen: Individual (client, 14 Dec 2026).** It is faster and needs no D-U-N-S number. The trade-offs: the
-App Store shows the account holder's personal name as the seller, and because the app collects identity
-documents, Apple may ask for it to come from a company (guideline 5.1.1(ix)). If that happens, enrol the
-company, then move the app to it or ask Apple to convert the membership.
+**Chosen: Organization (29 Dec 2026).** The company's D-U-N-S number is now active, so this replaces the
+Individual choice of 14 Dec. The App Store shows the company's legal name as the seller, and a company is what
+Apple expects for an app that collects identity documents (guideline 5.1.1(ix)). Apple also needs a work email
+on roadaid.ng, a public website that belongs to the company, and a person with authority to sign for it.
 
 1. Create or use an Apple Account at https://account.apple.com. Use your exact legal name and turn on
    two-factor authentication.
@@ -348,7 +348,7 @@ Add yourself under **TestFlight → Internal Testing**, install the app with the
 | License agreement | Apple's standard one |
 | Price | Free |
 | Availability | Nigeria only |
-| EU trader status, if asked | The app is not distributed in the EU |
+| EU trader status, if asked | Not a trader: the app is not distributed in the EU. Apple may ask for this even so. |
 
 **Age rating questionnaire**
 
@@ -417,7 +417,7 @@ towing,tow truck,fuel delivery,petrol,diesel,lockout,car,breakdown,abuja,nigeria
 | Support URL | `https://roadaid.ng/#support` |
 | Marketing URL | `https://roadaid.ng` |
 | Version | 1.0.0 |
-| Copyright | `2026` and the account holder's full legal name |
+| Copyright | `2026` and the company's exact legal name |
 | Build | The TestFlight build you tested |
 | Sign-in required | Yes. User name: the customer review number. Password: its 6-digit code. |
 | Contact | A person who answers the phone and email during the review |

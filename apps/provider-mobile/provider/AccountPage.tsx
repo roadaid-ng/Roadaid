@@ -1,9 +1,9 @@
 import React, { useState } from "react";
-import { Image, Linking, Pressable, RefreshControl, ScrollView, StatusBar, StyleSheet, Text, View } from "react-native";
+import { Image, Pressable, RefreshControl, ScrollView, StatusBar, StyleSheet, Text, View } from "react-native";
 import { SafeAreaProvider, SafeAreaView } from "react-native-safe-area-context";
 import { ArrowLeft, ChevronRight, ExternalLink, FileText, LogOut, MessageCircle, Phone, ShieldCheck, User } from "lucide-react-native";
 import { PRIVACY_POLICY_URL, SUPPORT_PHONE_DISPLAY, SUPPORT_PHONE_E164, SUPPORT_WHATSAPP_URL } from "@roadaid/shared";
-import { showDialog } from "../Dialog";
+import { openOrExplain } from "../openLink";
 import { NewsOptIn, Notice, Summary } from "../ui";
 import { colors } from "../ui/theme";
 import { DOCUMENT_NAMES, isOnline, money, readable, SERVICE_NAMES } from "./helpers";
@@ -20,10 +20,6 @@ const TABS: Array<{ id: Tab; label: string }> = [
 const lagosDay = (date: Date) => new Intl.DateTimeFormat("en-CA", { timeZone: "Africa/Lagos" }).format(date);
 const shortDate = (value: string) => new Date(value).toLocaleString("en-NG", { timeZone: "Africa/Lagos", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
 const signed = (kobo: number) => `${kobo < 0 ? "−" : ""}${money(Math.abs(kobo))}`;
-
-async function openOrExplain(url: string, fallback: string) {
-  try { await Linking.openURL(url); } catch { showDialog("Could not open", fallback); }
-}
 
 /**
  * An approved provider's account: a fixed header with four tabs instead of one long page.
@@ -138,7 +134,7 @@ function EarningsTab({ wallet, payouts, jobs }: React.ComponentProps<typeof Acco
               <Summary label="Narration / reference" value={wallet.transferReference} />
             </View>
           ) : (
-            <Text style={s.muted}>RoadAid’s bank details will appear here. Until then, contact support on WhatsApp for where to pay.</Text>
+            <Text style={s.muted}>Contact RoadAid support on WhatsApp or by phone for the account to pay into.</Text>
           )}
           <Text style={[s.muted, s.gapTop]}>Transfer {money(due)} in one go, or part of it. Put {wallet?.transferReference ?? "your reference"} in the narration so Finance knows it is from you. Your balance updates once Finance confirms the money has arrived, usually within one working day.</Text>
           {wallet?.cashCommissions.map((commission) => (

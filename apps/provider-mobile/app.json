@@ -15,7 +15,10 @@
           "location"
         ],
         "NSLocationWhenInUseUsageDescription": "RoadAid uses your location to set your pickup point when you request help. For providers, it is used while you are online, including with the phone locked, to send you nearby requests and show the customer your arrival. It stops when you go offline.",
-        "NSLocationAlwaysAndWhenInUseUsageDescription": "While you are online as a provider, RoadAid uses your location in the background to send you nearby requests and show the customer your live position and arrival time during a job. It stops when you go offline."
+        "NSLocationAlwaysAndWhenInUseUsageDescription": "While you are online as a provider, RoadAid uses your location in the background to send you nearby requests and show the customer your live position and arrival time during a job. It stops when you go offline.",
+        "NSLocationAlwaysUsageDescription": "While you are online as a provider, RoadAid uses your location in the background to send you nearby requests and show the customer your live position and arrival time during a job. It stops when you go offline.",
+        "NSMotionUsageDescription": "RoadAid does not use motion data. A location component requires this message.",
+        "NSFaceIDUsageDescription": "RoadAid does not use Face ID. A secure storage component requires this message."
       },
       "config": {
         "usesNonExemptEncryption": false

@@ -1,4 +1,5 @@
 import type { ConfigContext, ExpoConfig } from "expo/config";
+import { withInfoPlist } from "expo/config-plugins";
 import appJson from "./app.json" with { type: "json" };
 
 const androidMapsKey = process.env.EXPO_PUBLIC_GOOGLE_MAPS_ANDROID_KEY?.trim();
@@ -23,12 +24,23 @@ function requireProductionApi() {
   if (!/^https:\/\/[^/]+/.test(api)) throw new Error("EXPO_PUBLIC_API_URL must be an https API address for preview and production builds (set it in the EAS environment of the build profile)");
 }
 
+/**
+ * expo-task-manager adds the "fetch" background mode, which RoadAid never uses (only location while a
+ * provider is online). Apple rejects background modes an app does not use (guideline 2.5.4).
+ */
+function withOnlyLocationInBackground(config: ExpoConfig): ExpoConfig {
+  return withInfoPlist(config, (next) => {
+    next.modResults.UIBackgroundModes = ["location"];
+    return next;
+  });
+}
+
 export default ({ config }: ConfigContext): ExpoConfig => {
   requireNativeMapKeys();
   requireProductionApi();
   const base = appJson.expo as ExpoConfig;
 
-  return {
+  return withOnlyLocationInBackground({
     ...config,
     ...base,
     ios: {
@@ -41,5 +53,5 @@ export default ({ config }: ConfigContext): ExpoConfig => {
         ? { config: { googleMaps: { apiKey: androidMapsKey } } }
         : {}),
     },
-  };
+  });
 };

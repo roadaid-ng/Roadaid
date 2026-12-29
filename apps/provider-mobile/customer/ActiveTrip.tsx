@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from "react";
-import { Image, Linking, Pressable, ScrollView, StatusBar, StyleSheet, Text, useWindowDimensions, View } from "react-native";
+import { Image, Pressable, ScrollView, StatusBar, StyleSheet, Text, useWindowDimensions, View } from "react-native";
 import { SafeAreaProvider, SafeAreaView } from "react-native-safe-area-context";
 import MapView, { Marker, Polyline } from "react-native-maps";
 import { History, MapPin, Phone, Share2, Star } from "lucide-react-native";
@@ -12,6 +12,7 @@ import { money, PICKUP_REACHED_M, serviceLabel, servicePresentation } from "./he
 import { mapStyles as m, responderStyles as r } from "./styles";
 import { SearchingBar, TripProgress } from "./TripProgress";
 import type { ApiRequest, ProviderPosition, RoadRequest } from "./types";
+import { callOrExplain } from "../openLink";
 
 function dispatchCopy(request: RoadRequest, waitingForSchedule: boolean) {
   const responderWasTried = (request.events ?? []).some((event) => event.type === "OFFER_SENT");
@@ -122,7 +123,7 @@ export function CustomerActiveMap({ request, position, ageSeconds, busy, error, 
             {responderAssigned && request.provider ? <View style={s.responderCard}>
               {request.provider.avatarUrl ? <Image source={{ uri: request.provider.avatarUrl }} style={s.responderPhoto} /> : <View style={s.responderFallback}>{presentation.icon}</View>}
               <View style={s.responderCardCopy}><Text style={r.responderName} numberOfLines={1}>{request.provider.fullName ?? "Verified RoadAid responder"}</Text><Text style={r.responderRole}>{presentation.role}</Text>{request.provider.providerProfile?.completedJobs ? <View style={s.ratingRow}><Star color={colors.amberDeep} fill={colors.amber} size={15} /><Text style={s.ratingText}>{Number(request.provider.providerProfile.ratingAvg ?? 0).toFixed(1)} · {request.provider.providerProfile.completedJobs} verified jobs</Text></View> : null}</View>
-              <Pressable accessibilityRole="button" accessibilityLabel="Call responder" onPress={() => void Linking.openURL(`tel:${request.provider?.phone}`)} style={r.callButton}><Phone color={colors.white} size={21} /></Pressable>
+              <Pressable accessibilityRole="button" accessibilityLabel="Call responder" onPress={() => void callOrExplain(request.provider?.phone ?? "")} style={r.callButton}><Phone color={colors.white} size={21} /></Pressable>
             </View> : null}
             {request.pickupPin && ["ASSIGNED", "EN_ROUTE"].includes(request.status) ? <View style={s.pinRow} accessible accessibilityLabel={`Pickup PIN ${request.pickupPin.split("").join(" ")}. Give this to the responder.`}><Text style={s.pinLabel}>Pickup PIN · give this to the responder</Text><Text style={s.pinValue}>{request.pickupPin.split("").join(" ")}</Text></View> : null}
             {responderAssigned ? <Pressable accessibilityRole="button" accessibilityLabel={detailsExpanded ? "Hide trip details" : "Show trip details"} accessibilityState={{ expanded: detailsExpanded }} onPress={() => setDetailsExpanded((value) => !value)} style={s.detailsToggle}><Text style={s.detailsToggleText}>{detailsExpanded ? "Hide trip details" : "Trip details"}</Text><Text style={s.detailsToggleText}>{detailsExpanded ? "−" : "+"}</Text></Pressable> : null}

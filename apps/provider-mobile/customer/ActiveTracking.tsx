@@ -1,5 +1,5 @@
 import React from "react";
-import { Linking, Pressable, StyleSheet, Text, View } from "react-native";
+import { Pressable, StyleSheet, Text, View } from "react-native";
 import MapView, { Marker, Polyline } from "react-native-maps";
 import { Phone } from "lucide-react-native";
 import { PickupPin } from "../PickupPin";
@@ -8,6 +8,7 @@ import { colors } from "../ui/theme";
 import { PICKUP_REACHED_M, servicePresentation, statusLabel } from "./helpers";
 import { responderStyles as r } from "./styles";
 import type { ProviderPosition, RoadRequest } from "./types";
+import { callOrExplain } from "../openLink";
 
 const REQUEST_STEPS = [
   "REQUESTED",
@@ -99,7 +100,7 @@ export function ActiveTracking({
         <Pressable
           accessibilityRole="button"
           accessibilityLabel={`Call ${presentation.role.replace("Your ", "")}`}
-          onPress={() => void Linking.openURL(`tel:${request.provider?.phone}`)}
+          onPress={() => void callOrExplain(request.provider?.phone ?? "")}
           style={r.callButton}
         >
           <Phone color={colors.white} size={22} strokeWidth={2.2} />

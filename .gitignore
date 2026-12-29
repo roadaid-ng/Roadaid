@@ -28,3 +28,5 @@ coverage/
 *.p12
 # Local document storage (STORAGE_DRIVER=local): real provider uploads, never committed
 apps/api/uploads/
+# Private store launch plan: kept on this computer only
+/STORE_LAUNCH_PLAN.md
