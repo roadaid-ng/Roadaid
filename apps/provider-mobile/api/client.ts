@@ -268,7 +268,7 @@ export async function request<T>(
   const data = await response.json().catch(() => ({}));
   if (!response.ok)
     throw new ApiError(
-      data.message ?? "Please check your connection and try again.",
+      data.code === "VALIDATION_ERROR" ? "Some details are missing or not right. Check them and try again." : data.message ?? "Please check your connection and try again.",
       typeof data.code === "string" ? data.code : undefined,
       data.details,
     );

@@ -76,7 +76,10 @@ export class AuthService {
         };
         const refuse = (code: string, message: string, retryAt: Date) => {
           const at = retryAt.toLocaleTimeString('en-GB', { timeZone: 'Africa/Lagos', hour: '2-digit', minute: '2-digit' });
-          return new BadRequestException({ code, message: `${message} Try again after ${at}, or call RoadAid on ${SUPPORT_PHONE_DISPLAY}.`, details: { retryAt: retryAt.toISOString() } });
+          // Limits run over 24 hours, so the time is often tomorrow's; without the word it can look already past.
+          const lagosDay = (date: Date) => date.toLocaleDateString('en-GB', { timeZone: 'Africa/Lagos' });
+          const day = lagosDay(retryAt) === lagosDay(now) ? '' : ' tomorrow';
+          return new BadRequestException({ code, message: `${message} Try again after ${at}${day}, or call RoadAid on ${SUPPORT_PHONE_DISPLAY}.`, details: { retryAt: retryAt.toISOString() } });
         };
         const numberLimit = otpDailyLimit();
         const numberRetryAt = await oldestOfLast({ phone }, numberLimit);

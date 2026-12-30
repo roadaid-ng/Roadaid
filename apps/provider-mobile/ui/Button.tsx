@@ -25,5 +25,5 @@ const s = StyleSheet.create({
   button: { minHeight: 56, backgroundColor: colors.amber, borderRadius: 14, alignItems: "center", justifyContent: "center", paddingHorizontal: 16 },
   buttonProvider: { marginTop: 4 },
   disabled: disabledStyle,
-  buttonText: { color: colors.ink, fontWeight: "800", fontSize: 17 },
+  buttonText: { color: colors.ink, textAlign: "center", fontWeight: "800", fontSize: 17 },
 });

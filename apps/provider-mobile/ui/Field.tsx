@@ -1,7 +1,17 @@
 import React from "react";
-import { StyleSheet, Text, TextInput, View } from "react-native";
+import { Platform, StyleSheet, Text, TextInput, View } from "react-native";
 import { colors } from "./theme";
 import { useUiTone } from "./tone";
+
+/**
+ * For people's names. Google's keyboard rewrites Nigerian names ("Sani" becomes "Dani") even with autoCorrect off;
+ * on Android only this keyboard type stops it. The text stays visible.
+ */
+export const nameInput = {
+  autoCapitalize: "words",
+  autoCorrect: false,
+  ...(Platform.OS === "android" ? { keyboardType: "visible-password" as const } : {}),
+} as const;
 
 export function Field({ label, ...props }: React.ComponentProps<typeof TextInput> & { label: string }) {
   const provider = useUiTone() === "provider";

@@ -79,6 +79,8 @@ export function jobEndedMessage(ended: ProviderJobHistory) {
 
 /** Keeps the +234 prefix, drops a local leading 0 (0803… → +234803…) and caps at 10 digits. */
 export function normalizeNigerianPhone(value: string) {
+  // Deleting into the prefix gives "+23", whose digits must not become part of the number ("+23423").
+  if ("+234".startsWith(value)) return "+234";
   const digits = value.replace(/\D/g, "").replace(/^234/, "").replace(/^0/, "");
   return `+234${digits.slice(0, 10)}`;
 }

@@ -15,6 +15,7 @@ import * as Location from "expo-location";
 import { ABUJA_SERVICE_AREA_ERROR, FuelType, isWithinAbujaServiceArea, LockType, ServiceType } from "@roadaid/shared";
 import { io } from "socket.io-client";
 import { showDialog } from "./Dialog";
+import { tidyName } from "./useAccountName";
 import LocationPicker from "./LocationPicker";
 import { resolveAddress } from "./address";
 import { CustomerActiveMap } from "./customer/ActiveTrip";
@@ -24,7 +25,7 @@ import { Notifications } from "./customer/Notifications";
 import { QuoteFooter, QuoteReview } from "./customer/QuoteReview";
 import { RequestHistory } from "./customer/RequestHistory";
 import { Header } from "./customer/Section";
-import { ServiceDetails } from "./customer/ServiceDetails";
+import { isBeneficiaryComplete, ServiceDetails } from "./customer/ServiceDetails";
 import { Support } from "./customer/Support";
 import type { ApiRequest, InboxNotification, PickupState, Quote, Rate, RoadRequest, Screen } from "./customer/types";
 import { useCustomerRequests } from "./customer/useCustomerRequests";
@@ -108,6 +109,10 @@ export default function CustomerExperience({
   useEffect(() => {
     contentScrollRef.current?.scrollTo({ y: 0, animated: false });
   }, [screen]);
+  // Problems are shown at the top of the page; without this, a button lower down seems to do nothing.
+  useEffect(() => {
+    if (error) contentScrollRef.current?.scrollTo({ y: 0, animated: true });
+  }, [error]);
   async function act(fn: () => Promise<void>) {
     setBusy(true);
     setError("");
@@ -207,7 +212,7 @@ export default function CustomerExperience({
         {
           method: "POST",
           headers: { "Idempotency-Key": createKey.current },
-          body: JSON.stringify({ serviceType: service, paymentMethod, pickup, details: details(), beneficiary: bookingForOther ? beneficiary : undefined }),
+          body: JSON.stringify({ serviceType: service, paymentMethod, pickup, details: details(), beneficiary: bookingForOther ? { ...beneficiary, name: tidyName(beneficiary.name) } : undefined }),
         },
         token,
       );
@@ -324,7 +329,7 @@ export default function CustomerExperience({
     <SafeAreaProvider style={{ flex: 1 }}>
       <SafeAreaView style={s.safe} edges={["top", "right", "bottom", "left"]}>
       <StatusBar barStyle="light-content" />
-      <Header onPress={token ? () => setScreen("home") : undefined} />
+      <Header onPress={token ? () => setScreen(screen === "quote" ? "details" : "home") : undefined} />
       <KeyboardAvoidingView style={s.keyboardArea} behavior={Platform.OS === "ios" ? "padding" : "height"}>
       <ScrollView
         ref={(instance) => { contentScrollRef.current = instance; }}
@@ -386,7 +391,7 @@ export default function CustomerExperience({
           totalKobo={quote.priceKobo}
           busy={busy}
           onConfirm={() => void create()}
-          disabled={bookingForOther && (beneficiary.name.trim().length < 2 || !/^\+234\d{10}$/.test(beneficiary.phone))}
+          disabled={bookingForOther && !isBeneficiaryComplete(beneficiary)}
         />
       ) : null}
       </KeyboardAvoidingView>

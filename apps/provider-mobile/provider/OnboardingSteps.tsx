@@ -2,7 +2,7 @@ import React from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 import { FileCheck2, UploadCloud } from "lucide-react-native";
 import { ServiceType } from "@roadaid/shared";
-import { Button, Field, Link, mutedText, Notice, Summary } from "../ui";
+import { Button, Field, Link, mutedText, nameInput, Notice, Summary } from "../ui";
 import { colors } from "../ui/theme";
 import { nameProblem } from "../useAccountName";
 import { Choice } from "./Choice";
@@ -20,7 +20,7 @@ export function ProfileStep({ profile, form, onForm, busy, onSave }: { profile?:
       {profile?.rejectionReason ? (
         <Notice title="Changes requested" body={profile.rejectionReason} warning />
       ) : null}
-      <Field label="Full name (as on your ID)" value={form.fullName} onChangeText={(fullName) => onForm({ ...form, fullName })} placeholder="First and last name" autoCapitalize="words" autoComplete="name" textContentType="name" maxLength={100} />
+      <Field label="Full name (as on your ID)" value={form.fullName} onChangeText={(fullName) => onForm({ ...form, fullName })} placeholder="First and last name" {...nameInput} autoComplete="name" textContentType="name" maxLength={100} />
       <Field label="Operating address" value={form.address} onChangeText={(address) => onForm({ ...form, address })} />
       <View style={p.row}>
         <View style={p.flex}>

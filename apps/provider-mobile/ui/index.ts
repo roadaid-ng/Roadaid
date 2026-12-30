@@ -1,6 +1,6 @@
 export { Button } from "./Button";
 export { Choices, choiceLabel } from "./Choices";
-export { Field } from "./Field";
+export { Field, nameInput } from "./Field";
 export { Link } from "./Link";
 export { Notice, noticeStyles } from "./Notice";
 export { SecondaryButton } from "./SecondaryButton";

@@ -147,6 +147,14 @@ describe('AuthService (Phase 1)', () => {
       expect(prisma.otpCode.findMany.mock.invocationCallOrder[0]).toBeLessThan(prisma.otpCode.create.mock.invocationCallOrder[0]);
     });
 
+    it('says "tomorrow" when the next code is a day away, so the time does not look already past', async () => {
+      const justNow = { createdAt: new Date() };
+      prisma.otpCode.findMany.mockResolvedValue([justNow, justNow, justNow]);
+      await expect(authService.requestOtp('+2348012345678')).rejects.toMatchObject({
+        response: { message: expect.stringMatching(/Try again after \d\d:\d\d tomorrow, or call/) },
+      });
+    });
+
     it('refuses a 4th SMS code to the same phone (install ID) within 24 hours, whatever number is typed', async () => {
       const oldest = new Date('2026-12-11T09:32:00.000Z');
       prisma.otpCode.findMany.mockImplementation(async ({ where }: any) =>

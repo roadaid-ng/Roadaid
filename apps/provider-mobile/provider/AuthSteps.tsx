@@ -1,14 +1,15 @@
 import React, { useState } from "react";
-import { pinSchema } from "@roadaid/shared";
+import { nigerianMobileSchema, pinSchema } from "@roadaid/shared";
 import { StyleSheet, Text } from "react-native";
-import { Button, Field, Link } from "../ui";
+import { Button, Field, Link, nameInput } from "../ui";
 import { Choice } from "./Choice";
 import { nameProblem } from "../useAccountName";
 import { normalizeNigerianPhone } from "./helpers";
 import { Screen } from "./PageShell";
 import type { AccountIntent } from "./types";
 
-const validPhone = (phone: string) => /^\+234\d{10}$/.test(phone);
+const validPhone = (phone: string) => nigerianMobileSchema.safeParse(phone).success;
+const completePhone = (phone: string) => /^\+234\d{10}$/.test(phone);
 
 /** Account type and phone number, before the one-time code is sent. */
 export function PhoneStep({ intent, onIntent, phone, onPhone, busy, onSendOtp }: {
@@ -39,11 +40,12 @@ export function PhoneStep({ intent, onIntent, phone, onPhone, busy, onSendOtp }:
         value={phone}
         onChangeText={(value) => onPhone(normalizeNigerianPhone(value))}
         keyboardType="phone-pad"
-        maxLength={14}
+        maxLength={24} // room to paste a number with spaces; the clean-up above caps the digits
         placeholder="+234 801 234 5678"
         returnKeyType="send"
         onSubmitEditing={() => { if (validPhone(phone) && !busy) onSendOtp(); }}
       />
+      {completePhone(phone) && !validPhone(phone) ? <Text accessibilityLiveRegion="polite" style={s.problem}>Enter a Nigerian mobile number, such as 0803 123 4567.</Text> : null}
       <Button label="Send secure code" onPress={onSendOtp} busy={busy} disabled={!validPhone(phone)} />
       <Text style={s.legal}>
         Provider registration is available only when creating a new account.
@@ -177,7 +179,7 @@ export function NameStep({ provider, busy, onSave, onSignOut }: { provider: bool
         value={name}
         onChangeText={setName}
         placeholder="First and last name"
-        autoCapitalize="words"
+        {...nameInput}
         autoComplete="name"
         textContentType="name"
         maxLength={100}

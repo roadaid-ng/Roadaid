@@ -1,5 +1,14 @@
 # ROADAID — BUILD PROGRESS TRACKER
 
+## Android phone tests — 30 Dec 2026
+Debug build on an Infinix X665B (Android 11) and a Samsung A31 (Android 12) against a local server.
+- **Passed:** required name for new and existing customers and providers; provider application with uploads; a full fuel job (decline, expiry, accept, wrong and right PIN, cash, receipt, ratings both ways); towing and lockout prices; no provider available; cancel; support message; offer alert on a locked phone; Call and WhatsApp; Forgot PIN; refused location in both modes; account deletion in both modes; first open after clearing the app's data; a full towing job (₦22,863, 20% commission); a full lockout job (₦12,000, 20% commission); provider phone locked for 2½ minutes during a job (on USB power) with a location update about every 5 seconds.
+- **Fixed in the app:** backspacing in the phone field added digits ("+23423"); pasted numbers with spaces were cut short; a wrong mobile prefix gave a technical error; towing without a vehicle condition seemed to do nothing because the error was off screen; "Someone else" reached the review page with no name or number; Google's keyboard rewrote names ("Sani" to "Dani"); tapping the address search typed into the middle of the old address; status bar icons were invisible on the pickup map; the back arrow on the review page skipped the details page; small layout fixes.
+- **Fixed in the API:** the sign-in code limit now says "tomorrow" when that is when the next code is allowed.
+- **Known, not fixed:** on the Android 11 phone the status bar icons stay dark on dark headers after a pop-up closes. Fine on the Samsung.
+- **Not tested:** Call buttons on a device that cannot call (skipped on Android; check on an iPad or iPhone without a SIM); refusing notifications (needs Android 13 or newer); address search (the local server has no Google key); a locked phone on battery; a store build.
+- Verification: 301 API and 11 shared tests, app and API typecheck, app lint.
+
 ## Company details and commission bank account — 29 Dec 2026
 - **Website:** the homepage footer and privacy policy name the company, ROADAID LTD (RC 9797976), from `packages/shared` constants. The deletion page and the app's deletion message no longer mention bank details, which the app does not collect.
 - **Bank account in the portal (client request):** Admin → Finance → "RoadAid bank account". Super admins change it after comparing old and new details; Finance reads it; each change is audited in the same transaction. Migration `20261229130000_commission_bank_account`; the `COMMISSION_*` server settings are gone. The provider API response is unchanged, so installed apps show it.

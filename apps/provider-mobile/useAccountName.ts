@@ -14,6 +14,12 @@ export function nameProblem(value: string) {
   return /\p{L}/u.test(value) ? "" : "Enter your name using letters.";
 }
 
+/** "sani musa" → "Sani Musa". A name typed with any capital of its own is kept as typed. */
+export function tidyName(value: string) {
+  const name = value.trim();
+  return name === name.toLowerCase() ? name.replace(/(^|[\s-])\p{L}/gu, (start) => start.toUpperCase()) : name;
+}
+
 /**
  * The signed-in person's name. This version of the app requires one (client decision, 14 Dec 2026); the API does
  * not, so older versions keep working. `undefined` = not known yet, `null` = the account has no name.
@@ -60,7 +66,7 @@ export function useAccountName(token?: string) {
   }, [token, name, adopt]);
 
   const save = useCallback(async (value: string, accessToken: string) => {
-    const saved = await request<{ fullName?: string | null }>("/me", { method: "PATCH", body: JSON.stringify({ fullName: value.trim() }) }, accessToken);
+    const saved = await request<{ fullName?: string | null }>("/me", { method: "PATCH", body: JSON.stringify({ fullName: tidyName(value) }) }, accessToken);
     adopt(saved.fullName ?? value);
   }, [adopt]);
 

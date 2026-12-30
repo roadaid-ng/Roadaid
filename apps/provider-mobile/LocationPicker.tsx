@@ -98,7 +98,7 @@ export default function LocationPicker({ title, initial, token, apiRequest, onCo
 
   return (
     <SafeAreaView style={styles.safe}>
-      <StatusBar barStyle="light-content" />
+      <StatusBar barStyle="dark-content" />
       <MapView userInterfaceStyle="light"
         ref={map}
         style={StyleSheet.absoluteFill}
@@ -135,7 +135,7 @@ export default function LocationPicker({ title, initial, token, apiRequest, onCo
       <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : undefined} style={styles.overlay} pointerEvents="box-none">
         <View style={styles.top}>
           <Pressable accessibilityRole="button" accessibilityLabel="Go back" onPress={onCancel} style={styles.iconButton}><ArrowLeft color="#191D23" size={23} /></Pressable>
-          <View style={styles.searchBox}><Search color="#59636F" size={20} /><TextInput accessibilityLabel={`${title} search`} value={query} onFocus={() => setSearchFocused(true)} onChangeText={(value) => { setQuery(value); setSearchFocused(true); }} placeholder="Search street, landmark or business" placeholderTextColor="#737C87" style={styles.input} returnKeyType="search" />{loading ? <ActivityIndicator color="#191D23" /> : null}</View>
+          <View style={styles.searchBox}><Search color="#59636F" size={20} /><TextInput accessibilityLabel={`${title} search`} selectTextOnFocus value={query} onFocus={() => setSearchFocused(true)} onChangeText={(value) => { setQuery(value); setSearchFocused(true); }} placeholder="Search street, landmark or business" placeholderTextColor="#737C87" style={styles.input} returnKeyType="search" />{loading ? <ActivityIndicator color="#191D23" /> : null}</View>
         </View>
         {searchFocused && suggestions.length ? <FlatList keyboardShouldPersistTaps="handled" data={suggestions} keyExtractor={(item) => item.placeId} style={styles.suggestions} renderItem={({ item }) => <Pressable onPress={() => void choose(item)} style={styles.suggestion}><MapPin color="#83520F" size={20} /><View style={styles.suggestionCopy}><Text style={styles.primary}>{item.primaryText}</Text><Text style={styles.secondary} numberOfLines={2}>{item.secondaryText}</Text></View></Pressable>} /> : null}
         {error ? <View accessibilityLiveRegion="polite" style={styles.error}><Text style={styles.errorText}>{error}</Text></View> : null}
