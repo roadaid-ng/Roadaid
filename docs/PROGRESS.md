@@ -1,5 +1,12 @@
 # ROADAID — BUILD PROGRESS TRACKER
 
+## Google Play graphics — 31 Dec 2026
+- `docs/store/`: 1024 × 500 feature graphic and six 1080 × 1920 screenshots (`android/`), approved by the client. Real app screens from the Samsung with test accounts, at a public spot in Wuse 2.
+- The local server has no Google key, so the tracking screenshot uses an OpenStreetMap road route supplied to the test server. No project code was changed for this.
+- The foreground service video (go online, allow location, notice, lock, unlock, go offline) is on RoadAid's YouTube channel as Unlisted. The link is in the private launch plan.
+- App: the responder card said "1 verified jobs"; now "1 verified job".
+- Verification: picture sizes, the video opens signed out, app typecheck and lint.
+
 ## Android phone tests — 30 Dec 2026
 Debug build on an Infinix X665B (Android 11) and a Samsung A31 (Android 12) against a local server.
 - **Passed:** required name for new and existing customers and providers; provider application with uploads; a full fuel job (decline, expiry, accept, wrong and right PIN, cash, receipt, ratings both ways); towing and lockout prices; no provider available; cancel; support message; offer alert on a locked phone; Call and WhatsApp; Forgot PIN; refused location in both modes; account deletion in both modes; first open after clearing the app's data; a full towing job (₦22,863, 20% commission); a full lockout job (₦12,000, 20% commission); provider phone locked for 2½ minutes during a job (on USB power) with a location update about every 5 seconds.
