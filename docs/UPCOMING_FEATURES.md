@@ -39,3 +39,13 @@ Google or Apple, because the portal is not part of the app.
 ## 4. Customer pictures (suggested: do not build)
 
 Providers do not need them, and they are more personal data to protect and declare to the stores.
+
+## 5. Move uploaded documents to Cloudflare R2 (client decision, 31 Dec 2026: after launch)
+
+**Today:** provider documents are kept in Supabase on its free plan, which pauses after about a week of low activity.
+While it is paused, uploads and document previews fail. It happened on 31 Dec 2026.
+
+**Until the move:** open the Supabase dashboard at least once a week, and before each store submission.
+
+**Needed:** build the S3 connection (`STORAGE_DRIVER=s3` is accepted by the settings but not built), a private bucket,
+its keys on the server, and a copy of the existing documents. Keep the Supabase project until the copy is checked.

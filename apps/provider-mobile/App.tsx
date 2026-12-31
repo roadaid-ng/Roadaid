@@ -173,10 +173,8 @@ function RoadAidApp({ onSessionRestored }: { onSessionRestored: () => void }) {
     } catch (e) {
       const message = e instanceof Error ? e.message : "Unexpected error";
       setError(message);
-      if (message.includes("session has expired")) {
-        setToken(undefined);
-        setStep(trusted ? "pin" : "phone");
-      }
+      // An expired session clears the same details as a sign-out: someone else may sign in on this phone next.
+      if (message.includes("session has expired")) await signOut(message);
     } finally {
       setBusy(false);
     }
@@ -398,8 +396,11 @@ function RoadAidApp({ onSessionRestored }: { onSessionRestored: () => void }) {
       await load(token);
     });
   }
-  async function signOut() {
+  /** Signs out and forgets this account on the phone. `reason` stays on the sign-in screen, such as an expired session. */
+  async function signOut(reason = "") {
     await signOutSession();
+    // Read from storage when a saved session turns out expired while the app is still opening.
+    const device = trusted ?? (await loadTrustedDevice().catch(() => undefined));
     // Stop sharing location (and the "You're online" notification) for the account that just signed out.
     void Location.hasStartedLocationUpdatesAsync(LOCATION_TASK)
       .then((started) => (started ? Location.stopLocationUpdatesAsync(LOCATION_TASK) : undefined))
@@ -411,11 +412,11 @@ function RoadAidApp({ onSessionRestored }: { onSessionRestored: () => void }) {
     setProfile(undefined);
     setMode("CUSTOMER");
     // A phone that signs in by PIN goes back to the PIN screen; "Use a different number" forgets it.
-    setStep(trusted ? "pin" : "phone");
-    setError("");
+    setStep(device ? "pin" : "phone");
+    setError(reason);
     // Clear everything tied to the signed-out account, so the next person on this phone never sees
     // its onboarding details, services, wallet, bank details, jobs or notifications.
-    setPhone(trusted?.phone ?? "+234");
+    setPhone(device?.phone ?? "+234");
     setPendingAuth(undefined);
     setResettingPin(false);
     setCode("");

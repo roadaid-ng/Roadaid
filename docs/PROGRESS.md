@@ -1,5 +1,12 @@
 # ROADAID — BUILD PROGRESS TRACKER
 
+## Reviewer accounts and expired sessions — 31 Dec 2026
+- Both store review accounts are set up on the live server: customer with a name, provider approved for Fuel with labelled sample documents, and two completed cash jobs rated by both sides. Checked live at the same time: address search, road routes, offer alert, fee and commission.
+- Review notes in `docs/STORE_SUBMISSION.md`: what to do when the app asks for a PIN, and the real button names.
+- App fix: when a session expired, only the login was forgotten, so the next person on the phone saw the previous name in the provider form. It now clears the same details as a sign-out, keeps the "session has expired" message, and returns a known phone to its PIN page.
+- Verification: on the Samsung against the local server (session expired on opening and while in use, then a new provider signed up: empty form); app typecheck and lint.
+- Known gap: document uploads failed on the live server because the Supabase project (free plan) had been paused. It was restored and uploads work. The client will move documents to Cloudflare R2 after launch (`docs/UPCOMING_FEATURES.md`). `STORAGE_DRIVER=s3` is accepted by the settings but not built: it falls back to local storage.
+
 ## Google Play graphics — 31 Dec 2026
 - `docs/store/`: 1024 × 500 feature graphic and six 1080 × 1920 screenshots (`android/`), approved by the client. Real app screens from the Samsung with test accounts, at a public spot in Wuse 2.
 - The local server has no Google key, so the tracking screenshot uses an OpenStreetMap road route supplied to the test server. No project code was changed for this.

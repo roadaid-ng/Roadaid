@@ -485,13 +485,15 @@ The same app has a Customer mode and a Provider (responder) mode.
 Sign-in uses a one-time SMS code. These review numbers accept a fixed code and send no SMS:
   Customer:  +234 800 000 0001   code CUSTOMER_CODE
   Provider:  +234 800 000 0002   code PROVIDER_CODE
-If the app asks for a 6-digit PIN, choose any PIN that is not a simple run, then enter any full name if asked.
+Enter the number, then the code. Both accounts already have a name, a PIN and completed jobs.
+If you sign out and the app asks for a PIN, tap "Forgot PIN? Get a code by SMS", enter the same code and
+choose any new 6-digit PIN. To switch accounts, tap "Use a different number".
 
 Service is limited to Abuja. To test a customer request from outside Nigeria, tap "Change"
 next to Pickup, move the map to central Abuja (e.g. Wuse 2) and confirm, then choose a service. Customers pay the
 responder in cash for the roadside service; there are no in-app purchases.
 
-Provider mode: sign in with the provider number and tap "Go online", then allow location
+Provider mode: sign in with the provider number and tap "Share location and go online", then allow location
 "While using the app". While a provider is online their location is shared, including with the
 phone locked, so we can offer them nearby jobs and show the customer live arrival tracking. It
 stops when they go offline. A persistent "You're online" notification (Android) / the blue location
