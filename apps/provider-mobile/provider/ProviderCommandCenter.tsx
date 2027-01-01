@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from "react";
 import { Keyboard, Platform, Pressable, ScrollView, StatusBar, StyleSheet, Text, useWindowDimensions, View } from "react-native";
 import { SafeAreaProvider, SafeAreaView } from "react-native-safe-area-context";
-import MapView, { Marker, Polyline } from "react-native-maps";
+import MapView, { Marker, Polyline, PROVIDER_GOOGLE } from "react-native-maps";
 import { Crosshair, UserRound } from "lucide-react-native";
 import { request } from "../api/client";
 import { aspectLatitudeDelta, fitRoute, ROUTE_RETRY_MS, type RouteResponse } from "../mapFit";
@@ -137,7 +137,7 @@ export function ProviderCommandCenter({ serviceType, jobNotice, onDismissJobNoti
     <SafeAreaProvider style={{ flex: 1 }}>
       <View style={s.providerMapShell}>
         <StatusBar barStyle="dark-content" />
-        <MapView userInterfaceStyle="light" ref={mapRef} style={StyleSheet.absoluteFill} initialRegion={{ ...center, latitudeDelta: 0.05, longitudeDelta: 0.05 }} loadingEnabled loadingBackgroundColor={colors.mapBackground} loadingIndicatorColor={colors.amberDeep} showsUserLocation showsMyLocationButton={false} toolbarEnabled={false} onMapReady={() => setMapReady(true)}>
+        <MapView provider={PROVIDER_GOOGLE} userInterfaceStyle="light" ref={mapRef} style={StyleSheet.absoluteFill} initialRegion={{ ...center, latitudeDelta: 0.05, longitudeDelta: 0.05 }} loadingEnabled loadingBackgroundColor={colors.mapBackground} loadingIndicatorColor={colors.amberDeep} showsUserLocation showsMyLocationButton={false} toolbarEnabled={false} onMapReady={() => setMapReady(true)}>
           {point ? <ResponderMarker coordinate={point} serviceType={serviceType} title="Your live position" /> : null}
           {pickup ?? offerPickup ? <Marker coordinate={(pickup ?? offerPickup)!} title="Customer pickup" anchor={{ x: 0.5, y: 0.5 }}><PickupPin /></Marker> : null}
           {route.length > 1 ? <Polyline coordinates={route} strokeColor={colors.ink} strokeWidth={routeOnRoads ? 5 : 3} lineDashPattern={routeOnRoads ? undefined : [10, 8]} /> : null}

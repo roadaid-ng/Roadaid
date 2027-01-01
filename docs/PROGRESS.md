@@ -1,5 +1,24 @@
 # ROADAID — BUILD PROGRESS TRACKER
 
+## First iPhone build — 1 Jan 2027
+- Build 1 failed: Expo's `ios.config.googleMapsApiKey` asks for the `react-native-google-maps` pod, which react-native-maps 1.29 no longer has. `app.config.ts` now uses the `react-native-maps` plugin instead.
+- iPhones now show Google Maps (SPEC §2 and Google's terms) through `PROVIDER_GOOGLE`; before, they would have shown Apple Maps.
+- Build 2 (1.0.0) finished and was checked: live API only, production push, ROADAID LTD signing, iPhone only, location as the only background mode. Installed from TestFlight on an iPhone: it opens and the map shows. The full test list is still to do.
+- Found on the iPhone: a signed-in provider briefly saw the sign-in page while the app opened, because the loading screen ended before the profile arrived. `App.tsx` now keeps the loading screen, and offers "Try again" if the profile cannot load. Type and lint checks pass; needs iPhone build 3 to confirm. Android gets it in the first update after Google's review.
+- Found on the iPhone: providers could not go online. An iPhone standing still reports heading and speed as -1, and the API refused the location. `locationUpdateSchema` now treats negative values as unknown, so every app version works once the API is deployed.
+- Open: an idle Android provider can stop sending location when the phone sleeps (Doze). The API stops offers after 90 s and sets the provider OFFLINE after 15 min without telling them. SPEC §9.1 battery guidance is not built. Fix waiting for the client's decision.
+
+## Google Play forms — 31 Dec 2026
+- All Play Console declarations saved, including Data safety, foreground service, precise location and advertising ID. Answers are in `docs/STORE_SUBMISSION.md` Part 3.
+- Data safety now also covers what the Google Maps SDK and Firebase collect (crash logs, diagnostics, app interactions, device IDs).
+- Submitted for review on 31 Dec 2026: production, build 2 (1.0.0), Nigeria only. Managed publishing is on, so approval does not make the app public until someone presses Publish.
+
+## Google Play internal test — 31 Dec 2026
+- First store build: 1.0.0, version code 2, uploaded to the Internal testing track. Checked before upload: EAS upload key, live API address only, target SDK 36, 16 KB page support, no camera, storage or background location permission.
+- Google signs new apps with up to three keys. The Android production Maps key must list all of their SHA-1s; the third was only visible on the installed app. The key is now limited to Maps SDK for Android (Places removed; address search uses the server key).
+- Verification on the Play install: map, address search and road route; an offer reached the provider with the phone locked in about 2 seconds; a full fuel job with rating. Provider on Android 12, customer on Android 11.
+- Known gap: not tested on Android 13 or newer, where the app must ask before showing notifications.
+
 ## Reviewer accounts and expired sessions — 31 Dec 2026
 - Both store review accounts are set up on the live server: customer with a name, provider approved for Fuel with labelled sample documents, and two completed cash jobs rated by both sides. Checked live at the same time: address search, road routes, offer alert, fee and commission.
 - Review notes in `docs/STORE_SUBMISSION.md`: what to do when the app asks for a PIN, and the real button names.

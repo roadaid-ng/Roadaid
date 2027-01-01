@@ -43,10 +43,13 @@ export default ({ config }: ConfigContext): ExpoConfig => {
   return withOnlyLocationInBackground({
     ...config,
     ...base,
-    ios: {
-      ...base.ios,
-      config: { ...base.ios?.config, ...(iosMapsKey ? { googleMapsApiKey: iosMapsKey } : {}) },
-    },
+    // Google Maps on both platforms: routes and addresses come from Google, whose terms do not allow them on
+    // another map. Never set ios.config.googleMapsApiKey: Expo then asks for the "react-native-google-maps"
+    // pod, which react-native-maps no longer has, and the iPhone build fails.
+    plugins: [
+      ...(base.plugins ?? []),
+      ["react-native-maps", { iosGoogleMapsApiKey: iosMapsKey, androidGoogleMapsApiKey: androidMapsKey }],
+    ],
     android: {
       ...base.android,
       ...(androidMapsKey

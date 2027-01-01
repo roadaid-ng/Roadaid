@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from "react";
 import { ActivityIndicator, FlatList, Keyboard, KeyboardAvoidingView, Platform, Pressable, StatusBar, StyleSheet, Text, TextInput, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
-import MapView, { Region } from "react-native-maps";
+import MapView, { PROVIDER_GOOGLE, Region } from "react-native-maps";
 import { ArrowLeft, Crosshair, MapPin, Search } from "lucide-react-native";
 import * as Location from "expo-location";
 import { resolveAddress } from "./address";
@@ -99,7 +99,7 @@ export default function LocationPicker({ title, initial, token, apiRequest, onCo
   return (
     <SafeAreaView style={styles.safe}>
       <StatusBar barStyle="dark-content" />
-      <MapView userInterfaceStyle="light"
+      <MapView provider={PROVIDER_GOOGLE} userInterfaceStyle="light"
         ref={map}
         style={StyleSheet.absoluteFill}
         initialRegion={region(point)}

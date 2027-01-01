@@ -23,7 +23,7 @@ import type { AccountIntent, AppMode, AuthSession, Profile, Step } from "./provi
 import { useProviderAccount } from "./provider/useProviderAccount";
 import { useProviderJobs } from "./provider/useProviderJobs";
 import { useProviderLocation } from "./provider/useProviderLocation";
-import { Link, Notice, UiToneContext } from "./ui";
+import { Button, Link, Notice, UiToneContext } from "./ui";
 import { useAccountName } from "./useAccountName";
 
 export { ApiError } from "./api/client";
@@ -115,6 +115,7 @@ function RoadAidApp({ onSessionRestored }: { onSessionRestored: () => void }) {
         setRole(storedRole);
         if (storedRole === Role.PROVIDER) {
           setMode("PROVIDER");
+          setStep("status");
           void load(accessToken);
         } else {
           setMode("CUSTOMER");
@@ -466,8 +467,24 @@ function RoadAidApp({ onSessionRestored }: { onSessionRestored: () => void }) {
   const onAJob = approved && (!jobs.loaded || Boolean(jobs.job) || jobs.offers.length > 0);
   const needsName = Boolean(token) && accountName.name === null && !onAJob && (mode === "CUSTOMER" || (step === "status" && Boolean(profile)));
 
-  if (sessionLoading || accountName.checking) {
+  // A signed-in provider whose profile has not arrived yet: keep the loading screen, never the sign-in page.
+  const openingProvider = Boolean(token) && role === Role.PROVIDER && mode === "PROVIDER" && step === "status" && !profile;
+
+  if (sessionLoading || accountName.checking || (openingProvider && (busy || !error))) {
     return <View style={{ flex: 1, backgroundColor: "#191D23", justifyContent: "center", alignItems: "center" }}><StatusBar barStyle="light-content" /><ActivityIndicator color="#F8B13D" accessibilityLabel="Restoring your session" /></View>;
+  }
+
+  if (token && openingProvider) {
+    return (
+      <UiToneContext.Provider value="provider">
+        <PageShell>
+          <Notice title="We could not open your account" body={error} warning />
+          <Button label="Try again" onPress={() => void load(token)} />
+          <Link label="Switch to Customer mode" onPress={() => { setError(""); setMode("CUSTOMER"); }} />
+          <Link label="Sign out" onPress={() => void signOut()} />
+        </PageShell>
+      </UiToneContext.Provider>
+    );
   }
 
   if (token && needsName) {

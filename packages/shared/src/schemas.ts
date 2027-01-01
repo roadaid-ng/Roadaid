@@ -175,12 +175,15 @@ export const commissionBankAccountSchema = z
   })
   .strict();
 
+/** An iPhone reports heading and speed as -1 when it does not know them, such as while standing still. */
+const unknownWhenNegative = (value?: number) => (value != null && value < 0 ? undefined : value);
+
 export const locationUpdateSchema = z.object({
   lat: z.number().min(-90).max(90),
   lng: z.number().min(-180).max(180),
   accuracy: z.number().nonnegative(),
-  heading: z.number().min(0).max(360).optional(),
-  speed: z.number().nonnegative().optional(),
+  heading: z.number().max(360).optional().transform(unknownWhenNegative),
+  speed: z.number().optional().transform(unknownWhenNegative),
   recordedAt: z.string().datetime(),
   /** The phone's clock when it sent the update, so the server can correct a phone whose clock is wrong. */
   sentAt: z.string().datetime().optional(),

@@ -10,6 +10,7 @@ import {
   Role,
   ServiceType,
   DocumentType,
+  locationUpdateSchema,
 } from '@roadaid/shared';
 import { WalletService } from '../src/wallet/wallet.service';
 
@@ -322,6 +323,21 @@ describe('ProvidersService & Availability Invariants (Phase 1)', () => {
     it('rejects a buffer larger than 200 points', async () => {
       const points = Array.from({ length: 201 }, (_, index) => ({ lat: 9, lng: 7, accuracy: 10, recordedAt: new Date(Date.now() - index).toISOString() }));
       await expect(service.updateLocationBatch('prov-1', points)).rejects.toThrow(BadRequestException);
+    });
+
+    it('accepts an iPhone standing still, which reports heading and speed as -1', async () => {
+      const point = { lat: 9.03, lng: 7.47, accuracy: 10, heading: -1, speed: -1, recordedAt: new Date().toISOString() };
+      const single = locationUpdateSchema.parse(point);
+      expect(single.heading).toBeUndefined();
+      expect(single.speed).toBeUndefined();
+      expect(locationUpdateSchema.parse({ ...point, heading: 0, speed: 3 })).toMatchObject({ heading: 0, speed: 3 });
+      expect(locationUpdateSchema.safeParse({ ...point, heading: 361 }).success).toBe(false);
+
+      prisma.providerProfile.findUnique.mockResolvedValue({ userId: 'prov-1', currentRequestId: null });
+      prisma.$queryRaw.mockResolvedValueOnce([{ recorded_at: new Date() }]);
+      await expect(service.updateLocationBatch('prov-1', [point as never])).resolves.toMatchObject({ accepted: 1, latestAccepted: true });
+      // Stored as unknown, never as a real -1 reading.
+      expect(prisma.$queryRaw.mock.calls.at(-1)).not.toContain(-1);
     });
   });
 });

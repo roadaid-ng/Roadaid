@@ -167,7 +167,7 @@ certificate. Otherwise the map is blank in the store build even though your EAS 
 
 - Short description (80 characters at most): `Fuel delivery, towing and lockout help in Abuja, tracked live to your location.`
 - Full description: what customers can request, how a responder is matched and tracked, and how
-  payment works (card or cash). Add a short section for providers: verified providers receive nearby
+  payment works (cash to the responder). Add a short section for providers: verified providers receive nearby
   jobs while online. Abuja only.
 - App icon: `docs/store/play-icon-512.png`.
 - Feature graphic: 1024 × 500 PNG/JPG (make one: the logo on `#191D23` with "Roadside help in Abuja").
@@ -191,21 +191,30 @@ certificate. Otherwise the map is blank in the store build even though your EAS 
 | Health | No |
 | Location permissions | **No background location.** RoadAid asks only for "While using the app", so Play does not ask for the background location declaration. If Play still shows it, the build includes `ACCESS_BACKGROUND_LOCATION` by mistake: check the merged manifest before submitting. |
 | **Foreground service** | Type **Location**, task "User-initiated location sharing". Purpose: "When a provider taps Go online, RoadAid shows a persistent 'You're online' notification and shares their location so we can offer nearby roadside jobs and show the customer live arrival tracking. It stops when they go offline." Upload a **video** (30–60 s, YouTube unlisted link): sign in as provider → Go online → location prompt "While using the app" → the "You're online" notification → lock the phone → unlock → Go offline. |
+| Precise location | Tick **Live tracking** and **One-time location sharing**. Reason: "Live tracking is a core feature. While a provider is online, and throughout a job, we continuously use their precise position to offer nearby roadside jobs and show the stranded customer live arrival on a map. Coarse location covers about 3 sq km, too wide to match, route or find a car. A one-time button cannot provide continuous updates. Customers use precise location once to set the pickup point, or can search for an address instead." |
+| Advertising ID | No |
 | Account deletion | `https://roadaid.ng/delete-account`. Deletion is also in the app. Customer: the support (help) button on the home screen → **Delete my account**. Provider: Account tab → **Delete my account**. |
 
 **Data safety** answers: data is **encrypted in transit: yes**; users **can request deletion: yes**.
 No data is shared with third parties for advertising.
 
-| Data type | Collected | Purpose | Optional? |
-|---|---|---|---|
-| Location: precise and approximate | Yes | App functionality | Customers: required to request help. Providers: required to go online. |
-| Personal info: name | Yes | App functionality, account management | Required |
-| Personal info: phone number | Yes | Account management, app functionality | Required |
-| Financial info: purchase history | Yes: requests and payments | App functionality | Required |
-| Photos and videos / Files and docs | **Providers only**: ID and licence documents | Fraud prevention, security | Required for providers |
-| Messages: other in-app messages | Support and feedback text | Customer support | Optional |
-| App activity: other actions | Ratings, request history | App functionality | Required |
-| Device or other IDs | Push notification token | App functionality | Required for notifications |
+Checked against the app and the Maps SDK and Firebase disclosure pages on 31 Dec 2026. Every type is **collected**, **not shared**
+(service providers and the person on the job are exempt), **not ephemeral**; photos, files, search and user content are **optional**, the rest **required**.
+
+| Data type | Purpose | Why |
+|---|---|---|
+| Location: approximate, precise | App functionality; Fraud prevention, security and compliance | Pickup point; provider position while online |
+| Personal info: name, phone number, user IDs | App functionality; Fraud prevention, security and compliance; Account management | Account |
+| Personal info: address | App functionality; Fraud prevention, security and compliance | Pickup address; provider operating address |
+| Personal info: other info | App functionality; Fraud prevention, security and compliance | Vehicle and plate number |
+| Financial info: purchase history | App functionality; Fraud prevention, security and compliance | Requests, prices, paid or not |
+| Photos | Fraud prevention, security and compliance | Provider verification |
+| Files and docs | Fraud prevention, security and compliance | Provider verification |
+| App activity: app interactions | Analytics | Google Maps SDK: map use |
+| App activity: in-app search history | App functionality | Address search |
+| App activity: other user-generated content | App functionality | Pickup notes, reviews, support messages |
+| App info and performance: crash logs, diagnostics | Analytics | Google Maps SDK |
+| Device or other IDs | App functionality; Analytics; Developer communications; Fraud prevention, security and compliance | Push token, install ID, Maps and Firebase IDs |
 
 Customers pay the responder in cash, so the app collects no card details.
 
@@ -331,7 +340,7 @@ encryption (HTTPS), which is exempt.
 Add yourself under **TestFlight → Internal Testing**, install the app with the TestFlight app, and check:
 
 - [ ] The app opens, and the consent, sign-in, PIN and name screens work.
-- [ ] The map loads. iPhones use Apple Maps here, Android phones use Google Maps.
+- [ ] The map loads and shows the Google logo. Both iPhones and Android phones use Google Maps.
 - [ ] With the phone outside Abuja or location refused, a pickup can still be chosen on the map.
 - [ ] A customer can request, be matched, track the responder and finish a job.
 - [ ] A provider can upload a document, go online, get an offer with the phone locked, and finish a job.

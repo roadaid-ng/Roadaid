@@ -1,6 +1,6 @@
 import React from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
-import MapView, { Marker, Polyline } from "react-native-maps";
+import MapView, { Marker, Polyline, PROVIDER_GOOGLE } from "react-native-maps";
 import { Phone } from "lucide-react-native";
 import { PickupPin } from "../PickupPin";
 import ResponderMarker, { distanceMeters } from "../ResponderMarker";
@@ -107,7 +107,7 @@ export function ActiveTracking({
         </Pressable>
       </View>
       <View style={s.mapFrame}>
-        <MapView userInterfaceStyle="light"
+        <MapView provider={PROVIDER_GOOGLE} userInterfaceStyle="light"
           style={s.map}
           loadingEnabled
           loadingBackgroundColor={colors.mapBackground}

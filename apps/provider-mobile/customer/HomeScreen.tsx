@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from "react";
 import { ActivityIndicator, Image, Pressable, ScrollView, StatusBar, StyleSheet, Text, useWindowDimensions, View } from "react-native";
 import { SafeAreaProvider, SafeAreaView } from "react-native-safe-area-context";
-import MapView, { Marker } from "react-native-maps";
+import MapView, { Marker, PROVIDER_GOOGLE } from "react-native-maps";
 import { Bell, ChevronRight, Crosshair, History, Info, LogOut, MapPin, Phone, Truck } from "lucide-react-native";
 import { ServiceType } from "@roadaid/shared";
 import { PickupPin } from "../PickupPin";
@@ -40,7 +40,7 @@ export function HomeScreen({ pickup, pickupState, rates, error, onPickup, onLoca
     <SafeAreaProvider style={{ flex: 1 }}>
       <View style={m.mapShell}>
         <StatusBar barStyle="dark-content" />
-        <MapView userInterfaceStyle="light"
+        <MapView provider={PROVIDER_GOOGLE} userInterfaceStyle="light"
           ref={mapRef}
           style={StyleSheet.absoluteFill}
           initialRegion={{ latitude: pickup.lat, longitude: pickup.lng, latitudeDelta: 0.045, longitudeDelta: 0.045 }}
