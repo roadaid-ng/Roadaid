@@ -412,7 +412,7 @@ export class ProvidersService {
       // Going online (or un-pausing) while an offer is still pending keeps the reservation: an ONLINE provider with
       // a pending offer would be picked for a second request and break the one-pending-offer rule (B3).
       const nextState = state === ProviderAvailability.ONLINE && pending ? ProviderAvailability.RESERVED : state;
-      const row = await tx.providerProfile.update({ where: { userId: providerId }, data: { availability: nextState } });
+      const row = await tx.providerProfile.update({ where: { userId: providerId }, data: { availability: nextState, autoOfflineAt: null } });
       return { updated: row, next: nextState, declineOfferId: state !== ProviderAvailability.ONLINE ? pending?.id : undefined };
     });
 
@@ -429,6 +429,14 @@ export class ProvidersService {
     this.realtimeGateway.emitProviderAvailability(providerId, next);
 
     return updated;
+  }
+
+  /**
+   * The sweeper took this provider offline because their phone went quiet, and its location is back: they never chose to
+   * stop, so they go back online without a tap, unless a go-online rule (commission limit, own request) now refuses it.
+   */
+  private async restoreOnline(providerId: string) {
+    await this.setAvailability(providerId, ProviderAvailability.ONLINE).catch(() => undefined);
   }
 
   async updateLocation(providerId: string, input: LocationUpdateDto, emitRealtime = true) {
@@ -470,6 +478,7 @@ export class ProvidersService {
       }
       return accepted.length === 1;
     });
+    if (latestAccepted && profile.autoOfflineAt) await this.restoreOnline(providerId);
     const receivedAt = new Date().toISOString();
     if (latestAccepted && profile.currentRequestId && emitRealtime) await this.publishLocation(providerId, profile.currentRequestId, dto, receivedAt);
     return { success: true, accepted: latestAccepted, receivedAt, warning: dto.accuracy > 200 ? 'LOW_ACCURACY' : undefined, clockSkewSeconds: correction ? Math.round(-correction / 1000) : undefined /* phone ahead of the server: positive */ };
@@ -522,6 +531,7 @@ export class ProvidersService {
         RETURNING recorded_at`;
       return accepted.length === 1;
     });
+    if (latestAccepted && profile.autoOfflineAt) await this.restoreOnline(providerId);
     if (latestAccepted && profile.currentRequestId) {
       await this.publishLocation(providerId, profile.currentRequestId, newest, new Date().toISOString());
     }

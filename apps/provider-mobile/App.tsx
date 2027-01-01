@@ -86,7 +86,7 @@ function RoadAidApp({ onSessionRestored }: { onSessionRestored: () => void }) {
   const approved = profile?.onboardingStatus === OnboardingStatus.APPROVED;
   const jobs = useProviderJobs({ token, approved, act, setError, onCashCollected: () => account.refreshWallet() });
   const account = useProviderAccount({ token, approved, isProvider: role === Role.PROVIDER, showAccount: showProviderAccount, jobStatus: jobs.job?.status, act });
-  const location = useProviderLocation({ token, mode, profile, job: jobs.job, act, load });
+  const location = useProviderLocation({ token, mode, profile, job: jobs.job, act, load, onAvailability: (availability) => setProfile((current) => (current && current.availability !== availability ? { ...current, availability } : current)) });
   // A timed offer only shows on the job center: leave the account pages when one arrives, so it is not missed.
   const offerWaiting = jobs.offers.length > 0;
   useEffect(() => {
@@ -397,6 +397,27 @@ function RoadAidApp({ onSessionRestored }: { onSessionRestored: () => void }) {
       await load(token);
     });
   }
+  /**
+   * An online provider would keep getting jobs in Customer mode and could not request help there, so ask before
+   * taking them offline: doing it silently would cost them jobs (client decision, 1 Jan 2027).
+   */
+  function switchToCustomer() {
+    const leave = () => { setShowProviderAccount(false); setError(""); setMode("CUSTOMER"); };
+    const availability = profile?.availability ?? "OFFLINE";
+    if (jobs.job || availability === "BUSY") {
+      showDialog("Finish your current job first", "You can switch to Customer mode when this job is finished or handed back.");
+      return;
+    }
+    if (!offerWaiting && !["ONLINE", "RESERVED"].includes(availability)) { leave(); return; }
+    showDialog(
+      "Go offline and switch to Customer mode?",
+      `${offerWaiting ? "This declines the job offer waiting for you. " : ""}You won’t receive jobs until you go online again.`,
+      [
+        { text: "Stay online", style: "cancel" },
+        { text: "Go offline and switch", onPress: () => void location.goOffline().then((offline) => { if (offline) leave(); }) },
+      ],
+    );
+  }
   /** Signs out and forgets this account on the phone. `reason` stays on the sign-in screen, such as an expired session. */
   async function signOut(reason = "") {
     await signOutSession();
@@ -528,7 +549,7 @@ function RoadAidApp({ onSessionRestored }: { onSessionRestored: () => void }) {
           onCollectCash={() => void jobs.collectCash()}
           onCancelJob={() => void jobs.cancelJob()}
           onLocationSettings={() => void Linking.openSettings()}
-          onCustomerMode={() => setMode("CUSTOMER")}
+          onCustomerMode={switchToCustomer}
           onAccount={() => setShowProviderAccount(true)}
         />
       </UiToneContext.Provider>
@@ -553,7 +574,7 @@ function RoadAidApp({ onSessionRestored }: { onSessionRestored: () => void }) {
           onReadAll={() => void account.markAllNotificationsRead()}
           onRead={(item) => void account.readNotification(item)}
           onUpload={(docType) => void upload(docType)}
-          onCustomerMode={() => { setShowProviderAccount(false); setMode("CUSTOMER"); }}
+          onCustomerMode={switchToCustomer}
           onSignOut={() => confirmSignOut(() => void signOut())}
           onDeleteAccount={deleteAccount}
         />

@@ -146,7 +146,8 @@ const s = StyleSheet.create({
   servicePrice: { color: colors.slate, fontSize: 13, marginTop: 2, fontVariant: ["tabular-nums"] },
   learnMore: { flexDirection: "row", alignItems: "center", gap: 4, alignSelf: "flex-start", marginLeft: 58, minHeight: 28 },
   learnMoreText: { color: colors.ink, fontSize: 13, fontWeight: "700", textDecorationLine: "underline" },
-  sheetActions: { flexDirection: "row", gap: 8, marginTop: 10, borderTopWidth: 1, borderTopColor: colors.line, paddingTop: 10 },
-  secondaryAction: { flex: 1, minHeight: 48, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8, borderRadius: 12 },
+  sheetActions: { flexDirection: "row", flexWrap: "wrap", justifyContent: "space-around", columnGap: 8, marginTop: 10, borderTopWidth: 1, borderTopColor: colors.line, paddingTop: 10 },
+  // Sized by its label: equal thirds cut "Provider mode" short on an iPhone. Large text wraps to a second line.
+  secondaryAction: { flexShrink: 0, paddingHorizontal: 4, minHeight: 48, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8, borderRadius: 12 },
   secondaryActionText: { color: colors.ink, fontSize: 14, fontWeight: "700" },
 });

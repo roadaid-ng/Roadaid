@@ -254,6 +254,8 @@ model ProviderProfile {
   businessName     String?              @map("business_name") @db.VarChar(255)
   address          String?              @db.VarChar(500)
   availability     ProviderAvailability @default(OFFLINE)
+  /// Set when the sweeper, not the provider, took them offline: their next location puts them back online.
+  autoOfflineAt    DateTime?            @map("auto_offline_at") @db.Timestamptz
   currentRequestId String?              @map("current_request_id") @db.Uuid
   ratingAvg        Decimal              @default(5.0) @map("rating_avg") @db.Decimal(3, 2)
   ratingCount      Int                  @default(0) @map("rating_count")

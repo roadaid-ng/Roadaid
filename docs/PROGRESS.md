@@ -6,6 +6,8 @@
 - Build 2 (1.0.0) finished and was checked: live API only, production push, ROADAID LTD signing, iPhone only, location as the only background mode. Installed from TestFlight on an iPhone: it opens and the map shows. The full test list is still to do.
 - Found on the iPhone: a signed-in provider briefly saw the sign-in page while the app opened, because the loading screen ended before the profile arrived. `App.tsx` now keeps the loading screen, and offers "Try again" if the profile cannot load. Type and lint checks pass; needs iPhone build 3 to confirm. Android gets it in the first update after Google's review.
 - Found on the iPhone: providers could not go online. An iPhone standing still reports heading and speed as -1, and the API refused the location. `locationUpdateSchema` now treats negative values as unknown, so every app version works once the API is deployed.
+- For the next app builds: switching to Customer mode while online asks the provider to go offline first, and the home page no longer cuts off "Provider mode" on iPhone. Not seen on a phone yet.
+- Found on the Infinix: its page said ONLINE while the server found nobody for a request. The app never rechecked its status after the server took it offline. The API now puts such a provider back online when their location returns (all app versions), and the next app builds recheck every 30 s and on reopening.
 - Idle providers: the API now keeps a provider whose phone went quiet available for 4 hours and alerts them if it takes them offline (DECISIONS 24). Checked with tests and on a temporary copy of the local database; not yet on an idle, unplugged phone. Still to build: battery guidance (SPEC §9.1) in the next app update.
 
 ## Google Play forms — 31 Dec 2026

@@ -320,6 +320,22 @@ describe('ProvidersService & Availability Invariants (Phase 1)', () => {
       expect(realtimeGateway.emitProviderLocation).not.toHaveBeenCalled();
     });
 
+    it('puts a provider back online when their phone went quiet and its location returns', async () => {
+      const online = jest.spyOn(service, 'setAvailability').mockResolvedValue({} as never);
+      const point = { lat: 9.1, lng: 7.1, accuracy: 10, recordedAt: new Date().toISOString() };
+      prisma.$queryRaw.mockResolvedValue([{ recorded_at: new Date() }]);
+      prisma.providerProfile.findUnique.mockResolvedValue({ userId: 'prov-1', currentRequestId: null, autoOfflineAt: new Date() });
+      await service.updateLocation('prov-1', point);
+      await service.updateLocationBatch('prov-1', [point]);
+      expect(online.mock.calls).toEqual([['prov-1', ProviderAvailability.ONLINE], ['prov-1', ProviderAvailability.ONLINE]]);
+
+      // A provider who went offline themselves stays offline, whatever their phone still sends.
+      online.mockClear();
+      prisma.providerProfile.findUnique.mockResolvedValue({ userId: 'prov-1', currentRequestId: null, autoOfflineAt: null });
+      await service.updateLocation('prov-1', point);
+      expect(online).not.toHaveBeenCalled();
+    });
+
     it('rejects a buffer larger than 200 points', async () => {
       const points = Array.from({ length: 201 }, (_, index) => ({ lat: 9, lng: 7, accuracy: 10, recordedAt: new Date(Date.now() - index).toISOString() }));
       await expect(service.updateLocationBatch('prov-1', points)).rejects.toThrow(BadRequestException);

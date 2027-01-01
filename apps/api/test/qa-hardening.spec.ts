@@ -135,7 +135,7 @@ describe('QA B2/B3: provider availability toggle', () => {
     const { prisma, realtime, service } = providersHarness(approvedProfile({ availability: ProviderAvailability.UNAVAILABLE }));
     prisma.dispatchOffer.findFirst.mockResolvedValue({ id: 'offer-1' });
     const result = await service.setAvailability('prov-1', ProviderAvailability.ONLINE);
-    expect(prisma.providerProfile.update).toHaveBeenCalledWith({ where: { userId: 'prov-1' }, data: { availability: ProviderAvailability.RESERVED } });
+    expect(prisma.providerProfile.update).toHaveBeenCalledWith({ where: { userId: 'prov-1' }, data: { availability: ProviderAvailability.RESERVED, autoOfflineAt: null } });
     expect(result.availability).toBe(ProviderAvailability.RESERVED);
     expect(realtime.emitProviderAvailability).toHaveBeenCalledWith('prov-1', ProviderAvailability.RESERVED);
   });
@@ -143,7 +143,7 @@ describe('QA B2/B3: provider availability toggle', () => {
   it('B3: with no pending offer the provider simply goes ONLINE', async () => {
     const { prisma, service } = providersHarness(approvedProfile());
     await service.setAvailability('prov-1', ProviderAvailability.ONLINE);
-    expect(prisma.providerProfile.update).toHaveBeenCalledWith({ where: { userId: 'prov-1' }, data: { availability: ProviderAvailability.ONLINE } });
+    expect(prisma.providerProfile.update).toHaveBeenCalledWith({ where: { userId: 'prov-1' }, data: { availability: ProviderAvailability.ONLINE, autoOfflineAt: null } });
   });
 });
 

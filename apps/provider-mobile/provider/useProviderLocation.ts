@@ -19,13 +19,14 @@ import type { Act, AppMode, Job, MapPoint, Profile, TrackingState } from "./type
  */
 type TrackerMode = "IDLE" | "ACTIVE";
 
-export function useProviderLocation({ token, mode, profile, job, act, load }: {
+export function useProviderLocation({ token, mode, profile, job, act, load, onAvailability }: {
   token?: string;
   mode: AppMode;
   profile?: Profile;
   job: Job | null;
   act: Act;
   load: (accessToken: string) => Promise<void>;
+  onAvailability: (availability: Profile["availability"]) => void;
 }) {
   const [trackingState, setTrackingState] = useState<TrackingState>("OFF");
   const [providerPoint, setProviderPoint] = useState<MapPoint>();
@@ -120,9 +121,17 @@ export function useProviderLocation({ token, mode, profile, job, act, load }: {
         // supplementary freshness guarantee while the provider uses the app.
       }
     };
-    void heartbeat();
-    const timer = setInterval(() => void heartbeat(), 30_000);
-    const subscription = AppState.addEventListener("change", (state) => { if (state === "active") void heartbeat(); });
+    // The server can take a provider offline while their phone sleeps. Send the location first (it puts them back online),
+    // but never wait long for GPS: the page must not keep saying ONLINE when the server says otherwise.
+    const sync = async () => {
+      if (AppState.currentState !== "active") return;
+      await Promise.race([heartbeat(), new Promise((resolve) => setTimeout(resolve, 10_000))]);
+      const latest = await request<Profile>("/provider/profile", {}, token).catch(() => undefined);
+      if (active && latest) onAvailability(latest.availability);
+    };
+    void sync();
+    const timer = setInterval(() => void sync(), 30_000);
+    const subscription = AppState.addEventListener("change", (state) => { if (state === "active") void sync(); });
     return () => { active = false; clearInterval(timer); subscription.remove(); };
   }, [token, profile?.availability, job?.id]);
   useEffect(() => {
@@ -173,15 +182,19 @@ export function useProviderLocation({ token, mode, profile, job, act, load }: {
       await load(token);
     });
   }
+  /** Resolves to true once the server has taken the provider offline. */
   async function goOffline() {
-    if (!token || job) return;
+    if (!token || job) return false;
+    let offline = false;
     await act(async () => {
       await request("/provider/availability", { method: "POST", body: JSON.stringify({ state: "OFFLINE" }) }, token);
+      offline = true;
       if (await Location.hasStartedLocationUpdatesAsync(LOCATION_TASK)) await Location.stopLocationUpdatesAsync(LOCATION_TASK);
       trackerMode.current = undefined;
       setTrackingState("OFF");
       await load(token);
     });
+    return offline;
   }
 
   return { trackingState, providerPoint, goOnline, goOffline };

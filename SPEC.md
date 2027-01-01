@@ -183,7 +183,7 @@ LedgerEntryType:    CUSTOMER_PAYMENT | PROVIDER_EARNING | PLATFORM_COMMISSION | 
 
 **customer_vehicles** — id, customer_id, make, model, color, plate_number, vehicle_type (CAR|SUV|VAN|TRUCK|MOTORCYCLE), is_default.
 
-**provider_profiles** — user_id (PK/FK), business_name (nullable), address, availability (enum, default OFFLINE), current_request_id (nullable FK), rating_avg, rating_count, completed_jobs, vehicle_make/model/plate (service vehicle), equipment_notes, onboarding_status (DRAFT | SUBMITTED | APPROVED | REJECTED | SUSPENDED), reviewed_by, reviewed_at, rejection_reason, wallet_balance_kobo (denormalised cache, ledger is truth), review_checks JSONB (default `{}`; admin's manual checks LOCATION / EQUIPMENT / PHONE, each `{by, byName, at}`).
+**provider_profiles** — user_id (PK/FK), business_name (nullable), address, availability (enum, default OFFLINE), auto_offline_at (nullable, set by the sweeper), current_request_id (nullable FK), rating_avg, rating_count, completed_jobs, vehicle_make/model/plate (service vehicle), equipment_notes, onboarding_status (DRAFT | SUBMITTED | APPROVED | REJECTED | SUSPENDED), reviewed_by, reviewed_at, rejection_reason, wallet_balance_kobo (denormalised cache, ledger is truth), review_checks JSONB (default `{}`; admin's manual checks LOCATION / EQUIPMENT / PHONE, each `{by, byName, at}`).
 
 **provider_services** — id, provider_id, service_type, status (ApprovalStatus), details JSON (FUEL: `{containerCapacityLitres, fuelTypes[]}`; TOWING: `{truckType, maxVehicleWeightKg, plate}`; LOCKOUT: `{toolsDescription}`), approved_by, approved_at, rejection_reason. **Unique provider_id: one provider account has exactly one service specialty.**
 
@@ -280,7 +280,7 @@ ONLINE ──(offer sent)──▶ RESERVED ──(offer declined/expired)──
 RESERVED ──(offer accepted)──▶ BUSY ──(job completed/cancelled)──▶ ONLINE
 ONLINE/RESERVED ⇄ UNAVAILABLE (provider "pause" toggle; excluded from dispatch)
 ```
-A provider who stops sending location for longer than `stale_location_seconds` is "quiet" (client decision, 1 Jan 2027): they stay a candidate on their last position for up to 4 hours if their phone is registered for alerts, but every provider with a fresh location is asked first. After 4 hours with no location and no active job, a sweeper sets them `OFFLINE` and sends a "You are offline" alert. Missing an offer never changes a provider's availability.
+A provider who stops sending location for longer than `stale_location_seconds` is "quiet" (client decision, 1 Jan 2027): they stay a candidate on their last position for up to 4 hours if their phone is registered for alerts, but every provider with a fresh location is asked first. After 4 hours with no location and no active job, a sweeper sets them `OFFLINE` and sends a "You are offline" alert; the provider's next location puts them back `ONLINE`, because they did not choose to stop (`auto_offline_at`; cleared by any change they make). Missing an offer never changes a provider's availability.
 
 ---
 
@@ -552,6 +552,7 @@ Screens: Splash → Welcome/Consent (location + privacy) → Phone entry → OTP
 
 The mobile app uses asymmetric role access: `CUSTOMER` accounts can use Customer mode only; `PROVIDER` accounts can switch between Customer and Provider modes. A customer account cannot self-promote after registration. A newly created account may choose provider registration during its first authenticated onboarding flow.
 Screens: Splash → Phone/OTP → **Onboarding wizard** (profile with the provider's full name → select services → service-specific details → document upload with camera/gallery → review & submit) → **Pending approval** screen (per-service status, rejection reasons, re-upload) → **Home** (big Online/Offline toggle, Pause toggle, today's earnings, status chip) → **Incoming offer** (full-screen modal over home with countdown ring driven by server `expiresAt` minus clock offset, pickup address, distance, ETA, service details, estimated earnings, Accept/Decline; must also open from a high-priority push when app is backgrounded) → **Active job** (map, "Navigate" opens Google Maps intent with destination, customer name/call button, status buttons: Start trip → Arrived → Start service → Complete; Cancel with reason) → Earnings (daily/weekly, entries) → Wallet (cash commission owed and how to pay it, history) → Job history → Profile/Documents.
+- **Switching to Customer mode (client, 1 Jan 2027):** offline or paused providers switch at once. An online provider is asked "Go offline and switch to Customer mode?"; a waiting offer is declined if they agree. With a job in progress the app does not switch.
 - Offer sound + vibration; Android notification channel `offers` with `importance=MAX`.
 - Handle: location permission wizard, battery optimisation guidance, offline banner, being forced offline when stale, unapproved/suspended states, resync on foreground.
 - Build via EAS dev client; configure Android foreground service and iOS `UIBackgroundModes: ["location","remote-notification"]` with usage strings.
