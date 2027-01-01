@@ -1,5 +1,5 @@
 import { ConflictException, Injectable, Logger, NotFoundException, OnModuleDestroy, OnModuleInit, Optional } from '@nestjs/common';
-import { OfferStatus, ProviderAvailability, RequestStatus, ServiceType } from '@prisma/client';
+import { OfferStatus, Prisma, ProviderAvailability, RequestStatus, ServiceType } from '@prisma/client';
 import { Queue, Worker } from 'bullmq';
 import IORedis from 'ioredis';
 import { PrismaService } from '../prisma/prisma.service';
@@ -12,11 +12,20 @@ import { verifyPickupPin } from '../requests/pickup-pin';
 import { MapsService } from '../maps/maps.service';
 
 type LockedRequest = { id: string; status: RequestStatus; service_type: ServiceType; offers_made_count: number; search_started_at: Date; dispatch_round: number };
-type Candidate = { user_id: string; dist_m: number; completed_jobs: number; lat: number; lng: number; pickup_lat: number; pickup_lng: number };
+type Candidate = { user_id: string; dist_m: number; completed_jobs: number; lat: number; lng: number; pickup_lat: number; pickup_lng: number; quiet?: boolean };
 // Fallback when Google Routes has no answer: straight-line distance at about 30 km/h (SPEC §7).
 const PICKUP_PIN_MAX_FAILURES = 5;
 const PICKUP_PIN_WINDOW_MS = 15 * 60_000;
 const straightLineEta = (distanceM: number) => Math.max(60, Math.round(Number(distanceM) / 8.3));
+
+// Android stops background location when a phone lies still and unplugged, so a waiting provider can go quiet without
+// doing anything wrong. They stay available this long on their last position, because an offer alert can still wake the
+// phone (client decision, 1 Jan 2027). Missing an offer never changes their availability.
+const QUIET_PROVIDER_SECONDS = 4 * 60 * 60;
+/** A provider with a fresh location, or a quiet one whose phone can still receive an offer alert. */
+const reachableSql = (staleSeconds: number) => Prisma.sql`(pl.received_at > now() - make_interval(secs => ${staleSeconds})
+  OR (pl.received_at > now() - make_interval(secs => ${QUIET_PROVIDER_SECONDS})
+      AND EXISTS (SELECT 1 FROM device_tokens dt WHERE dt.user_id=pp.user_id AND dt.app='PROVIDER')))`;
 
 @Injectable()
 export class DispatchService implements OnModuleInit, OnModuleDestroy {
@@ -116,10 +125,12 @@ export class DispatchService implements OnModuleInit, OnModuleDestroy {
       if (Date.now() - request.search_started_at.getTime() > settings.maxSearchDurationSeconds * 1000) return this.escalateTx(tx, requestId, 'SEARCH_TIMEOUT');
       if (await tx.dispatchOffer.count({ where: { requestId, status: OfferStatus.PENDING } })) return null;
       if (request.offers_made_count >= settings.maxOffers) return this.escalateTx(tx, requestId, 'MAX_OFFERS_REACHED');
+      const reachable = reachableSql(settings.staleLocationSeconds);
       const candidates = await tx.$queryRaw<Candidate[]>`
         SELECT pp.user_id, ST_Distance(pl.location, sr.pickup_location)::float AS dist_m, pp.completed_jobs,
           ST_Y(pl.location::geometry)::float AS lat, ST_X(pl.location::geometry)::float AS lng,
-          ST_Y(sr.pickup_location::geometry)::float AS pickup_lat, ST_X(sr.pickup_location::geometry)::float AS pickup_lng
+          ST_Y(sr.pickup_location::geometry)::float AS pickup_lat, ST_X(sr.pickup_location::geometry)::float AS pickup_lng,
+          pl.received_at <= now() - make_interval(secs => ${settings.staleLocationSeconds}) AS quiet
         FROM service_requests sr
         JOIN provider_profiles pp ON true
         JOIN provider_services ps ON ps.provider_id=pp.user_id AND ps.service_type=sr.service_type AND ps.status='APPROVED'
@@ -128,10 +139,10 @@ export class DispatchService implements OnModuleInit, OnModuleDestroy {
         WHERE sr.id=${requestId}::uuid AND pp.onboarding_status='APPROVED' AND pp.availability='ONLINE' AND pp.current_request_id IS NULL
           AND pp.user_id <> sr.customer_id
           AND COALESCE((SELECT -SUM(le.amount_kobo) FROM ledger_entries le WHERE le.provider_id=pp.user_id AND (le.type='PLATFORM_COMMISSION' OR (le.type='ADJUSTMENT' AND le.description LIKE 'Cash commission settlement%'))), 0) < ${cashCommissionLimit}
-          AND pl.received_at > now() - make_interval(secs => ${settings.staleLocationSeconds}) AND pl.accuracy_m <= 200
+          AND ${reachable} AND pl.accuracy_m <= 200
           AND ST_DWithin(pl.location, sr.pickup_location, ${settings.searchRadiusKm * 1000})
           AND NOT EXISTS (SELECT 1 FROM dispatch_offers o WHERE o.request_id=sr.id AND o.provider_id=pp.user_id AND o.round=${request.dispatch_round})
-        ORDER BY ST_Distance(pl.location, sr.pickup_location), pp.completed_jobs, pp.user_id
+        ORDER BY quiet, ST_Distance(pl.location, sr.pickup_location), pp.completed_jobs, pp.user_id
         LIMIT ${settings.candidateShortlistSize}
         FOR UPDATE OF pp SKIP LOCKED`;
       if (!candidates.length) {
@@ -140,7 +151,7 @@ export class DispatchService implements OnModuleInit, OnModuleDestroy {
           JOIN provider_profiles pp ON pp.user_id=ps.provider_id AND pp.onboarding_status='APPROVED' AND pp.availability='ONLINE' AND pp.current_request_id IS NULL
           JOIN provider_locations pl ON pl.provider_id=pp.user_id
           JOIN users u ON u.id=pp.user_id AND u.status='ACTIVE'
-          WHERE sr.id=${requestId}::uuid AND pl.received_at > now() - make_interval(secs => ${settings.staleLocationSeconds}) AND pl.accuracy_m <= 200
+          WHERE sr.id=${requestId}::uuid AND ${reachable} AND pl.accuracy_m <= 200
           AND pp.user_id <> sr.customer_id
           AND COALESCE((SELECT -SUM(le.amount_kobo) FROM ledger_entries le WHERE le.provider_id=pp.user_id AND (le.type='PLATFORM_COMMISSION' OR (le.type='ADJUSTMENT' AND le.description LIKE 'Cash commission settlement%'))), 0) < ${cashCommissionLimit}
           AND ST_DWithin(pl.location, sr.pickup_location, ${settings.searchRadiusKm * 1000})
@@ -155,7 +166,7 @@ export class DispatchService implements OnModuleInit, OnModuleDestroy {
       const roadEtas = this.maps && Number.isFinite(pickupPoint.lat)
         ? await this.maps.drivingEtas(candidates.map((candidate) => ({ lat: Number(candidate.lat), lng: Number(candidate.lng) })), pickupPoint)
         : [];
-      const best = candidates.map((candidate, index) => ({ ...candidate, eta: roadEtas[index] ?? straightLineEta(candidate.dist_m) })).sort((a, b) => a.eta - b.eta || Number(a.dist_m) - Number(b.dist_m) || a.completed_jobs - b.completed_jobs)[0];
+      const best = candidates.map((candidate, index) => ({ ...candidate, eta: roadEtas[index] ?? straightLineEta(candidate.dist_m) })).sort((a, b) => Number(a.quiet ?? false) - Number(b.quiet ?? false) || a.eta - b.eta || Number(a.dist_m) - Number(b.dist_m) || a.completed_jobs - b.completed_jobs)[0];
       const expiresAt = new Date(Date.now() + settings.offerTimeoutSeconds * 1000);
       const offer = await tx.dispatchOffer.create({ data: { requestId, providerId: best.user_id, sequenceNo: request.offers_made_count + 1, expiresAt, distanceMAtOffer: Number(best.dist_m), etaSecondsAtOffer: best.eta, round: request.dispatch_round } });
       const reserved = await tx.providerProfile.updateMany({ where: { userId: best.user_id, availability: ProviderAvailability.ONLINE, currentRequestId: null }, data: { availability: ProviderAvailability.RESERVED } });
@@ -198,6 +209,14 @@ export class DispatchService implements OnModuleInit, OnModuleDestroy {
     if (!result) return;
     this.realtime.emitOfferExpired(result.provider_id, offerId);
     await this.triggerNext(result.request_id, result.count);
+  }
+
+  /** Going offline without the provider's own tap must never be silent: they would wait for jobs that cannot come. */
+  private async tellProviderOffline(providerId: string, body: string) {
+    this.realtime.emitProviderAvailability(providerId, ProviderAvailability.OFFLINE);
+    await this.notifications
+      .send(providerId, { title: 'You are offline', body, data: { type: 'PROVIDER_WENT_OFFLINE' }, priority: 'high' })
+      .catch((error: unknown) => this.logger.warn(`Offline notice failed: ${error instanceof Error ? error.message : 'unknown error'}`));
   }
 
   async respond(providerId: string, offerId: string, accept: boolean, reason?: string) {
@@ -389,7 +408,8 @@ export class DispatchService implements OnModuleInit, OnModuleDestroy {
     const expired = await this.prisma.dispatchOffer.findMany({ where: { status: OfferStatus.PENDING, expiresAt: { lt: new Date(Date.now() - 3000) } }, select: { id: true } });
     for (const offer of expired) await this.expireOffer(offer.id).catch(() => undefined);
     await this.prisma.$executeRaw`UPDATE provider_profiles pp SET availability='ONLINE', updated_at=now() WHERE availability='RESERVED' AND NOT EXISTS (SELECT 1 FROM dispatch_offers o WHERE o.provider_id=pp.user_id AND o.status='PENDING')`;
-    await this.prisma.$executeRaw`UPDATE provider_profiles pp SET availability='OFFLINE', updated_at=now() FROM provider_locations pl WHERE pl.provider_id=pp.user_id AND pp.current_request_id IS NULL AND pp.availability IN ('ONLINE','UNAVAILABLE') AND pl.received_at < now() - interval '15 minutes'`;
+    const wentOffline = await this.prisma.$queryRaw<Array<{ user_id: string }>>`UPDATE provider_profiles pp SET availability='OFFLINE', updated_at=now() FROM provider_locations pl WHERE pl.provider_id=pp.user_id AND pp.current_request_id IS NULL AND pp.availability IN ('ONLINE','UNAVAILABLE') AND pl.received_at < now() - make_interval(secs => ${QUIET_PROVIDER_SECONDS}) RETURNING pp.user_id`;
+    for (const provider of wentOffline) await this.tellProviderOffline(provider.user_id, 'RoadAid has not received your location for 4 hours. Open RoadAid to go back online and receive jobs.');
     const stalled = await this.prisma.serviceRequest.findMany({ where: { status: RequestStatus.SEARCHING, currentOfferId: null, updatedAt: { lt: new Date(Date.now() - 20_000) } }, select: { id: true, offersMadeCount: true } });
     for (const request of stalled) await this.triggerNext(request.id, request.offersMadeCount);
   }
@@ -423,7 +443,7 @@ export class DispatchService implements OnModuleInit, OnModuleDestroy {
       FROM service_requests sr
       JOIN provider_services ps ON ps.service_type=sr.service_type AND ps.status='APPROVED'
       JOIN provider_profiles pp ON pp.user_id=ps.provider_id AND pp.onboarding_status='APPROVED' AND pp.availability='ONLINE' AND pp.current_request_id IS NULL
-      JOIN provider_locations pl ON pl.provider_id=pp.user_id AND pl.received_at > now() - interval '90 seconds' AND pl.accuracy_m <= 200
+      JOIN provider_locations pl ON pl.provider_id=pp.user_id AND ${reachableSql(90)} AND pl.accuracy_m <= 200
       JOIN users u ON u.id=pp.user_id AND u.status='ACTIVE'
       WHERE sr.id=${requestId}::uuid AND pp.user_id <> sr.customer_id
         AND COALESCE((SELECT -SUM(le.amount_kobo) FROM ledger_entries le WHERE le.provider_id=pp.user_id AND (le.type='PLATFORM_COMMISSION' OR (le.type='ADJUSTMENT' AND le.description LIKE 'Cash commission settlement%'))), 0) < ${cashCommissionLimit}

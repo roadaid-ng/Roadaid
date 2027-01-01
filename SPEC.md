@@ -280,7 +280,7 @@ ONLINE ──(offer sent)──▶ RESERVED ──(offer declined/expired)──
 RESERVED ──(offer accepted)──▶ BUSY ──(job completed/cancelled)──▶ ONLINE
 ONLINE/RESERVED ⇄ UNAVAILABLE (provider "pause" toggle; excluded from dispatch)
 ```
-A provider who stops sending location for longer than `stale_location_seconds` is excluded from candidate queries (state remains; no mutation needed). After 15 minutes with no location and no active job, a sweeper sets them `OFFLINE`.
+A provider who stops sending location for longer than `stale_location_seconds` is "quiet" (client decision, 1 Jan 2027): they stay a candidate on their last position for up to 4 hours if their phone is registered for alerts, but every provider with a fresh location is asked first. After 4 hours with no location and no active job, a sweeper sets them `OFFLINE` and sends a "You are offline" alert. Missing an offer never changes a provider's availability.
 
 ---
 
@@ -311,10 +311,11 @@ async dispatchNext(requestId):
       WHERE pp.onboarding_status = 'APPROVED'
         AND pp.availability = 'ONLINE'
         AND pp.current_request_id IS NULL
-        AND pl.received_at > now() - make_interval(secs => settings.stale_location_seconds)
+        AND (pl.received_at > now() - make_interval(secs => settings.stale_location_seconds)
+             OR (pl.received_at > now() - 4 hours AND provider has a registered device))   # quiet, see 6.2
         AND ST_DWithin(pl.location, $pickup, settings.search_radius_km * 1000)
         AND NOT EXISTS (SELECT 1 FROM dispatch_offers o WHERE o.request_id=$req AND o.provider_id=pp.user_id)
-      ORDER BY dist_m ASC
+      ORDER BY quiet ASC, dist_m ASC                     # fresh locations first
       LIMIT settings.candidate_shortlist_size
       FOR UPDATE OF pp SKIP LOCKED                       # concurrent dispatchers never grab the same provider
 
@@ -322,7 +323,7 @@ async dispatchNext(requestId):
         escalate(req); COMMIT; return
 
     ranked = rankByEta(candidates, pickup)                 # Routes API; on failure use dist_m / 8.3 m/s (~30 km/h) as ETA
-    best = ranked[0]
+    best = ranked[0]                                       # fresh before quiet, then shortest ETA
 
     INSERT dispatch_offers (status='PENDING', expires_at = now()+timeout, sequence_no = offers_made_count+1, eta_seconds_at_offer, ...)
     UPDATE provider_profiles SET availability='RESERVED' WHERE user_id=best.id AND availability='ONLINE'   # check rowcount == 1 else rollback+retry
@@ -596,7 +597,7 @@ The public RoadAid website introduces the Abuja roadside-assistance service with
 4. Pricing: each service formula, min price, towing free km, kobo integer math, price lock.
 5. **Dispatch suite:**
    - nearest/ETA-ranked provider offered first; ETA API failure falls back to distance;
-   - stale location excluded; offline/unavailable/busy/reserved excluded;
+   - fresh location asked before quiet; quiet excluded after 4 hours or without a registered device; offline/unavailable/busy/reserved excluded;
    - decline → next provider; expiry → next provider; exhaustion → ESCALATED + admin alert;
    - same provider never re-offered same request (until admin re-dispatch round);
    - provider with pending offer receives no second offer;
@@ -686,7 +687,7 @@ Bug fixes only. Security review (IDOR, rate limits, secrets), performance pass, 
 4. Commission 20% (2000 bps) of the service fee, client-approved 7 Dec 2026; editable in admin.
 5. Supported devices: Android 10+, iOS 16+.
 6. Gateway: Paystack.
-7. Offer timers: Fuel 30 s, Towing 45 s, Lockout 30 s; radius 15 km; max 5 offers; stale location 90 s.
+7. Offer timers: Fuel 30 s, Towing 45 s, Lockout 30 s; radius 15 km; max 5 offers; location counts as quiet after 90 s, offline after 4 hours.
 8. Expected scale: 20–30 providers, 20–50 requests/day (single API instance is sufficient).
 9. One admin organisation, one city (Abuja); city field is not modelled.
 

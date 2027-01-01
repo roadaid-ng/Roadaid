@@ -167,6 +167,37 @@ describe('DispatchService offer responses', () => {
     expect(tx.dispatchOffer.create).toHaveBeenCalledWith({ data: expect.objectContaining({ providerId: 'farther-but-on-the-road', etaSecondsAtOffer: 300 }) });
   });
 
+  it('asks a provider with a fresh location before a closer one whose phone went quiet', async () => {
+    (service.dispatchNext as jest.Mock).mockRestore();
+    tx.dispatchSettings = { findUnique: jest.fn().mockResolvedValue({ maxSearchDurationSeconds: 600, maxOffers: 5, staleLocationSeconds: 90, searchRadiusKm: 15, candidateShortlistSize: 5, offerTimeoutSeconds: 30 }) };
+    tx.dispatchOffer.count = jest.fn().mockResolvedValue(0);
+    tx.dispatchOffer.create = jest.fn(({ data }) => Promise.resolve({ id: 'offer-11', ...data }));
+    tx.providerProfile.updateMany.mockResolvedValue({ count: 1 });
+    const pickup = { pickup_lat: 9.07, pickup_lng: 7.48 };
+    tx.$queryRaw
+      .mockResolvedValueOnce([{ id: 'request-1', status: RequestStatus.SEARCHING, service_type: 'FUEL', offers_made_count: 0, search_started_at: new Date(), dispatch_round: 1 }])
+      .mockResolvedValueOnce([
+        { user_id: 'quiet-and-close', dist_m: 500, completed_jobs: 0, lat: 9.07, lng: 7.47, quiet: true, ...pickup },
+        { user_id: 'fresh-and-farther', dist_m: 5000, completed_jobs: 0, lat: 9.1, lng: 7.5, quiet: false, ...pickup },
+      ]);
+    realtime.emitOfferNew = jest.fn();
+    await service.dispatchNext('request-1');
+    expect(tx.dispatchOffer.create).toHaveBeenCalledWith({ data: expect.objectContaining({ providerId: 'fresh-and-farther' }) });
+  });
+
+  it('tells a provider when 4 hours without a location takes them offline', async () => {
+    prisma.serviceRequest = { findMany: jest.fn().mockResolvedValue([]) };
+    prisma.dispatchOffer.findMany.mockResolvedValue([]);
+    prisma.$executeRaw = jest.fn().mockResolvedValue(0);
+    prisma.$queryRaw.mockResolvedValueOnce([{ user_id: 'provider-1' }]);
+    realtime.emitProviderAvailability = jest.fn();
+    notifications.send.mockResolvedValue(undefined);
+    await service.sweep();
+    expect(prisma.$queryRaw.mock.calls.at(-1)).toContain(4 * 60 * 60);
+    expect(realtime.emitProviderAvailability).toHaveBeenCalledWith('provider-1', ProviderAvailability.OFFLINE);
+    expect(notifications.send).toHaveBeenCalledWith('provider-1', expect.objectContaining({ title: 'You are offline', priority: 'high' }));
+  });
+
   it('falls back to the straight-line ETA for providers Google Routes cannot answer', async () => {
     (service.dispatchNext as jest.Mock).mockRestore();
     const maps = { drivingEtas: jest.fn().mockResolvedValue([null]) };
