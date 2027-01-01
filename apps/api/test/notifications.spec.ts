@@ -30,3 +30,23 @@ describe('NotificationsService inbox ownership', () => {
     });
   });
 });
+
+describe('Push sound', () => {
+  const env = process.env.NODE_ENV;
+  const realFetch = global.fetch;
+  afterEach(() => { process.env.NODE_ENV = env; global.fetch = realFetch; });
+
+  it('asks for a sound, because iPhones show a push silently without one', async () => {
+    process.env.NODE_ENV = 'development';
+    const fetchMock = jest.fn().mockResolvedValue({ ok: true, json: async () => ({ data: [{ status: 'ok' }] }) });
+    global.fetch = fetchMock as unknown as typeof fetch;
+    const prisma = {
+      notification: { create: jest.fn().mockResolvedValue({ id: 'n1' }) },
+      deviceToken: { findMany: jest.fn().mockResolvedValue([{ id: 'd1', token: 'ExponentPushToken[abc]' }]) },
+    };
+    const service = new NotificationsService(prisma as never, { emitNotification: jest.fn() } as never);
+    await service.send('provider-1', { title: 'New RoadAid offer', body: 'Nearby', channel: 'offers', priority: 'high' });
+    const [message] = JSON.parse(fetchMock.mock.calls[0][1].body);
+    expect(message).toMatchObject({ sound: 'default', channelId: 'offers', priority: 'high' });
+  });
+});

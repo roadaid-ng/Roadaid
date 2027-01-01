@@ -8,6 +8,12 @@
 - Found on the iPhone: providers could not go online. An iPhone standing still reports heading and speed as -1, and the API refused the location. `locationUpdateSchema` now treats negative values as unknown, so every app version works once the API is deployed.
 - For the next app builds: switching to Customer mode while online asks the provider to go offline first, and the home page no longer cuts off "Provider mode" on iPhone. Not seen on a phone yet.
 - Found on the Infinix: its page said ONLINE while the server found nobody for a request. The app never rechecked its status after the server took it offline. The API now puts such a provider back online when their location returns (all app versions), and the next app builds recheck every 30 s and on reopening.
+- For the next app builds: the provider page shows the age of the location in minutes, hours or days ("updated 5 min ago") instead of seconds, and only while online.
+- For the next app builds: opening the map to choose a towing destination or change the pickup closed the app on iPhone (build 2). Only a minimum zoom was set; the map library sent 0 as the maximum and Google Maps throws when the maximum is below the minimum. Both are now set. Not seen on an iPhone yet.
+- iPhone review of the whole app (code and the iPhone side of its libraries, 1 Jan 2027). Not seen on an iPhone yet:
+  - Alerts had no sound on iPhone; the API now asks for one (works for installed versions once deployed).
+  - For the next builds: a locked iPhone could not read the saved session, so an online provider stopped sending their location; pins already present when a map opens were not drawn; the map picker could show a false "outside Abuja" message on opening; the keyboard left a large empty gap on forms; the tracking link was shared twice; location sending is limited to one every 4 seconds.
+  - Still open: on iPhone, provider documents can only be chosen from the Files app, not from Photos.
 - Idle providers: the API now keeps a provider whose phone went quiet available for 4 hours and alerts them if it takes them offline (DECISIONS 24). Checked with tests and on a temporary copy of the local database; not yet on an idle, unplugged phone. Still to build: battery guidance (SPEC §9.1) in the next app update.
 
 ## Google Play forms — 31 Dec 2026

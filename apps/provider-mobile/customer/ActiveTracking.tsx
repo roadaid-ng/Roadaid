@@ -1,7 +1,8 @@
-import React from "react";
+import React, { useState } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 import MapView, { Marker, Polyline, PROVIDER_GOOGLE } from "react-native-maps";
 import { Phone } from "lucide-react-native";
+import { canDrawPins } from "../mapFit";
 import { PickupPin } from "../PickupPin";
 import ResponderMarker, { distanceMeters } from "../ResponderMarker";
 import { colors } from "../ui/theme";
@@ -30,6 +31,8 @@ export function ActiveTracking({
   position?: ProviderPosition;
   ageSeconds: number | null;
 }) {
+  const [mapReady, setMapReady] = useState(false);
+  const drawPins = canDrawPins(mapReady);
   const presentation = servicePresentation(request.serviceType);
   const step = Math.max(0, REQUEST_STEPS.indexOf(request.status));
   const pickup = { latitude: request.pickupLat, longitude: request.pickupLng };
@@ -116,16 +119,17 @@ export function ActiveTracking({
           showsCompass={false}
           showsMyLocationButton={false}
           toolbarEnabled={false}
+          onMapReady={() => setMapReady(true)}
         >
-          {validPickup && !(provider && distanceMeters(provider, pickup) < PICKUP_REACHED_M) && (
+          {drawPins && validPickup && !(provider && distanceMeters(provider, pickup) < PICKUP_REACHED_M) && (
             <Marker coordinate={pickup} title="Your pickup" anchor={{ x: 0.5, y: 0.5 }}>
               <PickupPin />
             </Marker>
           )}
-          {provider && (
+          {drawPins && provider && (
             <ResponderMarker coordinate={provider} heading={position?.heading} speed={position?.speed} serviceType={request.serviceType} title={presentation.role} />
           )}
-          {validPickup && provider && (
+          {drawPins && validPickup && provider && (
             <Polyline
               coordinates={[provider, pickup]}
               strokeColor={colors.amberDeep}

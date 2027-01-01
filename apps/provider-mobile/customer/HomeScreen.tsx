@@ -4,6 +4,7 @@ import { SafeAreaProvider, SafeAreaView } from "react-native-safe-area-context";
 import MapView, { Marker, PROVIDER_GOOGLE } from "react-native-maps";
 import { Bell, ChevronRight, Crosshair, History, Info, LogOut, MapPin, Phone, Truck } from "lucide-react-native";
 import { ServiceType } from "@roadaid/shared";
+import { canDrawPins } from "../mapFit";
 import { PickupPin } from "../PickupPin";
 import ServiceIcon from "../ServiceIcon";
 import { Notice } from "../ui";
@@ -29,6 +30,7 @@ export function HomeScreen({ pickup, pickupState, rates, error, onPickup, onLoca
   onProviderMode?: () => void;
 }) {
   const mapRef = useRef<MapView>(null);
+  const [mapReady, setMapReady] = useState(false);
   const { height: windowHeight } = useWindowDimensions();
   const homeSheetMax = Math.min(430, Math.round(windowHeight * 0.52)) + BOTTOM_INSET;
   const [homeSheetHeight, setHomeSheetHeight] = useState(homeSheetMax);
@@ -50,8 +52,9 @@ export function HomeScreen({ pickup, pickupState, rates, error, onPickup, onLoca
           showsUserLocation
           showsMyLocationButton={false}
           toolbarEnabled={false}
+          onMapReady={() => setMapReady(true)}
         >
-          {pickupState === "resolved" ? <Marker coordinate={{ latitude: pickup.lat, longitude: pickup.lng }} title="Your pickup" anchor={{ x: 0.5, y: 0.5 }}><PickupPin /></Marker> : null}
+          {pickupState === "resolved" && canDrawPins(mapReady) ? <Marker coordinate={{ latitude: pickup.lat, longitude: pickup.lng }} title="Your pickup" anchor={{ x: 0.5, y: 0.5 }}><PickupPin /></Marker> : null}
         </MapView>
         <SafeAreaView style={m.mapChrome} edges={["top", "right", "left"]} pointerEvents="box-none">
           <View style={m.floatingBar}>

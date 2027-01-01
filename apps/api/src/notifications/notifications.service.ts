@@ -76,9 +76,10 @@ export class NotificationsService {
     const expoTokens = tokens.filter(({ token }) => /^(ExponentPushToken|ExpoPushToken)\[.+\]$/.test(token));
     if (!expoTokens.length || process.env.NODE_ENV === 'test') return notification;
     try {
+      // iPhones show a push silently unless it asks for a sound; Android uses the channel's own sound.
       const response = await fetch('https://exp.host/--/api/v2/push/send', {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(expoTokens.map(({ token }) => ({ to: token, title: message.title, body: message.body, data: message.data, priority: message.priority || 'default', channelId: message.channel }))),
+        body: JSON.stringify(expoTokens.map(({ token }) => ({ to: token, title: message.title, body: message.body, data: message.data, sound: 'default', priority: message.priority || 'default', channelId: message.channel }))),
       });
       if (!response.ok) this.logger.warn(`Expo push returned HTTP ${response.status}`);
       else {

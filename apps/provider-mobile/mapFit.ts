@@ -1,7 +1,13 @@
-import { Dimensions } from "react-native";
+import { Dimensions, Platform } from "react-native";
 import type MapView from "react-native-maps";
 
 type Point = { latitude: number; longitude: number };
+
+/**
+ * Whether pins may be drawn. On iPhone, react-native-maps drops markers that are already there when the map is first
+ * created, so they are added once the map is ready.
+ */
+export const canDrawPins = (mapReady: boolean) => Platform.OS !== "ios" || mapReady;
 
 /** What POST /maps/route returns. STRAIGHT_LINE means the server could not get a road route from Google. */
 export type RouteResponse = { points: Array<{ lat: number; lng: number }>; source?: "GOOGLE_ROUTES" | "STRAIGHT_LINE"; fallbackReason?: string };

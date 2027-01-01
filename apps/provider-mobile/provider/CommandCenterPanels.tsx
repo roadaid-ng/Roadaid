@@ -86,6 +86,17 @@ export function OfferPanel({ offer, secondsLeft, busy, onRespond }: { offer: Off
   </>;
 }
 
+/** "just now", "5 min ago", "3 hours ago", "2 days ago". */
+function ageLabel(seconds: number) {
+  const minutes = Math.floor(seconds / 60);
+  if (minutes < 1) return "just now";
+  if (minutes < 60) return `${minutes} min ago`;
+  const hours = Math.floor(minutes / 60);
+  if (hours < 24) return hours === 1 ? "1 hour ago" : `${hours} hours ago`;
+  const days = Math.floor(hours / 24);
+  return days === 1 ? "1 day ago" : `${days} days ago`;
+}
+
 /** Online/offline state, GPS freshness and commission limits while waiting for work. */
 export function IdlePanel({ availability, point, trackingState, commissionPolicy, busy, onGoOnline, onGoOffline, onLocationSettings }: {
   availability: string;
@@ -104,8 +115,9 @@ export function IdlePanel({ availability, point, trackingState, commissionPolicy
     <Text style={sheetText.providerSheetTitle}>{online ? "You’re ready for roadside jobs" : "Go online when you’re ready"}</Text>
     <Text style={sheetText.providerSheetIntro}>{online ? "RoadAid is matching nearby requests to your approved services." : "Share your location to receive one timed offer at a time."}</Text>
     {commissionPolicy?.blocked ? <Notice title="Commission repayment required" body={`You owe ${money(commissionPolicy.dueKobo)} and have reached the ${money(commissionPolicy.limitKobo)} limit. Repay from Account & earnings to go online.`} warning /> : commissionPolicy && commissionPolicy.dueKobo > 0 ? <Text style={sheetText.providerSheetIntro}>Cash commission due: {money(commissionPolicy.dueKobo)} · allowance remaining: {money(commissionPolicy.remainingKobo)}</Text> : null}
-    {point ? <Text accessibilityLiveRegion="polite" style={sheetText.providerSheetIntro}>GPS {point.accuracy == null ? "accuracy unavailable" : `±${Math.round(point.accuracy)} m`} · {locationAgeSeconds == null ? "freshness unavailable" : locationAgeSeconds < 15 ? "updated just now" : `updated ${locationAgeSeconds}s ago`}</Text> : null}
-    {trackingState === "OFF" && online ? <SecondaryButton label="Turn on location sharing" onPress={onLocationSettings} /> : !online && !commissionPolicy?.blocked ? <Button label="Share location and go online" onPress={onGoOnline} busy={busy} /> : null}
+    {/* Offline providers are not tracked, so an age there would only count up and mean nothing. */}
+    {online && point ? <Text style={sheetText.providerSheetIntro}>{point.accuracy == null ? "Location" : `Location accurate to ${Math.round(point.accuracy)} m`}{locationAgeSeconds == null ? "" : ` · updated ${ageLabel(locationAgeSeconds)}`}</Text> : null}
+    {trackingState === "OFF" && online ? <SecondaryButton label="Turn on location sharing" onPress={onLocationSettings} /> : !online && !commissionPolicy?.blocked ? <View style={s.goOnline}><Button label="Share location and go online" onPress={onGoOnline} busy={busy} /></View> : null}
     {online ? <SecondaryButton label="Go offline" onPress={onGoOffline} disabled={busy} /> : null}
   </>;
 }
@@ -116,6 +128,7 @@ export const sheetText = StyleSheet.create({
 });
 
 const s = StyleSheet.create({
+  goOnline: { marginTop: 12 },
   providerIdleIcon: { width: 52, height: 52, borderRadius: 26, alignItems: "center", justifyContent: "center", backgroundColor: colors.chip, marginBottom: 12 },
   providerJobHeading: { flexDirection: "row", alignItems: "center", gap: 13, marginBottom: 6 },
   providerJobIcon: { width: 48, height: 48, borderRadius: 12, alignItems: "center", justifyContent: "center", backgroundColor: colors.ink },

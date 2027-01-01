@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { AppState } from "react-native";
+import { AppState, Platform } from "react-native";
 import * as Location from "expo-location";
 import { OnboardingStatus } from "@roadaid/shared";
 import { request } from "../api/client";
@@ -61,6 +61,8 @@ export function useProviderLocation({ token, mode, profile, job, act, load, onAv
       await Location.startLocationUpdatesAsync(LOCATION_TASK, {
         accuracy: active ? Location.Accuracy.High : Location.Accuracy.Balanced,
         timeInterval: active ? 5000 : 30000,
+        // timeInterval is Android only: this is how an iPhone groups updates while RoadAid is in the background.
+        ...(Platform.OS === "ios" ? { deferredUpdatesInterval: active ? 5000 : 30000 } : {}),
         // A stationary online provider still needs a fresh server heartbeat. A
         // movement threshold lets the backend's 90-second stale-location guard
         // exclude an otherwise available provider while they wait for work.

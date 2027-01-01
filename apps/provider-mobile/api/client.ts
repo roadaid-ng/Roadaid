@@ -8,6 +8,11 @@ export type Session = { accessToken: string; refreshToken: string };
 
 export const ACCESS_TOKEN_KEY = "provider-access-token";
 export const REFRESH_TOKEN_KEY = "provider-refresh-token";
+/**
+ * iPhones hide saved values while the phone is locked unless told otherwise. An online provider's location is sent
+ * with the phone locked, which needs the session. Still unreadable until the first unlock after a restart.
+ */
+export const READABLE_WHEN_LOCKED: SecureStore.SecureStoreOptions = { keychainAccessible: SecureStore.AFTER_FIRST_UNLOCK_THIS_DEVICE_ONLY };
 const REQUEST_TIMEOUT_MS = 15000;
 
 let currentSession: Session | undefined;
@@ -47,8 +52,8 @@ export function roleFromToken(token: string): Role | undefined {
 export async function saveSession(session: Session) {
   currentSession = session;
   await Promise.all([
-    SecureStore.setItemAsync(ACCESS_TOKEN_KEY, session.accessToken),
-    SecureStore.setItemAsync(REFRESH_TOKEN_KEY, session.refreshToken),
+    SecureStore.setItemAsync(ACCESS_TOKEN_KEY, session.accessToken, READABLE_WHEN_LOCKED),
+    SecureStore.setItemAsync(REFRESH_TOKEN_KEY, session.refreshToken, READABLE_WHEN_LOCKED),
   ]);
 }
 

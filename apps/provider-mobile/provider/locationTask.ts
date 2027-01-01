@@ -1,7 +1,8 @@
 import * as Location from "expo-location";
 import * as SecureStore from "expo-secure-store";
 import * as TaskManager from "expo-task-manager";
-import { ACCESS_TOKEN_KEY, refreshSession } from "../api/client";
+import { Platform } from "react-native";
+import { ACCESS_TOKEN_KEY, READABLE_WHEN_LOCKED, refreshSession } from "../api/client";
 import { API } from "../api/config";
 
 export const LOCATION_TASK = "roadaid-provider-location";
@@ -12,7 +13,7 @@ async function readLocationBuffer(): Promise<LocationPoint[]> {
   try { return JSON.parse(await SecureStore.getItemAsync(LOCATION_BUFFER_KEY) || "[]") as LocationPoint[]; }
   catch { return []; }
 }
-async function writeLocationBuffer(points: LocationPoint[]) { await SecureStore.setItemAsync(LOCATION_BUFFER_KEY, JSON.stringify(points.slice(-200))); }
+async function writeLocationBuffer(points: LocationPoint[]) { await SecureStore.setItemAsync(LOCATION_BUFFER_KEY, JSON.stringify(points.slice(-200)), READABLE_WHEN_LOCKED); }
 
 // The background task and the foreground flush both read, change and save the buffer. Running them one at a
 // time stops one save from overwriting points the other just added (M3).
@@ -50,9 +51,17 @@ export function flushLocationBuffer(accessToken: string, additions: LocationPoin
     catch { await writeLocationBuffer(points); }
   });
 }
+// iPhones ignore timeInterval and report about once a second while moving; the server accepts one update a second.
+const IOS_MIN_SEND_MS = 4000;
+let lastIosSendAt = 0;
+
 // Registered at module load: the background task must exist before the OS delivers locations.
 TaskManager.defineTask(LOCATION_TASK, async ({ data, error }) => {
   if (error || !data) return;
+  if (Platform.OS === "ios") {
+    if (Date.now() - lastIosSendAt < IOS_MIN_SEND_MS) return;
+    lastIosSendAt = Date.now();
+  }
   const accessToken = await SecureStore.getItemAsync(ACCESS_TOKEN_KEY);
   const locations = (data as { locations?: Location.LocationObject[] }).locations || [];
   const points = locations.map((location) => ({ lat: location.coords.latitude, lng: location.coords.longitude, accuracy: location.coords.accuracy ?? 0, heading: location.coords.heading ?? undefined, speed: location.coords.speed ?? undefined, recordedAt: new Date(location.timestamp).toISOString() }));

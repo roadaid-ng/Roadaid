@@ -103,7 +103,9 @@ export default function LocationPicker({ title, initial, token, apiRequest, onCo
         ref={map}
         style={StyleSheet.absoluteFill}
         initialRegion={region(point)}
+        // Always set both: on iPhone a missing maximum is sent as 0, and Google Maps crashes when it is below the minimum.
         minZoomLevel={10}
+        maxZoomLevel={21}
         loadingEnabled
         loadingBackgroundColor="#E9ECE8"
         loadingIndicatorColor="#D38A1C"
@@ -115,7 +117,12 @@ export default function LocationPicker({ title, initial, token, apiRequest, onCo
           setSuggestions([]); setSearchFocused(false); Keyboard.dismiss();
           setError("");
         }}
-        onRegionChangeComplete={(next) => {
+        onRegionChangeComplete={(next, details) => {
+          // iPhones also report the map's own starting position here; only a move made by hand changes the address.
+          if (Platform.OS === "ios") {
+            if (!details.isGesture) return;
+            mapGestureActive.current = true;
+          }
           const center = { lat: next.latitude, lng: next.longitude };
           if (!isWithinAbujaServiceArea(center)) {
             setError(ABUJA_SERVICE_AREA_ERROR);

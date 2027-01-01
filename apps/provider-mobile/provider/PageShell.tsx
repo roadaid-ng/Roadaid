@@ -17,7 +17,8 @@ export function PageShell({ children }: React.PropsWithChildren) {
           <Text style={s.tagline}>BUILT FOR CERTAINTY</Text>
         </View>
       </View>
-      <KeyboardAvoidingView style={s.content} behavior={Platform.OS === "ios" ? "padding" : "height"}>
+      {/* iPhone: the ScrollView makes room for the keyboard itself; doing both leaves a large empty gap. */}
+      <KeyboardAvoidingView style={s.content} behavior={Platform.OS === "ios" ? undefined : "height"}>
         <ScrollView
           contentContainerStyle={s.page}
           keyboardShouldPersistTaps="handled"

@@ -4,7 +4,7 @@ import { SafeAreaProvider, SafeAreaView } from "react-native-safe-area-context";
 import MapView, { Marker, Polyline, PROVIDER_GOOGLE } from "react-native-maps";
 import { Crosshair, UserRound } from "lucide-react-native";
 import { request } from "../api/client";
-import { aspectLatitudeDelta, fitRoute, ROUTE_RETRY_MS, type RouteResponse } from "../mapFit";
+import { aspectLatitudeDelta, canDrawPins, fitRoute, ROUTE_RETRY_MS, type RouteResponse } from "../mapFit";
 import { PickupPin } from "../PickupPin";
 import ResponderMarker from "../ResponderMarker";
 import { Notice } from "../ui";
@@ -138,8 +138,8 @@ export function ProviderCommandCenter({ serviceType, jobNotice, onDismissJobNoti
       <View style={s.providerMapShell}>
         <StatusBar barStyle="dark-content" />
         <MapView provider={PROVIDER_GOOGLE} userInterfaceStyle="light" ref={mapRef} style={StyleSheet.absoluteFill} initialRegion={{ ...center, latitudeDelta: 0.05, longitudeDelta: 0.05 }} loadingEnabled loadingBackgroundColor={colors.mapBackground} loadingIndicatorColor={colors.amberDeep} showsUserLocation showsMyLocationButton={false} toolbarEnabled={false} onMapReady={() => setMapReady(true)}>
-          {point ? <ResponderMarker coordinate={point} serviceType={serviceType} title="Your live position" /> : null}
-          {pickup ?? offerPickup ? <Marker coordinate={(pickup ?? offerPickup)!} title="Customer pickup" anchor={{ x: 0.5, y: 0.5 }}><PickupPin /></Marker> : null}
+          {point && canDrawPins(mapReady) ? <ResponderMarker coordinate={point} serviceType={serviceType} title="Your live position" /> : null}
+          {(pickup ?? offerPickup) && canDrawPins(mapReady) ? <Marker coordinate={(pickup ?? offerPickup)!} title="Customer pickup" anchor={{ x: 0.5, y: 0.5 }}><PickupPin /></Marker> : null}
           {route.length > 1 ? <Polyline coordinates={route} strokeColor={colors.ink} strokeWidth={routeOnRoads ? 5 : 3} lineDashPattern={routeOnRoads ? undefined : [10, 8]} /> : null}
         </MapView>
         <SafeAreaView style={s.providerMapTop} edges={["top", "right", "left"]} pointerEvents="box-none">
@@ -158,7 +158,7 @@ export function ProviderCommandCenter({ serviceType, jobNotice, onDismissJobNoti
             else if (grew && offerPickup && fittedOfferId.current) fitRoute(mapRef.current, offerPoints, height, windowHeight);
           }}>
             <View style={s.providerSheetHandle} />
-            <ScrollView style={s.providerSheetScroller} contentContainerStyle={s.providerSheetContent} showsVerticalScrollIndicator={false}>
+            <ScrollView style={s.providerSheetScroller} contentContainerStyle={s.providerSheetContent} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
             {error ? <Notice title="Action failed" body={error} warning /> : null}
             {!job && !offer && jobNotice ? <Pressable accessibilityRole="button" accessibilityLabel={`${jobNotice} Dismiss`} accessibilityLiveRegion="assertive" onPress={onDismissJobNotice} style={s.providerJobNotice}><Notice title={jobNotice.includes("cancelled") ? "Job cancelled" : "Job finished"} body={jobNotice} warning={jobNotice.includes("cancelled")} /></Pressable> : null}
             {job ? (

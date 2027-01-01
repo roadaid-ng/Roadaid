@@ -5,7 +5,7 @@ import MapView, { Marker, Polyline, PROVIDER_GOOGLE } from "react-native-maps";
 import { History, MapPin, Phone, Share2, Star } from "lucide-react-native";
 import { PickupPin } from "../PickupPin";
 import ResponderMarker, { distanceMeters } from "../ResponderMarker";
-import { fitRoute, ROUTE_RETRY_MS, type RouteResponse } from "../mapFit";
+import { canDrawPins, fitRoute, ROUTE_RETRY_MS, type RouteResponse } from "../mapFit";
 import { Button, Link, Notice, SecondaryButton } from "../ui";
 import { BOTTOM_INSET, colors } from "../ui/theme";
 import { money, PICKUP_REACHED_M, serviceLabel, servicePresentation } from "./helpers";
@@ -91,8 +91,8 @@ export function CustomerActiveMap({ request, position, ageSeconds, busy, error, 
       <View style={m.mapShell}>
         <StatusBar barStyle="dark-content" />
         <MapView provider={PROVIDER_GOOGLE} userInterfaceStyle="light" ref={mapRef} style={StyleSheet.absoluteFill} initialRegion={{ ...center, latitudeDelta: 0.04, longitudeDelta: 0.04 }} loadingEnabled loadingBackgroundColor={colors.mapBackground} loadingIndicatorColor={colors.amberDeep} showsCompass={false} toolbarEnabled={false} onMapReady={() => setMapReady(true)}>
-          {provider && distanceMeters(provider, pickup) < PICKUP_REACHED_M ? null : <Marker coordinate={pickup} title="Pickup" anchor={{ x: 0.5, y: 0.5 }}><PickupPin /></Marker>}
-          {provider ? <ResponderMarker coordinate={provider} heading={position?.heading} speed={position?.speed} serviceType={request.serviceType} title={presentation.role} /> : null}
+          {!canDrawPins(mapReady) || (provider && distanceMeters(provider, pickup) < PICKUP_REACHED_M) ? null : <Marker coordinate={pickup} title="Pickup" anchor={{ x: 0.5, y: 0.5 }}><PickupPin /></Marker>}
+          {provider && canDrawPins(mapReady) ? <ResponderMarker coordinate={provider} heading={position?.heading} speed={position?.speed} serviceType={request.serviceType} title={presentation.role} /> : null}
           {route.length > 1 ? <Polyline coordinates={route} strokeColor={colors.ink} strokeWidth={routeOnRoads ? 5 : 3} lineDashPattern={routeOnRoads ? undefined : [10, 8]} /> : null}
         </MapView>
         <SafeAreaView style={m.mapChrome} edges={["top", "right", "left"]} pointerEvents="box-none">

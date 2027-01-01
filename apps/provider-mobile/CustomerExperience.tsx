@@ -330,7 +330,8 @@ export default function CustomerExperience({
       <SafeAreaView style={s.safe} edges={["top", "right", "bottom", "left"]}>
       <StatusBar barStyle="light-content" />
       <Header onPress={token ? () => setScreen(screen === "quote" ? "details" : "home") : undefined} />
-      <KeyboardAvoidingView style={s.keyboardArea} behavior={Platform.OS === "ios" ? "padding" : "height"}>
+      {/* iPhone: the ScrollView makes room for the keyboard itself; doing both leaves a large empty gap. */}
+      <KeyboardAvoidingView style={s.keyboardArea} behavior={Platform.OS === "ios" ? undefined : "height"}>
       <ScrollView
         ref={(instance) => { contentScrollRef.current = instance; }}
         contentContainerStyle={s.page}

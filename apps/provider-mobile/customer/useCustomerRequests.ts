@@ -114,7 +114,6 @@ export function useCustomerRequests({ token, request, connectRealtime, act, setE
     await Share.share({
       title: `RoadAid ${item.code}`,
       message: [`Track my RoadAid request ${item.code}.`, `Status: ${statusLabel(item.status)}.`, item.pickupAddress, statusUrl].filter(Boolean).join("\n"),
-      url: statusUrl,
     });
   }
   async function cancel(id: string) {
