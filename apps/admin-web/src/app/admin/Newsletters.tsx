@@ -10,7 +10,7 @@ type Api = <T>(path: string, options?: RequestInit) => Promise<T>;
 
 const AUDIENCES: Array<{ id: Audience; label: string }> = [
   { id: "CUSTOMERS", label: "Customers" },
-  { id: "PROVIDERS", label: "Providers" },
+  { id: "PROVIDERS", label: "Responders" },
   { id: "EVERYONE", label: "Everyone" },
 ];
 const TITLE_MAX = 65;

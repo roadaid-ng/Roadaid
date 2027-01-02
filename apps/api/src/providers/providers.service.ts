@@ -91,12 +91,12 @@ export class ProvidersService {
     const user = await this.prisma.user.findUnique({ where: { id: userId } });
     if (!user) throw new NotFoundException({ code: 'USER_NOT_FOUND', message: 'User not found' });
     if (user.role === Role.ADMIN) {
-      throw new ForbiddenException({ code: 'PROVIDER_ENROLLMENT_FORBIDDEN', message: 'Administrators cannot register as providers' });
+      throw new ForbiddenException({ code: 'PROVIDER_ENROLLMENT_FORBIDDEN', message: 'Administrators cannot register as responders' });
     }
     if (user.role === Role.CUSTOMER && user.lastLoginAt) {
       throw new ForbiddenException({
         code: 'CUSTOMER_PROVIDER_CONVERSION_BLOCKED',
-        message: 'Customer accounts cannot be converted into provider accounts',
+        message: 'Customer accounts cannot be converted into responder accounts',
       });
     }
     if (user.role === Role.CUSTOMER) {
@@ -135,7 +135,7 @@ export class ProvidersService {
     if (existing && existing.serviceType !== serviceType) {
       throw new ConflictException({
         code: 'PROVIDER_SERVICE_LOCKED',
-        message: `This provider is registered for ${existing.serviceType}. Each provider account can operate one service only.`,
+        message: `This responder is registered for ${existing.serviceType}. Each responder account can operate one service only.`,
       });
     }
 
@@ -287,7 +287,7 @@ export class ProvidersService {
     if (!profile) {
       throw new BadRequestException({
         code: 'PROFILE_INCOMPLETE',
-        message: 'Please complete your provider profile before submitting',
+        message: 'Please complete your responder profile before submitting',
       });
     }
 
@@ -301,7 +301,7 @@ export class ProvidersService {
     if (profile.services.length !== 1) {
       throw new BadRequestException({
         code: 'ONE_SERVICE_REQUIRED',
-        message: 'Choose exactly one service category for this provider account',
+        message: 'Choose exactly one service category for this responder account',
       });
     }
 
@@ -338,7 +338,7 @@ export class ProvidersService {
     if (!profile) {
       throw new NotFoundException({
         code: 'PROVIDER_PROFILE_NOT_FOUND',
-        message: 'Provider profile not found',
+        message: 'Responder profile not found',
       });
     }
 
@@ -349,7 +349,7 @@ export class ProvidersService {
       if (profile.onboardingStatus !== OnboardingStatus.APPROVED) {
         throw new BadRequestException({
           code: 'PROVIDER_NOT_APPROVED',
-          message: 'Your provider application is not approved yet. You cannot go online.',
+          message: 'Your responder application is not approved yet. You cannot go online.',
         });
       }
 
@@ -441,7 +441,7 @@ export class ProvidersService {
 
   async updateLocation(providerId: string, input: LocationUpdateDto, emitRealtime = true) {
     const profile = await this.prisma.providerProfile.findUnique({ where: { userId: providerId } });
-    if (!profile) throw new NotFoundException({ code: 'PROVIDER_PROFILE_NOT_FOUND', message: 'Provider profile not found' });
+    if (!profile) throw new NotFoundException({ code: 'PROVIDER_PROFILE_NOT_FOUND', message: 'Responder profile not found' });
     const correction = clockCorrectionMs(input.sentAt);
     const recordedAt = new Date(Date.parse(input.recordedAt) + correction);
     const dto: LocationUpdateDto = { ...input, recordedAt: recordedAt.toISOString() };
@@ -500,7 +500,7 @@ export class ProvidersService {
     }
     const ordered = [...deduplicated.values()].sort((a, b) => Date.parse(a.recordedAt) - Date.parse(b.recordedAt));
     const profile = await this.prisma.providerProfile.findUnique({ where: { userId: providerId } });
-    if (!profile) throw new NotFoundException({ code: 'PROVIDER_PROFILE_NOT_FOUND', message: 'Provider profile not found' });
+    if (!profile) throw new NotFoundException({ code: 'PROVIDER_PROFILE_NOT_FOUND', message: 'Responder profile not found' });
     const newest = ordered[ordered.length - 1];
     const payload = JSON.stringify(ordered.map((point) => ({ ...point, recorded_at: point.recordedAt })));
     const latestAccepted = await this.prisma.$transaction(async (tx) => {
@@ -561,7 +561,7 @@ export class ProvidersService {
     if (!user || user.role !== Role.PROVIDER) {
       throw new ForbiddenException({
         code: 'PROVIDER_ROLE_REQUIRED',
-        message: 'A provider account is required for this operation',
+        message: 'A responder account is required for this operation',
       });
     }
 

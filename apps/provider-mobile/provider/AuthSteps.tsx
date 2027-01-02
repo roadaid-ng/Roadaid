@@ -21,7 +21,7 @@ export function PhoneStep({ intent, onIntent, phone, onPhone, busy, onSendOtp }:
   return (
     <Screen
       title="How will you use RoadAid?"
-      intro="Choose Customer for roadside help, or Provider to join Abuja’s verified response network."
+      intro="Choose Customer for roadside help, or Responder to join Nigeria’s verified response network."
     >
       <Choice
         label="Customer"
@@ -30,7 +30,7 @@ export function PhoneStep({ intent, onIntent, phone, onPhone, busy, onSendOtp }:
         onPress={() => onIntent("CUSTOMER")}
       />
       <Choice
-        label="Provider"
+        label="Responder"
         detail="Register or sign in to respond to roadside requests"
         selected={intent === "PROVIDER"}
         onPress={() => onIntent("PROVIDER")}
@@ -48,8 +48,8 @@ export function PhoneStep({ intent, onIntent, phone, onPhone, busy, onSendOtp }:
       {completePhone(phone) && !validPhone(phone) ? <Text accessibilityLiveRegion="polite" style={s.problem}>Enter a Nigerian mobile number, such as 0803 123 4567.</Text> : null}
       <Button label="Send secure code" onPress={onSendOtp} busy={busy} disabled={!validPhone(phone)} />
       <Text style={s.legal}>
-        Provider registration is available only when creating a new account.
-        Existing providers can use both modes.
+        Responder registration is available only when creating a new account.
+        Existing responders can use both modes.
       </Text>
     </Screen>
   );
@@ -172,7 +172,7 @@ export function NameStep({ provider, busy, onSave, onSignOut }: { provider: bool
   return (
     <Screen
       title="What’s your name?"
-      intro={provider ? "Customers will see it, so they know who is coming to help." : "Your provider will see it, so they know who they are coming to help."}
+      intro={provider ? "Customers will see it, so they know who is coming to help." : "Your responder will see it, so they know who they are coming to help."}
     >
       <Field
         label="Full name"

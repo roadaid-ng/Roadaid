@@ -65,7 +65,7 @@ export class RequestsService {
       throw new BadRequestException({
         code: "PROVIDER_MUST_BE_OFFLINE",
         message:
-          "Switch to Provider mode and go offline before requesting roadside assistance",
+          "Switch to Responder mode and go offline before requesting roadside assistance",
       });
     }
     const [quote, commission, vehicle] = await Promise.all([

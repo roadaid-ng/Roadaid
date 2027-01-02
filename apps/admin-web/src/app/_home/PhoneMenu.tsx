@@ -6,7 +6,7 @@ import { Menu, X } from "lucide-react";
 const LINKS = [
   ["#services", "Services"],
   ["#how-it-works", "How it works"],
-  ["#providers", "For providers"],
+  ["#providers", "For responders"],
   ["#support", "Support"],
 ];
 

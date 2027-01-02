@@ -6,7 +6,7 @@ type Role = "SUPER_ADMIN" | "OPERATIONS" | "FINANCE";
 export type AdminUser = { id: string; fullName?: string | null; email?: string | null; phone: string; adminRole: Role; status: string; lastLoginAt?: string | null; createdAt: string };
 
 const ROLES: Array<{ id: Role; label: string; can: string }> = [
-  { id: "OPERATIONS", label: "Operations", can: "Requests, providers, customers, support and settings" },
+  { id: "OPERATIONS", label: "Operations", can: "Requests, responders, customers, support and settings" },
   { id: "FINANCE", label: "Finance", can: "Payments, payouts, commission and reports" },
   { id: "SUPER_ADMIN", label: "Super admin", can: "Everything, including who can use the portal" },
 ];

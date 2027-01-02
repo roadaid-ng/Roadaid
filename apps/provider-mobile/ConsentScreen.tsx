@@ -15,8 +15,8 @@ export async function hasAcceptedConsent() {
 
 const POINTS: Array<[string, string]> = [
   ["Your phone number and name", "To sign you in and so you and your responder can call each other during a job."],
-  ["Your location", "Customers: the pickup point for a request. Providers: your position while you are online, including when the phone is locked or RoadAid is in the background, so we can send you nearby jobs and show customers your arrival."],
-  ["Provider documents", "To verify providers before they take jobs."],
+  ["Your location", "Customers: the pickup point for a request. Responders: your position while you are online, including when the phone is locked or RoadAid is in the background, so we can send you nearby jobs and show customers your arrival."],
+  ["Responder documents", "To verify responders before they take jobs."],
   ["Requests and payments", "Kept as service and financial records."],
 ];
 
@@ -40,7 +40,7 @@ export function ConsentScreen({ onAccept }: { onAccept: () => void }) {
             <Text style={s.pointBody}>{body}</Text>
           </View>
         ))}
-        <Text style={s.intro}>You can delete your account at any time from Help (customers) or the account page (providers).</Text>
+        <Text style={s.intro}>You can delete your account at any time from Help (customers) or the account page (responders).</Text>
         <Link label="Read the privacy policy" onPress={() => void Linking.openURL(PRIVACY_POLICY_URL)} />
         <Button label="Agree and continue" onPress={() => void accept()} />
       </PageShell>

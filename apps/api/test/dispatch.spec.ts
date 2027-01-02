@@ -84,7 +84,7 @@ describe('DispatchService offer responses', () => {
     expect(result.accepted).toBe(true);
     expect(tx.serviceRequest.update).toHaveBeenCalledWith(expect.objectContaining({ data: expect.objectContaining({ etaSeconds: 420 }) }));
     expect(tx.providerProfile.update).toHaveBeenCalledWith({ where: { userId: 'provider-1' }, data: { availability: ProviderAvailability.BUSY, currentRequestId: 'request-1' } });
-    expect(notifications.send).toHaveBeenCalledWith('customer-1', expect.objectContaining({ title: 'Provider assigned' }));
+    expect(notifications.send).toHaveBeenCalledWith('customer-1', expect.objectContaining({ title: 'Responder assigned' }));
   });
 
   it('declines atomically and releases the reserved provider', async () => {
@@ -138,7 +138,7 @@ describe('DispatchService offer responses', () => {
       .mockResolvedValueOnce([{ count: 0n }]); // eligibility check applies the same exclusion
     tx.serviceRequest.update.mockResolvedValueOnce({ id: 'request-1', customerId: 'customer-1' });
     await service.dispatchNext('request-1');
-    expect(notifications.send).toHaveBeenCalledWith('customer-1', expect.objectContaining({ title: 'No responder accepted your request', data: expect.objectContaining({ type: 'REQUEST_NO_PROVIDER' }) }));
+    expect(notifications.send).toHaveBeenCalledWith('customer-1', expect.objectContaining({ title: 'No responder is available', data: expect.objectContaining({ type: 'REQUEST_NO_PROVIDER' }) }));
     const eligibilitySql = (tx.$queryRaw.mock.calls[2][0] as TemplateStringsArray).join('?');
     expect(eligibilitySql).toContain('NOT EXISTS (SELECT 1 FROM dispatch_offers o WHERE o.request_id=sr.id AND o.provider_id=pp.user_id AND o.round=');
     expect(tx.serviceRequest.update).toHaveBeenCalledWith(expect.objectContaining({ data: expect.objectContaining({ status: RequestStatus.ESCALATED }) }));

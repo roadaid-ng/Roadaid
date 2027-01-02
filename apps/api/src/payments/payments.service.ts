@@ -15,7 +15,7 @@ export class PaymentsService {
     if (process.env.CUSTOMER_ONLINE_PAYMENTS_ENABLED !== 'true') throw new BadRequestException({ code: 'ONLINE_PAYMENTS_DISABLED', message: 'Customer online payments are currently disabled' });
     const request = await this.prisma.serviceRequest.findFirst({ where: { id: requestId, customerId }, include: { customer: true } });
     if (!request) throw new NotFoundException({ code: 'REQUEST_NOT_FOUND', message: 'Request not found' });
-    if (request.paymentMode === 'CASH') throw new BadRequestException({ code: 'CASH_PAYMENT_SELECTED', message: 'This request will be paid in cash to the provider' });
+    if (request.paymentMode === 'CASH') throw new BadRequestException({ code: 'CASH_PAYMENT_SELECTED', message: 'This request will be paid in cash to the responder' });
     const allowed = request.paymentMode === 'ONLINE_AFTER_ACCEPT'
       ? new Set<RequestStatus>([RequestStatus.ASSIGNED, RequestStatus.EN_ROUTE, RequestStatus.ARRIVED]).has(request.status)
       : request.status === RequestStatus.COMPLETED;

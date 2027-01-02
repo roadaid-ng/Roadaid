@@ -86,7 +86,7 @@ export class WalletService implements OnModuleInit, OnModuleDestroy {
     const before = await this.commissionPolicy(providerId);
     const result = await this.prisma.$transaction(async (tx) => {
       const [profile] = await tx.$queryRaw<Array<{ user_id: string }>>`SELECT user_id FROM provider_profiles WHERE user_id=${providerId}::uuid FOR UPDATE`;
-      if (!profile) throw new NotFoundException({ code: 'PROVIDER_NOT_FOUND', message: 'Provider not found' });
+      if (!profile) throw new NotFoundException({ code: 'PROVIDER_NOT_FOUND', message: 'Responder not found' });
       if (await tx.commissionPayment.findUnique({ where: { bankReference: reference } }))
         throw new ConflictException({ code: 'BANK_REFERENCE_USED', message: 'This bank reference has already been recorded' });
       const owed = await tx.$queryRaw<Array<{ requestId: string; code: string; amountKobo: bigint }>>`
@@ -99,7 +99,7 @@ export class WalletService implements OnModuleInit, OnModuleDestroy {
         HAVING SUM(le.amount_kobo) < 0
         ORDER BY MIN(le.created_at) ASC`;
       const dueKobo = owed.reduce((sum, row) => sum + row.amountKobo, 0n);
-      if (dueKobo === 0n) throw new BadRequestException({ code: 'NOTHING_OWED', message: 'This provider owes no cash commission' });
+      if (dueKobo === 0n) throw new BadRequestException({ code: 'NOTHING_OWED', message: 'This responder owes no cash commission' });
       if (amountKobo > dueKobo)
         throw new BadRequestException({ code: 'OVERPAYMENT', message: `That is more than the ${dueKobo} kobo owed. Record at most the amount owed and refund the difference.`, details: { dueKobo: dueKobo.toString(), extraKobo: (amountKobo - dueKobo).toString() } });
       const payment = await tx.commissionPayment.create({ data: { providerId, amountKobo, bankReference: reference, recordedBy: adminId } });

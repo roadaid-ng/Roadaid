@@ -88,7 +88,7 @@ export function normalizeNigerianPhone(value: string) {
 export function onboardingMessage(profile?: Profile) {
   if (profile?.rejectionReason) return profile.rejectionReason;
   if (profile?.onboardingStatus === OnboardingStatus.APPROVED) {
-    return "Your provider account is approved. Complete the location check to go online and receive matching offers.";
+    return "Your responder account is approved. Complete the location check to go online and receive matching offers.";
   }
   if (profile?.onboardingStatus === OnboardingStatus.REJECTED) {
     return "Your application needs changes before it can be approved. Review the requested updates below.";

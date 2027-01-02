@@ -1,7 +1,7 @@
 import React from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 import { ChevronLeft, MapPin, Minus, Plus } from "lucide-react-native";
-import { FuelType, LockType, MAX_FUEL_LITRES, MIN_FUEL_LITRES, ServiceType } from "@roadaid/shared";
+import { MAX_FUEL_LITRES, MIN_FUEL_LITRES, ServiceType } from "@roadaid/shared";
 import ServiceIcon from "../ServiceIcon";
 import { Button, Choices, Field, Link, mutedText, nameInput, Notice } from "../ui";
 import { colors } from "../ui/theme";
@@ -10,19 +10,18 @@ import { money } from "./helpers";
 import { Section } from "./Section";
 import type { PickupPoint, Rate } from "./types";
 
-export type FuelDetails = { fuelType: FuelType; litres: string };
+export type FuelDetails = { litres: string };
 export type TowDetails = { address: string; vehicleCondition: string; lat: string; lng: string };
 export type Beneficiary = { name: string; phone: string };
 /** The responder needs a name and a full number to reach the person being helped. */
 export const isBeneficiaryComplete = ({ name, phone }: Beneficiary) => name.trim().length >= 2 && /^\+234\d{10}$/.test(phone);
 
 /** Service-specific details, pickup and who needs help, before the price is calculated. */
-export function ServiceDetails({ service, fuelRate, fuel, onFuel, tow, onTow, lockType, onLockType, notes, onNotes, pickup, onPickup, bookingForOther, onBookingForOther, beneficiary, onBeneficiary, busy, onChooseDestination, onChoosePickup, onQuote, onChangeService }: {
+export function ServiceDetails({ service, fuelRate, fuel, onFuel, tow, onTow, notes, onNotes, pickup, onPickup, bookingForOther, onBookingForOther, beneficiary, onBeneficiary, busy, onChooseDestination, onChoosePickup, onQuote, onChangeService }: {
   service: ServiceType;
   fuelRate?: Rate;
   fuel: FuelDetails; onFuel: (value: FuelDetails) => void;
   tow: TowDetails; onTow: (value: TowDetails) => void;
-  lockType: LockType; onLockType: (value: LockType) => void;
   notes: string; onNotes: (value: string) => void;
   pickup: PickupPoint; onPickup: (value: PickupPoint) => void;
   bookingForOther: boolean; onBookingForOther: (value: boolean) => void;
@@ -37,26 +36,24 @@ export function ServiceDetails({ service, fuelRate, fuel, onFuel, tow, onTow, lo
     <Section
       title={
         service === ServiceType.FUEL
-          ? "Fuel delivery details"
+          ? "Petrol delivery details"
           : service === ServiceType.TOWING
             ? "Towing details"
             : "Lockout details"
       }
-      intro="Tell Operations exactly what the responder should prepare for."
+      intro={service === ServiceType.LOCKOUT ? "For keys locked inside the vehicle." : "Tell Operations exactly what the responder should prepare for."}
       icon={<ServiceIcon service={service} size={28} color={colors.white} />}
     >
       {service === ServiceType.FUEL && (
         <>
-          <Text style={s.label}>FUEL TYPE</Text>
-          <Choices values={Object.values(FuelType)} value={fuel.fuelType} onChange={(v) => onFuel({ ...fuel, fuelType: v as FuelType })} />
-          <Text style={s.label}>HOW MANY LITRES?</Text>
+          <Text style={s.label}>HOW MANY LITRES OF PETROL?</Text>
           <LitreStepper litres={Number(fuel.litres) || 0} onChange={(litres) => onFuel({ ...fuel, litres: String(litres) })} />
           {fuelRate && Number(fuel.litres) > 0 ? (
             <View accessible accessibilityLabel={`Estimated total ${money(fuelRate.perLitreKobo * Number(fuel.litres) + fuelRate.baseKobo)}`}>
-              <View style={s.priceRow}><Text style={s.priceText}>Fuel ({fuel.litres} L × {money(fuelRate.perLitreKobo)})</Text><Text style={s.priceText}>{money(fuelRate.perLitreKobo * Number(fuel.litres))}</Text></View>
+              <View style={s.priceRow}><Text style={s.priceText}>Petrol ({fuel.litres} L × {money(fuelRate.perLitreKobo)})</Text><Text style={s.priceText}>{money(fuelRate.perLitreKobo * Number(fuel.litres))}</Text></View>
               <View style={[s.priceRow, s.priceRowDivider]}><Text style={s.priceText}>Delivery</Text><Text style={s.priceText}>{money(fuelRate.baseKobo)}</Text></View>
               <View style={s.priceRow}><Text style={s.priceTotal}>Total</Text><Text style={s.priceTotal}>{money(fuelRate.perLitreKobo * Number(fuel.litres) + fuelRate.baseKobo)}</Text></View>
-              <Text style={mutedText.muted}>You pay the provider when they arrive. The price is locked when you send the request.</Text>
+              <Text style={mutedText.muted}>You pay the responder when they arrive. The price is locked when you send the request.</Text>
             </View>
           ) : null}
         </>
@@ -74,8 +71,7 @@ export function ServiceDetails({ service, fuelRate, fuel, onFuel, tow, onTow, lo
       )}
       {service === ServiceType.LOCKOUT && (
         <>
-          <Notice title="Basic vehicle entry" body="Your exact price covers non-destructive vehicle entry. Replacement keys, electronic programming, damaged locks and parts are not included." />
-          <Choices values={Object.values(LockType)} value={lockType} onChange={(v) => onLockType(v as LockType)} />
+          <Notice title="Basic vehicle entry" body="Your exact price covers non-destructive vehicle entry." />
           <Field label="Notes (optional)" value={notes} onChangeText={onNotes} />
         </>
       )}

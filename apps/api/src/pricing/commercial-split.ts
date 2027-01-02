@@ -18,6 +18,17 @@ export function commercialSplit(serviceType: ServiceType, priceKobo: bigint, bre
   return { platformFeeKobo, providerPayoutKobo: priceKobo - platformFeeKobo };
 }
 
+/** What the fuel itself cost: the customer pays it back to the responder, so it is not earnings. Zero for other services. */
+export function fuelCostKobo(serviceType: ServiceType, priceBreakdown: unknown) {
+  if (serviceType !== ServiceType.FUEL || !priceBreakdown || typeof priceBreakdown !== 'object') return 0n;
+  return toBigInt((priceBreakdown as Breakdown).variableKobo);
+}
+
+/** The responder's own earnings: the price less the fuel they bought and RoadAid's commission. */
+export function responderEarningKobo(serviceType: ServiceType, priceKobo: bigint, priceBreakdown: unknown, legacyCommissionBps: number) {
+  return lockedCommercialSplit(serviceType, priceKobo, priceBreakdown, legacyCommissionBps).providerPayoutKobo - fuelCostKobo(serviceType, priceBreakdown);
+}
+
 export function lockedCommercialSplit(serviceType: ServiceType, priceKobo: bigint, priceBreakdown: unknown, legacyCommissionBps: number) {
   const breakdown = (priceBreakdown && typeof priceBreakdown === 'object' ? priceBreakdown : {}) as Breakdown;
   if (breakdown.platformFeeKobo != null && breakdown.providerPayoutKobo != null) return commercialSplit(serviceType, priceKobo, breakdown);

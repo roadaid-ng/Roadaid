@@ -83,14 +83,14 @@ export function CommissionTransfers({ api, canEditAccount }: { api: Api; canEdit
           <Landmark size={19} className="hidden lg:block text-[#191D23] mt-1 shrink-0" aria-hidden />
           <div>
             <h3 className="font-black">Cash commission owed</h3>
-            <p className="text-sm text-slate-500 mt-1">Providers transfer to RoadAid’s account with their reference in the narration. Offers pause at {overview ? naira(overview.limitKobo) : "…"} owed. <span className="hidden lg:inline">Total owed: </span><span className="hidden lg:inline font-bold text-[#191D23] tabular-nums">{naira(totalDue)}</span></p>
+            <p className="text-sm text-slate-500 mt-1">Responders transfer to RoadAid’s account with their reference in the narration. Offers pause at {overview ? naira(overview.limitKobo) : "…"} owed. <span className="hidden lg:inline">Total owed: </span><span className="hidden lg:inline font-bold text-[#191D23] tabular-nums">{naira(totalDue)}</span></p>
           </div>
         </div>
         <p className="lg:hidden px-4 py-3.5 bg-[#FFF4DF] flex items-baseline justify-between gap-3">Total owed <span className="text-2xl font-extrabold tabular-nums">{naira(totalDue)}</span></p>
         <ul className="lg:hidden divide-y divide-[#E3E5E1]">
           {overview?.owing.map((row) => (
             <li key={row.providerId} className="px-4 py-3.5">
-              <div className="flex items-start justify-between gap-3"><p className="font-extrabold min-w-0">{row.businessName || row.fullName || "Unnamed provider"}</p><p className="text-lg leading-6 font-extrabold tabular-nums">{naira(row.dueKobo)}</p></div>
+              <div className="flex items-start justify-between gap-3"><p className="font-extrabold min-w-0">{row.businessName || row.fullName || "Unnamed responder"}</p><p className="text-lg leading-6 font-extrabold tabular-nums">{naira(row.dueKobo)}</p></div>
               <p className="mt-1 text-sm text-slate-600 tabular-nums">{row.phone}</p>
               <p className="text-sm text-slate-600"><span className="font-mono font-bold text-[#191D23]">{row.transferReference}</span> · {row.jobs} {row.jobs === 1 ? "job" : "jobs"} since {new Date(row.oldestAt).toLocaleDateString("en-NG", { timeZone: "Africa/Lagos", day: "numeric", month: "short" })}</p>
               {row.blocked ? <p className="mt-2 inline-block rounded-full bg-red-100 text-red-800 text-xs font-bold px-2.5 py-1">Offers paused</p> : null}
@@ -100,11 +100,11 @@ export function CommissionTransfers({ api, canEditAccount }: { api: Api; canEdit
         </ul>
         <div className="lg:overflow-x-auto">
           <table className="hidden lg:table w-full text-sm">
-            <thead className="bg-[#EEF0EC] text-left text-slate-600"><tr><th className="p-4">Provider</th><th className="p-4">Reference</th><th className="p-4 text-right">Owed</th><th className="p-4 text-right">Jobs</th><th className="p-4">Since</th><th className="p-4"><span className="sr-only">Record</span></th></tr></thead>
+            <thead className="bg-[#EEF0EC] text-left text-slate-600"><tr><th className="p-4">Responder</th><th className="p-4">Reference</th><th className="p-4 text-right">Owed</th><th className="p-4 text-right">Jobs</th><th className="p-4">Since</th><th className="p-4"><span className="sr-only">Record</span></th></tr></thead>
             <tbody className="divide-y divide-[#E3E5E1]">
               {overview?.owing.map((row) => (
                 <tr key={row.providerId} className={selected?.providerId === row.providerId ? "bg-[#F6F7F5]" : undefined}>
-                  <td className="p-4"><p className="font-black">{row.businessName || row.fullName || "Unnamed provider"}</p><p className="text-xs text-slate-500 tabular-nums">{row.phone}</p></td>
+                  <td className="p-4"><p className="font-black">{row.businessName || row.fullName || "Unnamed responder"}</p><p className="text-xs text-slate-500 tabular-nums">{row.phone}</p></td>
                   <td className="p-4 font-mono font-bold">{row.transferReference}</td>
                   <td className="p-4 text-right tabular-nums font-bold">{naira(row.dueKobo)}{row.blocked ? <span className="block text-xs font-bold text-red-800">Offers paused</span> : null}</td>
                   <td className="p-4 text-right tabular-nums">{row.jobs}</td>
@@ -114,7 +114,7 @@ export function CommissionTransfers({ api, canEditAccount }: { api: Api; canEdit
               ))}
             </tbody>
           </table>
-          {overview && !overview.owing.length ? <p className="p-5 text-sm text-slate-600">No provider owes cash commission.</p> : null}
+          {overview && !overview.owing.length ? <p className="p-5 text-sm text-slate-600">No responder owes cash commission.</p> : null}
         </div>
       </section>
 
@@ -136,7 +136,7 @@ export function CommissionTransfers({ api, canEditAccount }: { api: Api; canEdit
                 <button type="button" onClick={() => setSelected(undefined)} className="h-12 lg:h-11 px-4 rounded-xl border border-[#C9CDD2] font-bold">Cancel</button>
               </div>
             </form>
-          ) : <p className="hidden lg:block p-5 text-sm text-slate-600">Choose “Record transfer” next to a provider once the money is on RoadAid’s bank statement.</p>}
+          ) : <p className="hidden lg:block p-5 text-sm text-slate-600">Choose “Record transfer” next to a responder once the money is on RoadAid’s bank statement.</p>}
           {message ? <p role={message.tone === "error" ? "alert" : "status"} className={`px-4 lg:px-5 max-lg:pt-4 pb-4 lg:pb-5 text-sm font-semibold ${message.tone === "error" ? "text-red-800" : "text-green-800"}`}>{message.text}</p> : null}
         </section>
 

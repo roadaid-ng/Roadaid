@@ -24,7 +24,7 @@ function dispatchCopy(request: RoadRequest, waitingForSchedule: boolean) {
       : "Checking nearby approved responders"
     : request.status === "ESCALATED"
       ? responderWasTried
-        ? "Nearby responders did not take it this time. Search again, or cancel if you no longer need help."
+        ? "Nearby responders are busy right now. Search again in a moment, or cancel if you no longer need help."
         : "No responder is online near you right now. Search again in a moment, or cancel if you no longer need help."
       : undefined;
 }
@@ -54,7 +54,7 @@ export function CustomerActiveMap({ request, position, ageSeconds, busy, error, 
   const disconnected = ageSeconds !== null && ageSeconds > 120;
   const waitingForSchedule = Boolean(request.status === "REQUESTED" && request.scheduledFor && Date.parse(request.scheduledFor) > Date.now());
   const responderAssigned = ["ASSIGNED", "EN_ROUTE", "ARRIVED", "IN_PROGRESS"].includes(request.status);
-  const headline = waitingForSchedule ? "Your assistance is scheduled" : request.status === "ARRIVED" ? "Your responder has arrived" : request.status === "IN_PROGRESS" ? "Service in progress" : ["ASSIGNED", "EN_ROUTE"].includes(request.status) ? "Your responder is on the way" : request.status === "ESCALATED" ? "No responder accepted your request" : "Finding the best responder";
+  const headline = waitingForSchedule ? "Your assistance is scheduled" : request.status === "ARRIVED" ? "Your responder has arrived" : request.status === "IN_PROGRESS" ? "Service in progress" : ["ASSIGNED", "EN_ROUTE"].includes(request.status) ? "Your responder is on the way" : request.status === "ESCALATED" ? "No responder is available" : "Finding the best responder";
   const dispatchMessage = dispatchCopy(request, waitingForSchedule);
   useEffect(() => {
     hasFittedRoute.current = false;

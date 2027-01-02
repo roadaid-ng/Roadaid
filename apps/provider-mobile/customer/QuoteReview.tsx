@@ -26,14 +26,14 @@ export function QuoteReview({ service, quote, fuel, pickupAddress, destinationAd
       intro="This price is calculated by RoadAid and will be locked when you confirm."
       icon={<ServiceIcon service={service} size={28} color={colors.white} />}
     >
-      <Summary label="Service" value={service === ServiceType.FUEL ? `${serviceLabel(service)} · ${fuel.litres} L ${fuel.fuelType.toLowerCase()}` : serviceLabel(service)} />
+      <Summary label="Service" value={service === ServiceType.FUEL ? `${serviceLabel(service)} · ${fuel.litres} L petrol` : serviceLabel(service)} />
       <Summary label="Pickup" value={pickupAddress} />
       {service === ServiceType.TOWING && destinationAddress ? <Summary label="Destination" value={destinationAddress} /> : null}
       {bookingForOther ? <Summary label="Helping" value={`${beneficiary.name} · ${beneficiary.phone}`} /> : null}
       <Summary label="Payment" value="Pay the responder directly" />
       <Summary label={service === ServiceType.FUEL ? "Delivery fee" : service === ServiceType.TOWING ? "Tow call-out (first 5 km)" : "Basic vehicle entry"} value={money(quote.breakdown.baseKobo)} />
       <Summary
-        label={service === ServiceType.FUEL ? `Fuel (${fuel.litres} L × ${money(quote.breakdown.perLitreKobo ?? Math.round(quote.breakdown.variableKobo / Math.max(1, Number(fuel.litres))))})` : service === ServiceType.TOWING ? "Additional distance" : "Additional charge"}
+        label={service === ServiceType.FUEL ? `Petrol (${fuel.litres} L × ${money(quote.breakdown.perLitreKobo ?? Math.round(quote.breakdown.variableKobo / Math.max(1, Number(fuel.litres))))})` : service === ServiceType.TOWING ? "Additional distance" : "Additional charge"}
         value={money(quote.breakdown.variableKobo)}
       />
       <Notice title="Pay on arrival" body="Pay this exact total to your verified responder once they arrive. RoadAid does not charge you online." />

@@ -48,7 +48,7 @@ export function CommissionAccount({ account, canEdit, api, onSaved }: { account:
     try {
       await api("/admin/commission-account", { method: "POST", body: JSON.stringify(next) });
       setStep("view");
-      setMessage({ tone: "ok", text: "Saved. Providers now see this account." });
+      setMessage({ tone: "ok", text: "Saved. Responders now see this account." });
       await onSaved();
     } catch (error) {
       setMessage({ tone: "error", text: error instanceof Error ? error.message : "The account was not saved." });
@@ -61,7 +61,7 @@ export function CommissionAccount({ account, canEdit, api, onSaved }: { account:
     <section className="bg-white border border-[#DADDD8] rounded-2xl overflow-hidden">
       <div className="px-4 py-3.5 lg:p-5 border-b border-[#DADDD8]">
         <h3 className="font-black">RoadAid bank account</h3>
-        <p className="text-sm text-slate-600 mt-1">Providers see this account and pay their commission into it.</p>
+        <p className="text-sm text-slate-600 mt-1">Responders see this account and pay their commission into it.</p>
       </div>
       <div className="p-4 lg:p-5 flex flex-col gap-4">
         {step === "view" ? (
@@ -71,7 +71,7 @@ export function CommissionAccount({ account, canEdit, api, onSaved }: { account:
                 <Details account={account} />
                 <p className="text-xs text-slate-600">Changed {lagos(account.updatedAt)}{account.updatedByName ? ` by ${account.updatedByName}` : ""}</p>
               </>
-            ) : <p className="text-sm">No account set. Providers are told to contact support.</p>}
+            ) : <p className="text-sm">No account set. Responders are told to contact support.</p>}
             {canEdit ? <button type="button" onClick={edit} className="max-w-md h-12 lg:h-11 px-4 rounded-xl border border-[#191D23] font-bold">{account ? "Change account" : "Add account"}</button> : <p className="text-xs text-slate-600">Only a super admin can change this.</p>}
           </>
         ) : step === "edit" ? (
@@ -91,7 +91,7 @@ export function CommissionAccount({ account, canEdit, api, onSaved }: { account:
           <>
             {account ? <div><p className="text-sm font-bold mb-2">Now</p><Details account={account} /></div> : null}
             <div className={account ? "border-t border-[#E3E5E1] pt-4" : undefined}><p className="text-sm font-bold mb-2">New</p><Details account={next} /></div>
-            <p className="text-sm rounded-lg bg-[#FFF4DF] p-3">Check every digit. Providers will send money to this account as soon as you save.</p>
+            <p className="text-sm rounded-lg bg-[#FFF4DF] p-3">Check every digit. Responders will send money to this account as soon as you save.</p>
             <div className="max-w-md flex gap-2">
               <button type="button" disabled={saving} onClick={() => void save()} className={primary}>{saving ? "Saving…" : "Save account"}</button>
               <button type="button" disabled={saving} onClick={() => setStep("edit")} className={secondary}>Back</button>

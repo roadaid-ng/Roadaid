@@ -68,14 +68,13 @@ export default function CustomerExperience({
     note: "",
   });
   const [pickupState, setPickupState] = useState<PickupState>("locating");
-  const [fuel, setFuel] = useState({ fuelType: FuelType.PETROL, litres: "5" });
+  const [fuel, setFuel] = useState({ litres: "5" });
   const [tow, setTow] = useState({
     address: "",
     vehicleCondition: "",
     lat: "",
     lng: "",
   });
-  const [lockType, setLockType] = useState<LockType>(LockType.KEYS_INSIDE);
   const [notes, setNotes] = useState("");
   const [paymentMethod] = useState<"CASH">("CASH");
   const [bookingForOther, setBookingForOther] = useState(false);
@@ -128,7 +127,7 @@ export default function CustomerExperience({
   }
   function details() {
     if (service === ServiceType.FUEL)
-      return { fuelType: fuel.fuelType, litres: Number(fuel.litres) };
+      return { fuelType: FuelType.PETROL, litres: Number(fuel.litres) };
     if (service === ServiceType.TOWING)
       return {
         destination: {
@@ -138,7 +137,7 @@ export default function CustomerExperience({
         },
         vehicleCondition: tow.vehicleCondition,
       };
-    return { lockType, notes };
+    return { lockType: LockType.KEYS_INSIDE, notes };
   }
   async function locate() {
     setPickupState("locating");
@@ -348,7 +347,6 @@ export default function CustomerExperience({
             fuelRate={fuelRate}
             fuel={fuel} onFuel={setFuel}
             tow={tow} onTow={setTow}
-            lockType={lockType} onLockType={setLockType}
             notes={notes} onNotes={setNotes}
             pickup={pickup} onPickup={setPickup}
             bookingForOther={bookingForOther} onBookingForOther={setBookingForOther}

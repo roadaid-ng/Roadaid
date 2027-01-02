@@ -436,8 +436,9 @@ towing,tow truck,fuel delivery,petrol,diesel,lockout,car,breakdown,abuja,nigeria
 
 ### 7. App Privacy
 
-Privacy policy URL: `https://roadaid.ng/privacy`. "Do you collect data from this app?" **Yes.** For every type
-below: purpose **App Functionality**, linked to the user **Yes**, used for tracking **No**.
+Privacy policy URL: `https://roadaid.ng/privacy`. "Do you collect data from this app?" **Yes.** Used for
+tracking: **No** for every type. The first table is **App Functionality** and linked to the user **Yes**; User ID and
+Device ID are also **Analytics**.
 
 | Apple data type | Why |
 |---|---|
@@ -452,8 +453,17 @@ below: purpose **App Functionality**, linked to the user **Yes**, used for track
 | Identifiers → User ID | The account |
 | Identifiers → Device ID | Push notification token and app install ID |
 
-Do **not** tick Email Address, Payment Info, Other Financial Info, Contacts, Browsing History, Usage Data,
-Diagnostics or any advertising purpose: the app has no email field, no bank or card form, and no analytics.
+The Google Maps code inside the iPhone app also collects these (read from its privacy files in the built app):
+
+| Apple data type | Purpose | Linked to the user |
+|---|---|---|
+| Usage Data → Product Interaction | Analytics | No |
+| Diagnostics → Crash Data | Analytics | No |
+| Diagnostics → Performance Data | Analytics | No |
+| Other Data → Other Data Types | Analytics | Yes |
+
+Do **not** tick Email Address, Payment Info, Other Financial Info, Contacts, Browsing History or any
+advertising purpose: the app has no email field, no bank or card form, and no advertising.
 Change these answers if that changes.
 
 ### 8. Submit
@@ -468,6 +478,17 @@ pnpm dlx eas-cli@latest build --platform ios --profile production --auto-submit
 ```
 
 Then in App Store Connect: **+ Version**, select the new build, **Submit for Review**.
+
+---
+
+### 10. Text to change with the next update (not before)
+
+The listings describe version 1.0.0, which still offers diesel. When the version with the 2 Jan 2027 client changes is submitted:
+
+- Description, both stores: "Fuel delivery: petrol brought to your car"; "responder" instead of "provider"; "FOR RESPONDERS".
+- Apple keywords: remove `diesel`.
+- Screenshots, both stores: new fuel details picture (no Diesel button) and any picture showing "Provider".
+- Review notes, both stores: "Responder mode" and "responder number" instead of "Provider".
 
 ---
 

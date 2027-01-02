@@ -145,7 +145,7 @@ export function ProviderCommandCenter({ serviceType, jobNotice, onDismissJobNoti
         <SafeAreaView style={s.providerMapTop} edges={["top", "right", "left"]} pointerEvents="box-none">
           <View style={s.providerTopBar}>
             <View style={s.providerStatusBlock}><Text style={s.providerStatusLabel}>{job ? "ACTIVE JOB" : online ? "ONLINE" : "OFFLINE"}</Text><Text style={s.providerStatusTitle}>{job ? job.code || "RoadAid job" : online ? "Ready for offers" : "You are not receiving offers"}</Text></View>
-            <Pressable accessibilityRole="button" accessibilityLabel="Provider account" onPress={onAccount} style={s.providerRoundAction}><UserRound color={colors.ink} size={22} /></Pressable>
+            <Pressable accessibilityRole="button" accessibilityLabel="Responder account" onPress={onAccount} style={s.providerRoundAction}><UserRound color={colors.ink} size={22} /></Pressable>
           </View>
         </SafeAreaView>
         <View style={[s.providerBottomSafe, s.providerBottomInset, { bottom: keyboardHeight }]} pointerEvents="box-none">

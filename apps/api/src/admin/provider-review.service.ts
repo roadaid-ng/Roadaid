@@ -38,7 +38,7 @@ export class ProviderReviewService {
   async setCheck(providerId: string, check: string, done: boolean, admin: Admin) {
     if (!REVIEW_CHECKS.includes(check as ReviewCheck)) throw new BadRequestException({ code: 'INVALID_REVIEW_CHECK', message: `Check must be one of ${REVIEW_CHECKS.join(', ')}` });
     const profile = await this.prisma.providerProfile.findUnique({ where: { userId: providerId }, select: { reviewChecks: true } });
-    if (!profile) throw new NotFoundException({ code: 'PROVIDER_NOT_FOUND', message: 'Provider not found' });
+    if (!profile) throw new NotFoundException({ code: 'PROVIDER_NOT_FOUND', message: 'Responder not found' });
     const before = this.checks(profile.reviewChecks);
     // Change only this one key in the database: admins tick several checks in quick succession, and a
     // read-modify-write of the whole object would let one tick overwrite another.
@@ -66,7 +66,7 @@ export class ProviderReviewService {
 
   async requestDocumentChange(documentId: string, reason: string | undefined, admin: Admin) {
     const note = reason?.trim();
-    if (!note || note.length < 3) throw new BadRequestException({ code: 'REASON_REQUIRED', message: 'Tell the provider what is wrong with the document' });
+    if (!note || note.length < 3) throw new BadRequestException({ code: 'REASON_REQUIRED', message: 'Tell the responder what is wrong with the document' });
     const before = await this.prisma.providerDocument.findUnique({ where: { id: documentId } });
     if (!before) throw new NotFoundException({ code: 'DOCUMENT_NOT_FOUND', message: 'Document not found' });
     const after = await this.prisma.providerDocument.update({ where: { id: documentId }, data: { status: ApprovalStatus.REJECTED, note, reviewedBy: admin.id } });
@@ -94,16 +94,16 @@ export class ProviderReviewService {
 
   async approve(providerId: string, admin: Admin) {
     const profile = await this.prisma.providerProfile.findUnique({ where: { userId: providerId }, include: { services: true, documents: true } });
-    if (!profile) throw new NotFoundException({ code: 'PROVIDER_NOT_FOUND', message: 'Provider not found' });
-    if (profile.onboardingStatus === OnboardingStatus.APPROVED) throw new ConflictException({ code: 'ALREADY_APPROVED', message: 'This provider is already approved' });
-    if (profile.onboardingStatus !== OnboardingStatus.SUBMITTED) throw new BadRequestException({ code: 'NOT_SUBMITTED', message: 'The provider has not submitted their application yet' });
+    if (!profile) throw new NotFoundException({ code: 'PROVIDER_NOT_FOUND', message: 'Responder not found' });
+    if (profile.onboardingStatus === OnboardingStatus.APPROVED) throw new ConflictException({ code: 'ALREADY_APPROVED', message: 'This responder is already approved' });
+    if (profile.onboardingStatus !== OnboardingStatus.SUBMITTED) throw new BadRequestException({ code: 'NOT_SUBMITTED', message: 'The responder has not submitted their application yet' });
     const checks = this.checks(profile.reviewChecks);
     const missing = REVIEW_CHECKS.filter((check) => !checks[check]);
     if (missing.length) throw new BadRequestException({ code: 'REVIEW_CHECKS_INCOMPLETE', message: 'Tick every check before approving', details: { missing } });
     const waiting = profile.documents.filter((doc) => doc.status === ApprovalStatus.REJECTED);
     if (waiting.length) throw new BadRequestException({ code: 'DOCUMENTS_NEED_UPLOAD', message: 'Some documents are waiting for a new upload', details: { documentIds: waiting.map((doc) => doc.id) } });
-    if (!profile.documents.some((doc) => doc.docType === DocumentType.NATIONAL_ID || doc.docType === DocumentType.DRIVERS_LICENCE)) throw new BadRequestException({ code: 'ID_DOCUMENT_REQUIRED', message: 'The provider has no identity document' });
-    if (!profile.services.length) throw new BadRequestException({ code: 'ONE_SERVICE_REQUIRED', message: 'The provider has not chosen a service' });
+    if (!profile.documents.some((doc) => doc.docType === DocumentType.NATIONAL_ID || doc.docType === DocumentType.DRIVERS_LICENCE)) throw new BadRequestException({ code: 'ID_DOCUMENT_REQUIRED', message: 'The responder has no identity document' });
+    if (!profile.services.length) throw new BadRequestException({ code: 'ONE_SERVICE_REQUIRED', message: 'The responder has not chosen a service' });
 
     const now = new Date();
     await this.prisma.$transaction([
@@ -112,17 +112,17 @@ export class ProviderReviewService {
       this.prisma.providerProfile.update({ where: { userId: providerId }, data: { onboardingStatus: OnboardingStatus.APPROVED, reviewedBy: admin.id, reviewedAt: now, rejectionReason: null } }),
     ]);
     await this.audit.log({ actorId: admin.id, actorRole: admin.role, action: 'PROVIDER_APPROVED', entityType: 'PROVIDER_PROFILE', entityId: providerId, before: { onboardingStatus: profile.onboardingStatus }, after: { onboardingStatus: OnboardingStatus.APPROVED, checks }, ip: admin.ip });
-    await this.notifications.send(providerId, { title: 'You are approved', body: 'Your RoadAid provider account is ready. Go online to start receiving jobs.', data: { type: 'PROVIDER_APPROVED' }, priority: 'high' });
+    await this.notifications.send(providerId, { title: 'You are approved', body: 'Your RoadAid responder account is ready. Go online to start receiving jobs.', data: { type: 'PROVIDER_APPROVED' }, priority: 'high' });
     this.realtime.emitProviderUpdated(providerId);
     return { providerId, onboardingStatus: OnboardingStatus.APPROVED };
   }
 
   async reject(providerId: string, reason: string | undefined, admin: Admin) {
     const why = reason?.trim();
-    if (!why || why.length < 3) throw new BadRequestException({ code: 'REASON_REQUIRED', message: 'Give the provider a reason' });
+    if (!why || why.length < 3) throw new BadRequestException({ code: 'REASON_REQUIRED', message: 'Give the responder a reason' });
     const profile = await this.prisma.providerProfile.findUnique({ where: { userId: providerId } });
-    if (!profile) throw new NotFoundException({ code: 'PROVIDER_NOT_FOUND', message: 'Provider not found' });
-    if (profile.onboardingStatus === OnboardingStatus.APPROVED) throw new ConflictException({ code: 'USE_SUSPEND', message: 'This provider is already approved. Suspend them instead.' });
+    if (!profile) throw new NotFoundException({ code: 'PROVIDER_NOT_FOUND', message: 'Responder not found' });
+    if (profile.onboardingStatus === OnboardingStatus.APPROVED) throw new ConflictException({ code: 'USE_SUSPEND', message: 'This responder is already approved. Suspend them instead.' });
     await this.prisma.$transaction([
       this.prisma.providerService.updateMany({ where: { providerId }, data: { status: ApprovalStatus.REJECTED, approvedBy: admin.id, approvedAt: null, rejectionReason: why } }),
       this.prisma.providerProfile.update({ where: { userId: providerId }, data: { onboardingStatus: OnboardingStatus.REJECTED, availability: ProviderAvailability.OFFLINE, reviewedBy: admin.id, reviewedAt: new Date(), rejectionReason: why } }),

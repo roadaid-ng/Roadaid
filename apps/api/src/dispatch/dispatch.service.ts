@@ -6,7 +6,7 @@ import { PrismaService } from '../prisma/prisma.service';
 import { RealtimeGateway } from '../realtime/realtime.gateway';
 import { RequestStateService } from '../requests/request-state.service';
 import { NotificationsService } from '../notifications/notifications.service';
-import { lockedCommercialSplit } from '../pricing/commercial-split';
+import { fuelCostKobo, lockedCommercialSplit, responderEarningKobo } from '../pricing/commercial-split';
 import { WalletService } from '../wallet/wallet.service';
 import { verifyPickupPin } from '../requests/pickup-pin';
 import { MapsService } from '../maps/maps.service';
@@ -170,7 +170,7 @@ export class DispatchService implements OnModuleInit, OnModuleDestroy {
       const expiresAt = new Date(Date.now() + settings.offerTimeoutSeconds * 1000);
       const offer = await tx.dispatchOffer.create({ data: { requestId, providerId: best.user_id, sequenceNo: request.offers_made_count + 1, expiresAt, distanceMAtOffer: Number(best.dist_m), etaSecondsAtOffer: best.eta, round: request.dispatch_round } });
       const reserved = await tx.providerProfile.updateMany({ where: { userId: best.user_id, availability: ProviderAvailability.ONLINE, currentRequestId: null }, data: { availability: ProviderAvailability.RESERVED } });
-      if (reserved.count !== 1) throw new ConflictException('Provider was reserved concurrently');
+      if (reserved.count !== 1) throw new ConflictException('Responder was reserved concurrently');
       await tx.serviceRequest.update({ where: { id: requestId }, data: { currentOfferId: offer.id, offersMadeCount: { increment: 1 } } });
       await tx.requestEvent.create({ data: { requestId, type: 'OFFER_SENT', actorType: 'SYSTEM', payload: { offerId: offer.id, providerId: best.user_id, expiresAt: expiresAt.toISOString(), sequenceNo: offer.sequenceNo } } });
       return { kind: 'offer' as const, offer, providerId: best.user_id, count: offer.sequenceNo };
@@ -179,7 +179,7 @@ export class DispatchService implements OnModuleInit, OnModuleDestroy {
     if (outcome.kind === 'escalated') {
       this.realtime.emitAdminAlert('NO_PROVIDER', requestId, 'No eligible provider accepted this request');
       this.realtime.emitRequestUpdated(requestId, { status: RequestStatus.ESCALATED });
-      if (outcome.customerId) await this.notifications.send(outcome.customerId, { title: 'No responder accepted your request', body: 'Open RoadAid to search again or cancel.', data: { type: 'REQUEST_NO_PROVIDER', requestId } });
+      if (outcome.customerId) await this.notifications.send(outcome.customerId, { title: 'No responder is available', body: 'Open RoadAid to search again or cancel.', data: { type: 'REQUEST_NO_PROVIDER', requestId } });
       return;
     }
     if (outcome.kind === 'retry') { await this.enqueueNext(requestId, outcome.count, 250); return; }
@@ -227,7 +227,7 @@ export class DispatchService implements OnModuleInit, OnModuleDestroy {
       const requests = await tx.$queryRaw<Array<{ status: RequestStatus }>>`SELECT status FROM service_requests WHERE id=${offer.request_id}::uuid FOR UPDATE`;
       if (requests[0]?.status !== RequestStatus.SEARCHING) throw new ConflictException({ code: 'REQUEST_NO_LONGER_SEARCHING', message: 'Request is no longer searching' });
       const provider = await tx.providerProfile.findUnique({ where: { userId: providerId } });
-      if (provider?.currentRequestId) throw new ConflictException({ code: 'PROVIDER_BUSY', message: 'Provider already has an active job' });
+      if (provider?.currentRequestId) throw new ConflictException({ code: 'PROVIDER_BUSY', message: 'Responder already has an active job' });
       if (!accept) {
         await tx.dispatchOffer.update({ where: { id: offerId }, data: { status: OfferStatus.DECLINED, respondedAt: new Date(), declineReason: reason } });
         await tx.providerProfile.updateMany({ where: { userId: providerId, availability: ProviderAvailability.RESERVED }, data: { availability: ProviderAvailability.ONLINE } });
@@ -244,7 +244,7 @@ export class DispatchService implements OnModuleInit, OnModuleDestroy {
     const job = await this.expiryQueue?.getJob(`offer-expire-${offerId}`); await job?.remove().catch(() => undefined);
     if (!result.accepted) { await this.triggerNext(result.requestId, result.count); return result; }
     this.realtime.emitRequestUpdated(result.requestId, result.request);
-    await this.notifications.send(result.request.customerId, { title: 'Provider assigned', body: 'A verified provider accepted your RoadAid request.', data: { type: 'REQUEST_ASSIGNED', requestId: result.requestId }, priority: 'high' });
+    await this.notifications.send(result.request.customerId, { title: 'Responder assigned', body: 'A verified responder accepted your RoadAid request.', data: { type: 'REQUEST_ASSIGNED', requestId: result.requestId }, priority: 'high' });
     return result;
   }
 
@@ -267,7 +267,10 @@ export class DispatchService implements OnModuleInit, OnModuleDestroy {
         request: {
           ...offer.request,
           commissionKobo,
+          // App versions up to 1.0.0 show providerNetKobo (fuel included); newer ones show earningKobo.
           providerNetKobo: split.providerPayoutKobo,
+          fuelCostKobo: fuelCostKobo(offer.request.serviceType, offer.request.priceBreakdown),
+          earningKobo: split.providerPayoutKobo - fuelCostKobo(offer.request.serviceType, offer.request.priceBreakdown),
           pickupLat: pickupById.get(offer.requestId)?.pickup_lat ?? null,
           pickupLng: pickupById.get(offer.requestId)?.pickup_lng ?? null,
         },
@@ -293,19 +296,25 @@ export class DispatchService implements OnModuleInit, OnModuleDestroy {
     return { ...safeJob, pickupLat: points[0]?.pickup_lat, pickupLng: points[0]?.pickup_lng };
   }
 
-  jobHistory(providerId: string) {
-    return this.prisma.serviceRequest.findMany({
+  async jobHistory(providerId: string) {
+    const jobs = await this.prisma.serviceRequest.findMany({
       where: { providerId, status: { in: [RequestStatus.COMPLETED, RequestStatus.CANCELLED] } },
       orderBy: { updatedAt: 'desc' },
       take: 50,
       select: {
         id: true, code: true, serviceType: true, status: true, pickupAddress: true,
-        priceKobo: true, paymentMode: true, paymentStatus: true, completedAt: true,
+        priceKobo: true, priceBreakdown: true, commissionBps: true, paymentMode: true, paymentStatus: true, completedAt: true,
         cancelledAt: true, cancelledBy: true, providerRatingToCustomer: true, providerReviewText: true,
         beneficiaryName: true,
         customer: { select: { fullName: true } },
       },
     });
+    return jobs.map(({ priceBreakdown, commissionBps, ...job }) => ({
+      ...job,
+      commissionKobo: lockedCommercialSplit(job.serviceType, job.priceKobo, priceBreakdown, commissionBps).platformFeeKobo,
+      fuelCostKobo: fuelCostKobo(job.serviceType, priceBreakdown),
+      earningKobo: responderEarningKobo(job.serviceType, job.priceKobo, priceBreakdown, commissionBps),
+    }));
   }
 
   async rateCustomer(providerId: string, requestId: string, rating: number, review?: string) {
@@ -333,7 +342,7 @@ export class DispatchService implements OnModuleInit, OnModuleDestroy {
   async updateJobStatus(providerId: string, requestId: string, to: RequestStatus, pickupPin?: string) {
     const request = await this.prisma.serviceRequest.findFirst({ where: { id: requestId, providerId } });
     if (!request) throw new ConflictException({ code: 'JOB_NOT_ASSIGNED', message: 'This job is not assigned to you' });
-    if (!(new Set<RequestStatus>([RequestStatus.EN_ROUTE, RequestStatus.ARRIVED, RequestStatus.IN_PROGRESS, RequestStatus.COMPLETED])).has(to)) throw new ConflictException({ code: 'INVALID_PROVIDER_STATUS', message: 'Provider cannot set this request status' });
+    if (!(new Set<RequestStatus>([RequestStatus.EN_ROUTE, RequestStatus.ARRIVED, RequestStatus.IN_PROGRESS, RequestStatus.COMPLETED])).has(to)) throw new ConflictException({ code: 'INVALID_PROVIDER_STATUS', message: 'Responder cannot set this request status' });
     if (to === RequestStatus.ARRIVED) {
       await this.checkPickupPin(providerId, requestId, request.pickupPinHash, pickupPin);
       const updated = await this.states.transition(requestId, to, { type: 'PROVIDER', id: providerId }, {}, { pickupVerifiedAt: new Date() });
@@ -381,7 +390,7 @@ export class DispatchService implements OnModuleInit, OnModuleDestroy {
         SELECT status, provider_id, customer_id, offers_made_count FROM service_requests WHERE id=${requestId}::uuid FOR UPDATE`;
       const request = rows[0];
       const cancellable = new Set<RequestStatus>([RequestStatus.ASSIGNED, RequestStatus.EN_ROUTE, RequestStatus.ARRIVED, RequestStatus.IN_PROGRESS]);
-      if (!request || request.provider_id !== providerId || !cancellable.has(request.status)) throw new ConflictException({ code: 'JOB_NOT_CANCELLABLE', message: 'This active job cannot be cancelled by this provider' });
+      if (!request || request.provider_id !== providerId || !cancellable.has(request.status)) throw new ConflictException({ code: 'JOB_NOT_CANCELLABLE', message: 'This active job cannot be cancelled by this responder' });
       // A returned job starts a fresh search window: without resetting the clock and offer budget, a job
       // accepted more than max_search_duration ago would escalate immediately instead of cascading.
       // The returning provider stays excluded because their offer remains in the current dispatch round.
@@ -466,7 +475,7 @@ export class DispatchService implements OnModuleInit, OnModuleDestroy {
         AND pp.current_request_id IS NULL AND ps.service_type=${request.service_type}::"ServiceType" AND ps.status='APPROVED' AND u.status='ACTIVE'
         AND COALESCE((SELECT -SUM(le.amount_kobo) FROM ledger_entries le WHERE le.provider_id=pp.user_id AND (le.type='PLATFORM_COMMISSION' OR (le.type='ADJUSTMENT' AND le.description LIKE 'Cash commission settlement%'))), 0) < ${cashCommissionLimit}
         FOR UPDATE OF pp`;
-      if (!providers.length) throw new ConflictException({ code: 'PROVIDER_NOT_ELIGIBLE', message: 'Provider is no longer eligible or available' });
+      if (!providers.length) throw new ConflictException({ code: 'PROVIDER_NOT_ELIGIBLE', message: 'Responder is no longer eligible or available' });
       const now = new Date();
       const pending = await tx.dispatchOffer.findMany({ where: { requestId, status: OfferStatus.PENDING }, select: { id: true, providerId: true } });
       if (pending.length) await tx.dispatchOffer.updateMany({ where: { id: { in: pending.map((offer) => offer.id) }, status: OfferStatus.PENDING }, data: { status: OfferStatus.CANCELLED, respondedAt: now } });

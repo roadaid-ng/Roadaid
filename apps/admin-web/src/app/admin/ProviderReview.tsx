@@ -35,7 +35,7 @@ const CHECKS: Array<{ id: ReviewCheck; label: string; hint: string }> = [
   { id: "PHONE", label: "Spoke to the applicant by phone", hint: "They answered on the number they registered with." },
 ];
 
-const name = (provider: ReviewProvider) => provider.user?.fullName || provider.businessName || "Unnamed provider";
+const name = (provider: ReviewProvider) => provider.user?.fullName || provider.businessName || "Unnamed responder";
 const serviceOf = (provider: ReviewProvider) => provider.services.map((service) => SERVICE_LABELS[service.serviceType] ?? service.serviceType).join(", ") || "No service chosen";
 const when = (iso?: string) => (iso ? new Date(iso).toLocaleString("en-NG", { timeZone: "Africa/Lagos", day: "numeric", month: "short", hour: "numeric", minute: "2-digit" }) : "");
 const naira = (kobo: number) => `₦${Math.trunc(kobo / 100).toLocaleString("en-NG")}`;
@@ -85,7 +85,7 @@ export function ProviderReview({
 
   return (
     <div className="flex flex-wrap gap-6 items-start">
-      <section className={`${selected ? "max-lg:hidden" : ""} flex-[1_1_260px] max-w-full lg:max-w-[320px] min-w-0`} aria-label="Provider applications">
+      <section className={`${selected ? "max-lg:hidden" : ""} flex-[1_1_260px] max-w-full lg:max-w-[320px] min-w-0`} aria-label="Responder applications">
         <div className="grid grid-cols-3 gap-1 p-1 bg-[#E6E8E3] rounded-xl text-sm font-bold" role="tablist">
           {([["WAITING", `Waiting · ${waiting.length}`], ["APPROVED", "Approved"], ["ALL", "All"]] as const).map(([id, label]) => (
             <button key={id} role="tab" aria-selected={filter === id} onClick={() => setFilter(id)} className={`min-h-11 lg:min-h-10 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#191D23] ${filter === id ? "bg-white shadow-sm" : "text-slate-600"}`}>
@@ -94,7 +94,7 @@ export function ProviderReview({
           ))}
         </div>
         <label className="relative block mt-3">
-          <span className="sr-only">Search providers</span>
+          <span className="sr-only">Search responders</span>
           <Search size={16} className="absolute left-3 top-4 lg:top-3.5 text-slate-500" aria-hidden />
           <input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Name, phone or plate" className="w-full h-12 lg:h-11 max-lg:text-base pl-9 pr-3 rounded-xl border border-[#C9CDD2] bg-white focus:outline-none focus:ring-2 focus:ring-[#191D23]" />
         </label>
@@ -115,7 +115,7 @@ export function ProviderReview({
               </button>
             ))
           ) : (
-            <p className="p-6 text-center text-sm text-slate-600">{filter === "WAITING" ? "Nobody is waiting for review." : "No providers match."}</p>
+            <p className="p-6 text-center text-sm text-slate-600">{filter === "WAITING" ? "Nobody is waiting for review." : "No responders match."}</p>
           )}
         </div>
       </section>
@@ -215,16 +215,16 @@ function ProviderFile({ provider, busy, onPost, onToggleCheck, canDeleteAccounts
                 ) : (
                   <button disabled={busy} onClick={() => { setAsking(doc.id); setReason(""); }} className="min-h-12 lg:min-h-10 max-lg:ml-14 px-3 rounded-lg text-sm font-bold underline underline-offset-2 disabled:opacity-50">Ask for new upload</button>
                 )}
-                {doc.status === "REJECTED" && doc.note ? <p className="basis-full text-sm text-red-900">Sent to the provider: “{doc.note}”</p> : null}
+                {doc.status === "REJECTED" && doc.note ? <p className="basis-full text-sm text-red-900">Sent to the responder: “{doc.note}”</p> : null}
                 {asking === doc.id ? (
                   <form className="basis-full flex flex-wrap gap-2" onSubmit={(event) => { event.preventDefault(); void sendDocumentRequest(doc.id); }}>
                     <label className="flex-[1_1_240px]">
                       <span className="sr-only">What is wrong with this document?</span>
                       <input autoFocus value={reason} onChange={(event) => setReason(event.target.value)} placeholder="What is wrong? e.g. The photo is blurry" className="w-full h-12 lg:h-11 max-lg:text-base px-3 rounded-lg border border-[#C9CDD2] bg-white focus:outline-none focus:ring-2 focus:ring-[#191D23]" />
                     </label>
-                    <button disabled={busy || reason.trim().length < 3} className="h-11 px-4 rounded-lg bg-[#191D23] text-white font-bold disabled:opacity-40">Send to provider</button>
+                    <button disabled={busy || reason.trim().length < 3} className="h-11 px-4 rounded-lg bg-[#191D23] text-white font-bold disabled:opacity-40">Send to responder</button>
                     <button type="button" onClick={() => setAsking(undefined)} className="h-11 px-3 rounded-lg font-bold hover:bg-black/5">Cancel</button>
-                    <p className="basis-full text-xs text-slate-600">The provider gets this as a push notification and can upload a new copy in the app.</p>
+                    <p className="basis-full text-xs text-slate-600">The responder gets this as a push notification and can upload a new copy in the app.</p>
                   </form>
                 ) : null}
               </div>
@@ -235,7 +235,7 @@ function ProviderFile({ provider, busy, onPost, onToggleCheck, canDeleteAccounts
             <dl className="px-4 py-3 grid sm:grid-cols-2 gap-x-6 gap-y-3 text-sm">
               <Item label="Service" value={service ? SERVICE_LABELS[service.serviceType] ?? service.serviceType : "None chosen"} />
               <Item label="Service vehicle" value={[provider.vehicleMake, provider.vehicleModel].filter(Boolean).join(" ") || "Not given"} extra={provider.vehiclePlate ? <span className="font-mono bg-[#EEF0EC] px-1.5 py-0.5 rounded ml-1">{provider.vehiclePlate}</span> : null} />
-              {service?.details ? Object.entries(service.details).map(([key, value]) => <Item key={key} label={detailLabel(key)} value={Array.isArray(value) ? value.join(", ").toLowerCase() : String(value)} />) : null}
+              {service?.details ? Object.entries(service.details).map(([key, value]) => <Item key={key} label={detailLabel(key)} value={Array.isArray(value) ? value.filter((item) => item !== "DIESEL").join(", ").toLowerCase() : String(value)} />) : null}
               {provider.equipmentNotes ? <div className="sm:col-span-2"><Item label="Equipment notes" value={provider.equipmentNotes} /></div> : null}
             </dl>
           </Card>
@@ -252,7 +252,7 @@ function ProviderFile({ provider, busy, onPost, onToggleCheck, canDeleteAccounts
             <Card title="Work so far">
               <div className="grid grid-cols-2 md:grid-cols-4 divide-x divide-[#E3E5E1] text-sm">
                 <Stat label="Jobs done" value={provider.operationalStats.completedJobs} />
-                <Stat label="Cancelled by provider" value={provider.operationalStats.providerCancellations} />
+                <Stat label="Cancelled by responder" value={provider.operationalStats.providerCancellations} />
                 <Stat label="Commission due" value={naira(provider.operationalStats.commissionDueKobo)} />
                 <Stat label="Wallet" value={naira(provider.operationalStats.walletBalanceKobo)} />
               </div>
@@ -278,9 +278,9 @@ function ProviderFile({ provider, busy, onPost, onToggleCheck, canDeleteAccounts
                   />
                 );
               })}
-              <p className="mt-3 text-sm text-slate-600">Approving turns on their service. The provider gets a push notification with your decision.</p>
+              <p className="mt-3 text-sm text-slate-600">Approving turns on their service. The responder gets a push notification with your decision.</p>
               <button disabled={!canApprove} onClick={() => void onPost(`/admin/providers/${id}/approve`)} className="mt-3 w-full h-12 rounded-xl bg-[#191D23] text-white font-extrabold disabled:bg-[#C9CDD2] disabled:text-slate-600 focus:outline-none focus:ring-4 focus:ring-[#191D23]/20">
-                Approve provider
+                Approve responder
               </button>
               {!canApprove ? <p className="text-xs text-slate-600 text-center mt-1.5">Available once every check is ticked</p> : null}
               {decision !== "reject" ? <button disabled={busy} onClick={() => setDecision("reject")} className="mt-2 w-full h-11 rounded-xl border border-red-300 text-red-800 font-bold hover:bg-red-50 disabled:opacity-50">Reject</button> : null}
@@ -289,23 +289,23 @@ function ProviderFile({ provider, busy, onPost, onToggleCheck, canDeleteAccounts
             <>
               <h3 className="py-3 text-lg font-extrabold">Approved</h3>
               <p className="text-sm text-slate-600">Suspend to stop them getting jobs. They are taken offline straight away.</p>
-              {decision !== "suspend" ? <button disabled={busy} onClick={() => setDecision("suspend")} className="mt-3 w-full h-11 rounded-xl border border-red-300 text-red-800 font-bold hover:bg-red-50 disabled:opacity-50">Suspend provider</button> : null}
+              {decision !== "suspend" ? <button disabled={busy} onClick={() => setDecision("suspend")} className="mt-3 w-full h-11 rounded-xl border border-red-300 text-red-800 font-bold hover:bg-red-50 disabled:opacity-50">Suspend responder</button> : null}
             </>
           ) : provider.onboardingStatus === "SUSPENDED" ? (
             <>
               <h3 className="py-3 text-lg font-extrabold">Suspended</h3>
-              <button disabled={busy} onClick={() => void onPost(`/admin/providers/${id}/reinstate`)} className="mt-1 w-full h-12 rounded-xl bg-[#191D23] text-white font-extrabold disabled:opacity-50">Reinstate provider</button>
+              <button disabled={busy} onClick={() => void onPost(`/admin/providers/${id}/reinstate`)} className="mt-1 w-full h-12 rounded-xl bg-[#191D23] text-white font-extrabold disabled:opacity-50">Reinstate responder</button>
             </>
           ) : (
             <>
               <h3 className="py-3 text-lg font-extrabold">{provider.onboardingStatus === "REJECTED" ? "Not approved" : "Not submitted yet"}</h3>
-              <p className="text-sm text-slate-600">{provider.onboardingStatus === "REJECTED" ? "If they fix the problem and submit again, the application comes back to the waiting list." : "The provider is still filling in the app. It appears in the waiting list once they submit."}</p>
+              <p className="text-sm text-slate-600">{provider.onboardingStatus === "REJECTED" ? "If they fix the problem and submit again, the application comes back to the waiting list." : "The responder is still filling in the app. It appears in the waiting list once they submit."}</p>
             </>
           )}
           {decision ? (
             <form className="mt-3 flex flex-col gap-2" onSubmit={(event) => { event.preventDefault(); void confirmDecision(); }}>
               <label className="text-sm font-bold">
-                {decision === "reject" ? "Why are you rejecting this application?" : "Why are you suspending this provider?"}
+                {decision === "reject" ? "Why are you rejecting this application?" : "Why are you suspending this responder?"}
                 <textarea autoFocus value={decisionReason} onChange={(event) => setDecisionReason(event.target.value)} rows={3} className="mt-1 w-full p-3 rounded-lg border border-[#C9CDD2] font-normal focus:outline-none focus:ring-2 focus:ring-[#191D23]" />
               </label>
               <div className="flex gap-2">

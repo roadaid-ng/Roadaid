@@ -9,7 +9,7 @@ export default function DeleteAccount() {
       <h2>In the app</h2>
       <ul>
         <li><strong>Customers:</strong> open RoadAid, go to Help, and tap <em>Delete my account</em>.</li>
-        <li><strong>Providers:</strong> open your account page and tap <em>Delete my account</em>.</li>
+        <li><strong>Responders:</strong> open your account page and tap <em>Delete my account</em>.</li>
       </ul>
       <p>Finish or cancel any request in progress first. The account is deleted straight away.</p>
 
@@ -19,11 +19,11 @@ export default function DeleteAccount() {
       <h2>What is deleted</h2>
       <ul>
         <li>Your name, phone number, PIN, saved vehicles, notifications and remembered phones.</li>
-        <li>For providers: documents, business details and location history.</li>
+        <li>For responders: documents, business details and location history.</li>
       </ul>
 
       <h2>What is kept</h2>
-      <p>Records of completed requests, payments, provider earnings and support cases are kept for as long as accounting and tax law requires, with your name and contact details removed.</p>
+      <p>Records of completed requests, payments, responder earnings and support cases are kept for as long as accounting and tax law requires, with your name and contact details removed.</p>
     </LegalPage>
   );
 }

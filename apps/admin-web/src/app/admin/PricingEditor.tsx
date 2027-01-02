@@ -35,7 +35,7 @@ function toKobo(value: string) {
 
 function commissionText(serviceType: string, bps: number) {
   const percent = `${bps / 100}%`;
-  return serviceType === "FUEL" ? `RoadAid takes ${percent} of the delivery fee; the fuel cost goes to the provider.` : `RoadAid takes ${percent} of the price.`;
+  return serviceType === "FUEL" ? `RoadAid takes ${percent} of the delivery fee; the fuel cost goes to the responder.` : `RoadAid takes ${percent} of the price.`;
 }
 
 export function PricingEditor({ rule, commission, onSave }: { rule: PriceRule; commission?: CommissionSetting; onSave: (change: PricingSave) => Promise<void> }) {

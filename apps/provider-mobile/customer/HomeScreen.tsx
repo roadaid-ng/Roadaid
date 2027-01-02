@@ -90,7 +90,7 @@ export function HomeScreen({ pickup, pickupState, rates, error, onPickup, onLoca
             <View style={s.sheetActions}>
               <Pressable accessibilityRole="button" accessibilityLabel="Open request activity" onPress={onHistory} style={s.secondaryAction}><History color={colors.ink} size={20} /><Text style={s.secondaryActionText}>Activity</Text></Pressable>
               <Pressable accessibilityRole="button" accessibilityLabel="Contact support" onPress={onSupport} style={s.secondaryAction}><Phone color={colors.ink} size={20} /><Text style={s.secondaryActionText}>Help</Text></Pressable>
-              {onProviderMode ? <Pressable accessibilityRole="button" accessibilityLabel="Switch to Provider mode" onPress={onProviderMode} style={s.secondaryAction}><Truck color={colors.ink} size={20} /><Text style={s.secondaryActionText}>Provider mode</Text></Pressable> : null}
+              {onProviderMode ? <Pressable accessibilityRole="button" accessibilityLabel="Switch to Responder mode" onPress={onProviderMode} style={s.secondaryAction}><Truck color={colors.ink} size={20} /><Text style={s.secondaryActionText}>Responder mode</Text></Pressable> : null}
             </View>
             </ScrollView>
           </View>
@@ -104,7 +104,7 @@ export function HomeScreen({ pickup, pickupState, rates, error, onPickup, onLoca
 /** The price line under each service, from the live admin-set rates. */
 function priceLine(service: ServiceType, rates: Rate[]) {
   const rate = rates.find((item) => item.serviceType === service);
-  if (!rate) return service === ServiceType.FUEL ? "Petrol or diesel brought to you" : service === ServiceType.TOWING ? "Tow to a garage or safe place" : "Get back into your vehicle";
+  if (!rate) return service === ServiceType.FUEL ? "Petrol brought to you" : service === ServiceType.TOWING ? "Tow to a garage or safe place" : "Get back into your vehicle";
   if (service === ServiceType.FUEL) return `${money(rate.perLitreKobo)}/L + ${money(rate.baseKobo)} delivery`;
   if (service === ServiceType.TOWING) return rate.towingFreeKm ? `${money(rate.baseKobo)} incl. ${rate.towingFreeKm} km, then ${money(rate.perKmKobo)}/km` : `${money(rate.baseKobo)} + ${money(rate.perKmKobo)}/km`;
   return `${money(rate.baseKobo)} fixed price`;

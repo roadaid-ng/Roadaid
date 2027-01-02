@@ -120,13 +120,13 @@ export const SERVICE_GUIDES: Record<ServiceType, ServiceGuide> = {
     averageArrival: '10-25 min',
     steps: [
       'Request and share your location',
-      'Choose petrol or diesel and the amount',
+      'Choose how many litres of petrol you need',
       'Get matched with a verified operator and track them live',
-      'Fuel is delivered to your vehicle, then you pay',
+      'Petrol is delivered to your vehicle, then you pay',
     ],
-    cost: 'Delivery fee from ₦2,800 plus the fuel at pump price.',
-    haveReady: 'Your location, vehicle type, and fuel type.',
-    goodToKnow: 'Minimum order is 5 litres. Fuel is dispensed in front of you.',
+    cost: 'Delivery fee from ₦2,800 plus the petrol at pump price.',
+    haveReady: 'Your location and vehicle type.',
+    goodToKnow: 'Minimum order is 5 litres. Petrol is dispensed in front of you.',
   },
   [ServiceType.TOWING]: {
     name: 'Towing',

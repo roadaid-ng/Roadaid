@@ -310,7 +310,7 @@ function RoadAidApp({ onSessionRestored }: { onSessionRestored: () => void }) {
       if (!auth.isNewUser) {
         setMode("CUSTOMER");
         setStep("status");
-        throw new Error("This number belongs to a customer account. Customer accounts cannot be converted into provider accounts.");
+        throw new Error("This number belongs to a customer account. Customer accounts cannot be converted into responder accounts.");
       }
       setNewProviderEnrollment(true);
       setMode("PROVIDER");
@@ -355,7 +355,7 @@ function RoadAidApp({ onSessionRestored }: { onSessionRestored: () => void }) {
                 serviceType === ServiceType.FUEL
                   ? {
                       containerCapacityLitres: 25,
-                      fuelTypes: ["PETROL", "DIESEL"],
+                      fuelTypes: ["PETROL"],
                     }
                   : serviceType === ServiceType.TOWING
                     ? {

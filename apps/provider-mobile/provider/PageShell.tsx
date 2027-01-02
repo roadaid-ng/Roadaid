@@ -42,7 +42,7 @@ export function VerificationProgress({ step }: { step: Step }) {
   if (position <= 0) return null;
   return (
     <View style={s.progress}>
-      <View style={s.progressHeading}><Text style={s.progressTitle}>Provider verification</Text><Text style={s.progressCount}>{position} / 4</Text></View>
+      <View style={s.progressHeading}><Text style={s.progressTitle}>Responder verification</Text><Text style={s.progressCount}>{position} / 4</Text></View>
       <View style={s.progressSegments}>{SEQUENCE.map((item, index) => <View key={item} style={[s.progressSegment, index < position && s.progressSegmentActive]} />)}</View>
     </View>
   );

@@ -68,7 +68,7 @@ export function AccountPage(props: {
             <Image source={require("../assets/roadaid-mark.png")} style={s.logo} resizeMode="contain" accessibilityIgnoresInvertColors />
             <View style={s.headerCopy}>
               <Text style={s.name} numberOfLines={1}>{props.fullName || profile.businessName || "Your account"}</Text>
-              <Text style={s.sub} numberOfLines={1}>{service ? SERVICE_NAMES[service.serviceType] ?? service.serviceType : "Provider"} · <Text style={s.approved}>Approved</Text></Text>
+              <Text style={s.sub} numberOfLines={1}>{service ? SERVICE_NAMES[service.serviceType] ?? service.serviceType : "Responder"} · <Text style={s.approved}>Approved</Text></Text>
             </View>
             <View style={[s.chip, online && s.chipOnline]}><Text style={[s.chipText, online && s.chipTextOnline]}>{online ? "Online" : "Offline"}</Text></View>
           </View>
@@ -100,7 +100,9 @@ function EarningsTab({ wallet, payouts, jobs }: React.ComponentProps<typeof Acco
   const todayKey = lagosDay(new Date());
   // Jobs finished today (Lagos time), cash and in-app alike: the wallet alone misses cash jobs.
   const today = jobs.filter((job) => job.status === "COMPLETED" && job.completedAt && lagosDay(new Date(job.completedAt)) === todayKey);
-  const todayKobo = today.reduce((total, job) => total + Number(job.priceKobo ?? 0), 0);
+  const sum = (field: "priceKobo" | "fuelCostKobo" | "commissionKobo" | "earningKobo") => today.reduce((total, job) => total + Number(job[field] ?? 0), 0);
+  const fuelKobo = sum("fuelCostKobo");
+  const balance = wallet?.balanceKobo ?? 0;
   const due = wallet?.cashCommissionDueKobo ?? 0;
   const limit = wallet?.cashCommissionLimitKobo ?? 0;
   const usedPercent = limit > 0 ? Math.min(100, Math.round((due * 100) / limit)) : 0;
@@ -113,12 +115,21 @@ function EarningsTab({ wallet, payouts, jobs }: React.ComponentProps<typeof Acco
   return (
     <>
       <View style={[s.card, s.balance]}>
-        <Text style={s.balanceLabel}>Available balance</Text>
-        <Text style={s.balanceValue}>{signed(wallet?.balanceKobo ?? 0)}</Text>
+        <Text style={s.balanceLabel}>You earned today</Text>
+        <Text style={s.balanceValue}>{money(sum("earningKobo"))}</Text>
         <View style={s.balanceRow}>
-          <Text style={s.balanceMeta}>Today {money(todayKobo)} · {today.length} {today.length === 1 ? "job" : "jobs"}</Text>
+          <Text style={s.balanceMeta}>{today.length} {today.length === 1 ? "job" : "jobs"}{balance > 0 ? ` · Balance with RoadAid ${money(balance)}` : ""}</Text>
         </View>
       </View>
+
+      {today.length ? (
+        <View style={s.card}>
+          <Summary label="Customers paid" value={money(sum("priceKobo"))} />
+          {fuelKobo > 0 ? <Summary label="Cost of the fuel" value={`−${money(fuelKobo)}`} /> : null}
+          <Summary label="RoadAid commission" value={`−${money(sum("commissionKobo"))}`} />
+          <Summary label="You earned" value={money(sum("earningKobo"))} />
+        </View>
+      ) : null}
 
       {due > 0 || wallet?.commissionBlocked ? (
         <View style={[s.card, wallet?.commissionBlocked && s.cardWarning]}>
@@ -172,8 +183,11 @@ function JobsTab({ jobs, onRate }: { jobs: ProviderJobHistory[]; onRate: (reques
               <Text style={s.muted}>{job.completedAt ? shortDate(job.completedAt) : readable(job.status)}{job.paymentMode === "CASH" ? " · Cash" : ""}</Text>
             </View>
             <View style={s.alignEnd}>
-              <Text style={s.amount}>{money(job.priceKobo)}</Text>
-              <Text style={[s.muted, job.status === "COMPLETED" ? s.good : undefined]}>{job.status === "COMPLETED" ? "Completed" : "Cancelled"}</Text>
+              {job.status === "COMPLETED" ? <>
+                <Text style={s.amount}>{money(job.earningKobo)}</Text>
+                <Text style={s.good}>You earned</Text>
+                <Text style={s.muted}>Paid {money(job.priceKobo)}</Text>
+              </> : <Text style={s.muted}>Cancelled</Text>}
             </View>
           </View>
           {job.status === "COMPLETED" && !job.providerRatingToCustomer ? (

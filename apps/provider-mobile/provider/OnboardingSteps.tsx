@@ -51,7 +51,7 @@ export function ServicesStep({ services, onServices, busy, onSave, onStep }: { s
   return (
     <Screen
       title="Choose your service specialty"
-      intro="Each provider account operates one verified service so customers always receive the right responder and equipment."
+      intro="Each responder account operates one verified service so customers always receive the right responder and equipment."
     >
       {Object.values(ServiceType).map((service) => (
         <Choice key={service} label={service} selected={services.includes(service)} onPress={() => onServices([service])} />

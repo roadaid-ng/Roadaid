@@ -18,6 +18,7 @@ import { CommissionBankAccountDto, DispatchSettingsDto, PricingRuleDto } from '@
 import { DispatchService } from '../dispatch/dispatch.service';
 import { RequestStateService } from '../requests/request-state.service';
 import { PaymentsService } from '../payments/payments.service';
+import { fuelCostKobo, lockedCommercialSplit } from '../pricing/commercial-split';
 import { WalletService } from '../wallet/wallet.service';
 import { PaymentStatus, PayoutStatus, RequestStatus } from '@prisma/client';
 
@@ -176,7 +177,7 @@ export class AdminService {
     if (!provider) {
       throw new NotFoundException({
         code: 'PROVIDER_NOT_FOUND',
-        message: 'Provider not found',
+        message: 'Responder not found',
       });
     }
 
@@ -216,7 +217,7 @@ export class AdminService {
     ip?: string,
   ) {
     const before = await this.prisma.providerProfile.findUnique({ where: { userId: providerId } });
-    if (!before) throw new NotFoundException('Provider not found');
+    if (!before) throw new NotFoundException('Responder not found');
 
     const updateData: any = {
       onboardingStatus: status,
@@ -274,7 +275,7 @@ export class AdminService {
     if (!before) {
       throw new NotFoundException({
         code: 'SERVICE_REGISTRATION_NOT_FOUND',
-        message: `Provider has not registered for service ${serviceType}`,
+        message: `Responder has not registered for service ${serviceType}`,
       });
     }
 
@@ -442,7 +443,7 @@ export class AdminService {
     const lagosNow = new Date(Date.now() + 60 * 60_000);
     const start = new Date(Date.UTC(lagosNow.getUTCFullYear(), lagosNow.getUTCMonth(), lagosNow.getUTCDate()) - 60 * 60_000);
     const activeStatuses = [RequestStatus.ASSIGNED, RequestStatus.EN_ROUTE, RequestStatus.ARRIVED, RequestStatus.IN_PROGRESS];
-    const [requestsToday, activeJobs, completedToday, onlineProviders, escalatedCount, revenue, accepted, cancelledToday, offersToday, acceptedOffersToday, openSupportCases, pendingPayouts] = await Promise.all([
+    const [requestsToday, activeJobs, completedToday, onlineProviders, escalatedCount, revenue, accepted, cancelledToday, offersToday, acceptedOffersToday, openSupportCases, pendingPayouts, paidToday] = await Promise.all([
       this.prisma.serviceRequest.count({ where: { createdAt: { gte: start } } }),
       this.prisma.serviceRequest.count({ where: { status: { in: activeStatuses } } }),
       this.prisma.serviceRequest.count({ where: { status: RequestStatus.COMPLETED, completedAt: { gte: start } } }),
@@ -455,9 +456,14 @@ export class AdminService {
       this.prisma.dispatchOffer.count({ where: { offeredAt: { gte: start }, status: 'ACCEPTED' } }),
       this.prisma.supportCase.count({ where: { status: { in: ['OPEN', 'IN_PROGRESS'] } } }),
       this.prisma.payoutRequest.count({ where: { status: PayoutStatus.REQUESTED } }),
+      this.prisma.payment.findMany({
+        // RA-COM- references are old online commission settlements, not customers paying for a job.
+        where: { status: PaymentStatus.PAID, paidAt: { gte: start }, NOT: { reference: { startsWith: 'RA-COM-' } } },
+        select: { amountKobo: true, request: { select: { serviceType: true, priceBreakdown: true, commissionBps: true } } },
+      }),
     ]);
     const avgTimeToAcceptSeconds = accepted.length ? Math.round(accepted.reduce((sum, row) => sum + ((row.acceptedAt!.getTime() - row.searchStartedAt.getTime()) / 1000), 0) / accepted.length) : 0;
-    return { requestsToday, activeJobs, completedToday, completionRateBps: requestsToday ? Math.floor(completedToday * 10_000 / requestsToday) : 0, onlineProviders, escalatedCount, revenueTodayKobo: revenue._sum.amountKobo || 0n, avgTimeToAcceptSeconds, cancelledToday, cancellationRateBps: requestsToday ? Math.floor(cancelledToday * 10_000 / requestsToday) : 0, offersToday, offerAcceptanceRateBps: offersToday ? Math.floor(acceptedOffersToday * 10_000 / offersToday) : 0, openSupportCases, pendingPayouts };
+    return { moneyToday: moneyBreakdown(paidToday), requestsToday, activeJobs, completedToday, completionRateBps: requestsToday ? Math.floor(completedToday * 10_000 / requestsToday) : 0, onlineProviders, escalatedCount, revenueTodayKobo: revenue._sum.amountKobo || 0n, avgTimeToAcceptSeconds, cancelledToday, cancellationRateBps: requestsToday ? Math.floor(cancelledToday * 10_000 / requestsToday) : 0, offersToday, offerAcceptanceRateBps: offersToday ? Math.floor(acceptedOffersToday * 10_000 / offersToday) : 0, openSupportCases, pendingPayouts };
   }
 
   async liveSnapshot() {
@@ -480,4 +486,26 @@ export class AdminService {
     if (kind === 'payouts') return this.prisma.payoutRequest.findMany({ where: { createdAt }, orderBy: { createdAt: 'desc' }, select: { id: true, providerId: true, amountKobo: true, status: true, requestedAt: true, paidReference: true } });
     return this.prisma.providerProfile.findMany({ where: { createdAt }, orderBy: { createdAt: 'desc' }, select: { userId: true, onboardingStatus: true, availability: true, completedJobs: true, ratingAvg: true, ratingCount: true, createdAt: true } });
   }
+}
+
+type PaidJob = { amountKobo: bigint; request: { serviceType: ServiceType | string; priceBreakdown: unknown; commissionBps: number } };
+
+/** Where the money customers paid went, in total and per service: paid = fuel cost + responders' earnings + RoadAid commission. */
+export function moneyBreakdown(payments: PaidJob[]) {
+  const empty = () => ({ jobs: 0, paidKobo: 0n, fuelCostKobo: 0n, responderEarningsKobo: 0n, commissionKobo: 0n });
+  const services = [ServiceType.FUEL, ServiceType.TOWING, ServiceType.LOCKOUT].map((serviceType) => ({ serviceType, ...empty() }));
+  const total = empty();
+  for (const { amountKobo, request } of payments) {
+    const split = lockedCommercialSplit(request.serviceType as ServiceType, amountKobo, request.priceBreakdown, request.commissionBps);
+    const fuel = fuelCostKobo(request.serviceType as ServiceType, request.priceBreakdown);
+    for (const row of [total, services.find((item) => item.serviceType === request.serviceType)]) {
+      if (!row) continue;
+      row.jobs += 1;
+      row.paidKobo += amountKobo;
+      row.fuelCostKobo += fuel;
+      row.commissionKobo += split.platformFeeKobo;
+      row.responderEarningsKobo += split.providerPayoutKobo - fuel;
+    }
+  }
+  return { ...total, services };
 }

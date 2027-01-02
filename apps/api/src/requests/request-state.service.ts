@@ -71,7 +71,7 @@ export class RequestStateService {
       const current = rows[0];
       if (!current) throw new NotFoundException({ code: 'REQUEST_NOT_FOUND', message: 'Request not found' });
       if (actor.type === 'CUSTOMER' && current.customer_id !== actor.id) throw new NotFoundException({ code: 'REQUEST_NOT_FOUND', message: 'Request not found' });
-      if (actor.type === 'CUSTOMER' && (new Set<RequestStatus>([RequestStatus.ARRIVED, RequestStatus.IN_PROGRESS, RequestStatus.COMPLETED, RequestStatus.CANCELLED])).has(current.status)) throw new BadRequestException({ code: 'CUSTOMER_CANCELLATION_BLOCKED', message: 'Contact Operations to cancel after the provider has arrived' });
+      if (actor.type === 'CUSTOMER' && (new Set<RequestStatus>([RequestStatus.ARRIVED, RequestStatus.IN_PROGRESS, RequestStatus.COMPLETED, RequestStatus.CANCELLED])).has(current.status)) throw new BadRequestException({ code: 'CUSTOMER_CANCELLATION_BLOCKED', message: 'Contact Operations to cancel after the responder has arrived' });
       if ((new Set<RequestStatus>([RequestStatus.COMPLETED, RequestStatus.CANCELLED])).has(current.status)) throw new BadRequestException({ code: 'REQUEST_TERMINAL', message: 'Request is already complete or cancelled' });
       const pending = await tx.dispatchOffer.findFirst({ where: { requestId, status: OfferStatus.PENDING } });
       if (pending) {

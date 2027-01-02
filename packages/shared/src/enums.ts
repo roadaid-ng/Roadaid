@@ -113,12 +113,14 @@ export enum DocumentType {
   OTHER = 'OTHER',
 }
 
+/** The app offers KEYS_INSIDE only (client, 2 Jan 2027). The others stay for app versions up to 1.0.0 and past requests. */
 export enum LockType {
   KEYS_INSIDE = 'KEYS_INSIDE',
   LOST_KEY = 'LOST_KEY',
   BROKEN_KEY = 'BROKEN_KEY',
 }
 
+/** The app offers PETROL only (client, 2 Jan 2027). DIESEL stays for app versions up to 1.0.0 and past requests. */
 export enum FuelType {
   PETROL = 'PETROL',
   DIESEL = 'DIESEL',

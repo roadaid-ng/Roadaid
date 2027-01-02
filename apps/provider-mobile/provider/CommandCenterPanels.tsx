@@ -75,8 +75,9 @@ export function OfferPanel({ offer, secondsLeft, busy, onRespond }: { offer: Off
     {offer.request.distanceKm ? <Text style={s.offerTrip}>Tow distance {offer.request.distanceKm.toFixed(1)} km</Text> : null}
     <View style={s.offerMoney}>
       <View style={s.offerMoneyRow}><Text style={s.offerMoneyText}>Customer pays</Text><Text style={s.offerMoneyText}>{money(offer.request.priceKobo)}</Text></View>
-      <View style={s.offerMoneyRow}><Text style={s.offerMoneyMuted}>RoadAid fee</Text><Text style={s.offerMoneyMuted}>−{money(offer.request.commissionKobo)}</Text></View>
-      <View style={[s.offerMoneyRow, s.offerMoneyTotal]}><Text style={s.offerEarn}>You earn</Text><Text style={s.offerEarn}>{money(offer.request.providerNetKobo)}</Text></View>
+      {offer.request.fuelCostKobo > 0 ? <View style={s.offerMoneyRow}><Text style={s.offerMoneyMuted}>Cost of the fuel</Text><Text style={s.offerMoneyMuted}>−{money(offer.request.fuelCostKobo)}</Text></View> : null}
+      <View style={s.offerMoneyRow}><Text style={s.offerMoneyMuted}>RoadAid commission</Text><Text style={s.offerMoneyMuted}>−{money(offer.request.commissionKobo)}</Text></View>
+      <View style={[s.offerMoneyRow, s.offerMoneyTotal]}><Text style={s.offerEarn}>You earn</Text><Text style={s.offerEarn}>{money(offer.request.earningKobo)}</Text></View>
       <Text style={s.offerMoneyMuted}>{offer.request.paymentMode === "CASH" ? "The customer pays you in cash after the job." : "Paid in the app."}</Text>
     </View>
     <View style={s.offerActions}>

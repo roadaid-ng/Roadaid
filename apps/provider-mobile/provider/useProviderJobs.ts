@@ -134,7 +134,7 @@ export function useProviderJobs({ token, approved, act, setError, onCashCollecte
         {
           method: "POST",
           body: JSON.stringify({
-            reason: "Provider unable to continue safely",
+            reason: "Responder unable to continue safely",
           }),
         },
         token,

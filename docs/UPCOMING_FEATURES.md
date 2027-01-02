@@ -49,3 +49,13 @@ While it is paused, uploads and document previews fail. It happened on 31 Dec 20
 
 **Needed:** build the S3 connection (`STORAGE_DRIVER=s3` is accepted by the settings but not built), a private bucket,
 its keys on the server, and a copy of the existing documents. Keep the Supabase project until the copy is checked.
+
+## 6. Customers raise the fee when nobody accepts (client, 2 Jan 2027: not now)
+
+**Why not now:** on Bolt and Uber, drivers learn to ignore jobs until the fare goes up. RoadAid responders could do the same.
+
+**If it comes back:**
+- Show it only after responders were asked and none accepted. It does not help when nobody is online.
+- Limit how much can be added, and decide whether RoadAid takes commission on the extra.
+- Watch for responders who keep declining and then take the same job at a higher price.
+- Change `SPEC.md` first: the price is locked once a request is sent, and surge pricing is out of scope.

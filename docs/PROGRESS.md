@@ -1,5 +1,12 @@
 # ROADAID — BUILD PROGRESS TRACKER
 
+## Client changes: responder wording, petrol only, clearer money — 2 Jan 2027
+- Decisions and reasons: DECISIONS 25. Raising the fee was not built (`docs/UPCOMING_FEATURES.md` item 6).
+- **Website, admin and API (live once deployed):** "responder" everywhere people read; social links in the footer; petrol only in the service guide; "No responder is available" notification; "Money today" in the admin overview instead of "Revenue".
+- **App (next store build, Android and iPhone):** "responder" wording and "Nigeria's verified response network"; petrol only; lockout for keys locked inside only, with the shorter note; "No responder is available"; earnings without the fuel cost on the offer, earnings and jobs pages.
+- **Older app versions keep working:** the API still accepts diesel, lost key and broken key, and keeps every field version 1.0.0 reads.
+- Verification: API and shared tests (new `client-changes.spec.ts`), typecheck and lint for all three apps, both app bundles, website build; website footer and "Money today" seen at phone and desktop widths. The app screens have not been seen on a phone yet.
+
 ## First iPhone build — 1 Jan 2027
 - Build 1 failed: Expo's `ios.config.googleMapsApiKey` asks for the `react-native-google-maps` pod, which react-native-maps 1.29 no longer has. `app.config.ts` now uses the `react-native-maps` plugin instead.
 - iPhones now show Google Maps (SPEC §2 and Google's terms) through `PROVIDER_GOOGLE`; before, they would have shown Apple Maps.
