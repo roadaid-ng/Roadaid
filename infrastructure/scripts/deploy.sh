@@ -19,6 +19,12 @@ test -f "$ENV_FILE" || { echo "Production environment file not found: $ENV_FILE"
 
 cd "$REPOSITORY_ROOT"
 
+# Every release adds two images of several hundred MB, which filled the disk on 2 Jan 2027. Remove the images no
+# container uses; the running release, its containers and all data volumes stay. Old releases remain on ghcr.io.
+echo "Disk before removing old release images:"; df -h /
+docker image prune --all --force | tail -n 1
+echo "Disk after:"; df -h /
+
 # Preserve the database before Prisma applies forward-only migrations. On the
 # first deployment PostgreSQL does not exist yet, so there is nothing to back up.
 if docker inspect roadaid-postgres-prod >/dev/null 2>&1; then
