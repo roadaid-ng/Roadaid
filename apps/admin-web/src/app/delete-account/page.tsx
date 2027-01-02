@@ -5,7 +5,7 @@ export const metadata: Metadata = { title: "Delete your account · RoadAid" };
 
 export default function DeleteAccount() {
   return (
-    <LegalPage title="Delete your RoadAid account" updated="29 December 2026">
+    <LegalPage title="Delete your RoadAid account">
       <h2>In the app</h2>
       <ul>
         <li><strong>Customers:</strong> open RoadAid, go to Help, and tap <em>Delete my account</em>.</li>

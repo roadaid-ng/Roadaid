@@ -6,7 +6,7 @@ export const metadata: Metadata = { title: "Privacy policy · RoadAid" };
 
 export default function PrivacyPolicy() {
   return (
-    <LegalPage title="Privacy policy" updated="2 January 2027">
+    <LegalPage title="Privacy policy">
       <p>RoadAid connects drivers in Abuja with verified providers for emergency fuel delivery, towing and vehicle lockout help. This policy explains what the RoadAid app and website collect, why, and your rights under the Nigeria Data Protection Act 2023.</p>
       <p>RoadAid is operated by {COMPANY_LEGAL_NAME}, a company registered in Nigeria (RC {COMPANY_RC_NUMBER}), which is responsible for your personal data.</p>
 
